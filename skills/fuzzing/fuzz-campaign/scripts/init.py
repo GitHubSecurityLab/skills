@@ -491,8 +491,8 @@ def run(args: argparse.Namespace) -> int:
         raise InitError(
             "the ledger already records the branch (%s) and base commit (%s), and earlier work is on that "
             "branch; they don't change here (a standalone ledger moves to a new branch only once, before its "
-            "first commit). Run init.py again without --branch and --base. To work from another base, start a new "
-            "campaign (fuzz-campaign, new-release.md)."
+            "first commit). Run init.py again without --branch and --base. If the user asks for another base, start "
+            "a new campaign (fuzz-campaign, new-release.md)."
             % (ledger_line("- **Branch:**"), ledger_line("- **Base commit:**"))
         )
     state = State()

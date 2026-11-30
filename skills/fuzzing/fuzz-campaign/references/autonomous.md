@@ -35,4 +35,14 @@ credentials, nothing can be pushed.
 - Long runs: when develop is done, give the long-run commands and stop.
   The status stays `running`: only the user ends a campaign. Never poll
   or sleep for the runs; the user runs them and asks for the analysis.
+- The message that hands over the long-run commands starts with the
+  base and what it means for the results:
+  - the base, how far it's behind and the latest release, as recorded in
+    `decisions.md` at Setup;
+  - how many findings upstream had already fixed (Fixed upstream in
+    their bucket files);
+  - the targets set aside because upstream's fix couldn't be adapted to
+    the base;
+  - if the base isn't the latest release, how to fuzz that instead: a new
+    campaign on it, which only the user starts (new-release.md).
 - Keep tool output short (tails, summaries) to save context.

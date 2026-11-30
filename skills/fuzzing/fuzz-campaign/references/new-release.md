@@ -1,5 +1,10 @@
 # A new campaign on a new release
 
+Start a new campaign only when the user asks for one. A base that's far
+behind, or bugs that upstream has fixed, are no reason to start one on
+your own: the base stays the one chosen at the setup card (`SKILL.md`,
+"Setup").
+
 1. Ask the user to stop the runs still going, and secure the evidence of
    every ended run (analyze.md's phase 1, or a full analysis). Then
    remove the ended runs' worktrees (long-runs.md, "Cleanup"), copying

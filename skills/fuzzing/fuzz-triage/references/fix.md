@@ -59,6 +59,13 @@ unless they start with `.seclab/`:
        of step 3, and go on with steps 4, 6, 7 and 8; step 5's review is
        upstream's. Step 6's commit names the upstream commit, and its
        branch rule applies as for any fix.
+       - If the commit doesn't apply, as can happen on a base far
+         behind, adapt it, and review the adaptation (step 5).
+       - If it can't be adapted, for example because it builds on a
+         rewrite, the bug has no safe fix: follow "When no safe fix is
+         possible", below, but report it only as `SKILL.md`, "Route",
+         says for bugs fixed upstream. In interactive mode, the user may
+         instead choose a newer base (`fuzz-campaign`'s new-release.md).
      - Otherwise the bug needs no fix of ours. It goes on to report.md
        only if the hold-back rule covers it (`SKILL.md`, "Route").
 2. **The regression test is the bug's reproducer** from

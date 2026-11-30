@@ -124,14 +124,24 @@ unless they start with `.seclab/`:
 
 1. **Setup card:** one question to the user, before any build or run of
    project code. First check the toolchain and make the install plan
-   (`fuzz-harness`'s build.md, "Toolchain"). Then show in one card:
+   (`fuzz-harness`'s build.md, "Toolchain"). Then fetch the project's
+   remote (`upstream` in a fork's clone, otherwise `origin`) with
+   `git fetch --tags <remote> && git remote set-head <remote> -a`; if
+   there's no remote or the fetch fails, go on without it. Without a
+   ledger, also run `init.py` again: it then compares the base with the
+   current default branch. Then show in one card:
    - the first-build notice `init.py` printed;
    - where changes go: a new `seclab/fuzz-<date>` branch (default) or the
      current branch, which keeps its commit as the base;
-   - the base, as `init.py` printed it: fuzzing `<sha>` (`<branch or
-     tag>`), and how many commits it's behind the project's default
-     branch. A new branch starts at this base (default) or at the latest
-     release;
+   - the base, where a new branch starts. Offer up to three bases, only
+     those that exist and differ:
+     - the checked-out commit (default), as `init.py` prints it: `<sha>`
+       (`<branch or tag>`), and how many commits it's behind the
+       project's default branch;
+     - the latest release (`fuzz-triage`'s fix.md, "Find the latest
+       release");
+     - the default branch's HEAD: `<remote>/<branch>`, as
+       `git symbolic-ref --short refs/remotes/<remote>/HEAD` prints it;
    - with a `standalone` ledger, its recorded branch and base instead of
      the two items above. The standalone work is on that branch, so the
      branch and base don't change;
@@ -147,12 +157,22 @@ unless they start with `.seclab/`:
    where the user agrees to continue. Then run
    `init.py --branch new --notice-shown`, changed to fit the answers:
    - `--branch current` to stay on the current branch;
-   - `--base <tag>` for a release;
+   - `--base <ref>` for another base: the release's tag for the latest
+     release, `<remote>/<branch>` for the default branch's HEAD;
    - with a `standalone` ledger, only `--notice-shown`;
    - `--disposable` if the user says the environment is disposable.
 
    Then install what the plan lists. Autonomous mode takes the defaults
-   and shows the notice as a warning.
+   and shows the notice as a warning. Its base is the checked-out commit,
+   unless the request names another; a `standalone` ledger keeps its
+   recorded base. It also records the base, how far it's behind the
+   default branch and the latest release in `decisions.md`; the message
+   that hands over the long-run commands repeats them
+   ([references/autonomous.md](references/autonomous.md)).
+
+   In both modes, the base stays for the whole campaign: only the user
+   changes it, with a new campaign
+   ([references/new-release.md](references/new-release.md)).
 2. **Baseline, started.** The baseline is the existing harnesses'
    coverage before the campaign changes anything. Find the harnesses and
    build all of them, following
