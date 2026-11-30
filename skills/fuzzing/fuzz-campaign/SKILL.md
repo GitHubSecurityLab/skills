@@ -207,7 +207,9 @@ unless they start with `.seclab/`:
    targets with their checks and scope. Agree with the user on:
    - the ranking, which they can change by dropping or reordering
      candidates;
-   - develop's budget (the stopping rule, under Develop);
+   - whether develop gets a budget (the stopping rule, under Develop).
+     Without one, develop asks before each new target; with one, it
+     goes on without asking;
    - an optional coverage goal, shown at every analysis but never a
      stop condition.
 
@@ -217,9 +219,9 @@ unless they start with `.seclab/`:
 
 ## Develop
 
-Repeat until the stopping rule (below) ends develop, or step 1 has
-nothing left to pick. Start each iteration by re-reading the index (Long
-sessions, above).
+Repeat until the stopping rule (below) or the user ends develop, or
+step 1 has nothing left to pick. Start each iteration by re-reading the
+index (Long sessions, above).
 
 1. **Pick the next target.** The first is the ranking's top
    ([references/targets.md](references/targets.md), "Rank all
@@ -228,7 +230,11 @@ sessions, above).
    - the best remaining action on the current harness;
    - the top new targets the stopping rule (below) allows.
 
-   Interactive mode shows the choice.
+   Interactive mode shows the choice. Without a budget, it asks before
+   each new target instead, except right after the targets checkpoint:
+   "Next: <target>, because <reason>. Or end develop?" If the user ends
+   develop, it ends as with a used-up budget (below), then "Fix and
+   report" and the long-run commands follow.
 2. **Harness.** Invoke `fuzz-harness` to write or extend the harness and
    pass the gate.
 3. **Inner loop.** Invoke `fuzz-coverage`. It returns when no action on the
@@ -244,13 +250,15 @@ sessions, above).
    the combined scope coverage in the index: `coverage.py summary` with
    every target's `--scope`.
 
-**The stopping rule** (Settings, `stop_rule`) is develop's budget in
-both modes. It's 8 hours of develop unless the user sets another, such
-as "3 targets" or "4 hours". The fixes that can wait and the reports
-come after develop ("Fix and report", below), so the budget goes to
-targets. Each develop pass gets the full budget. The first pass starts
-when Setup ends. A later pass starts when an analysis sends work back to
-develop, and every ranked candidate competes again.
+**The stopping rule** (Settings, `stop_rule`) is develop's budget. In
+autonomous mode, it's 8 hours of develop unless the user sets another,
+such as "3 targets" or "4 hours". Interactive mode has none unless the
+user sets one: the user ends develop at step 1's question. The fixes
+that can wait and the reports come after develop ("Fix and report",
+below), so the budget goes to targets. Each develop pass gets the full
+budget. The first pass starts when Setup ends. A later pass starts when
+an analysis sends work back to develop, and every ranked candidate
+competes again.
 - **A time box** ends at a recorded UTC time. When a pass starts, read
   the time with `date -u +'%Y-%m-%d %H:%M'`, add the box's hours, and
   record the end in `stop_rule`, such as "8 h of develop per pass (this
@@ -264,8 +272,8 @@ develop, and every ranked candidate competes again.
 
 A harness that finishes develop is ready for a long run. Offer the
 long-run commands for the harnesses that are ready, whenever it fits:
-after a few targets, or when develop is done. "Fix and report" (below)
-comes first.
+with step 1's question, or when develop is done. "Fix and report"
+(below) comes first.
 
 - **Launch worktrees are read-only:** never change a worktree a run
   lists. Long runs use their own worktree, so develop changes the
@@ -300,7 +308,7 @@ from the fixed build.
 
 Before long runs that the user starts while develop continues
 (interactive mode), do step 1 only. The reports wait for the end of
-develop, and the fixes' time counts toward develop's budget.
+develop. With a time box, the fixes' time counts toward it.
 
 ## Long runs (the user)
 
@@ -361,11 +369,11 @@ actions isn't the end: it leads to long runs and their analysis.
 ## Interactive and autonomous mode
 
 - **Interactive (default):** the named checkpoints (setup card, build
-  changes, targets, long-run commands, report), each with a short
-  progress card. Interactive mode also includes whatever the agent itself
-  asks before running commands. Cards use the skills' terms, each
-  explained in a few words the first time, e.g. "the gate (the harness
-  checks)".
+  changes, targets, next target when there's no budget, long-run
+  commands, report), each with a short progress card. Interactive mode
+  also includes whatever the agent itself asks before running commands.
+  Cards use the skills' terms, each explained in a few words the first
+  time, e.g. "the gate (the harness checks)".
 - **Autonomous:** only when the user asks for it. Read
   [references/autonomous.md](references/autonomous.md) first and follow it
   for the whole campaign: the agent needs full permissions.

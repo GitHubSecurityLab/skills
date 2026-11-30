@@ -67,7 +67,7 @@ Next action; each reads `skill: step — target or detail`.
 |---|---|
 | autonomy | interactive |
 | report_format | advisory |
-| stop_rule | 8 h of develop per pass |
+| stop_rule | none: ask before each new target |
 | coverage_goal | <percent of branches in combined scope, or none> |
 | gate_seconds | 60 |
 | min_exec_per_sec | 100 |
