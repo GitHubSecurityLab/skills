@@ -32,9 +32,14 @@ credentials, nothing can be pushed.
 - The safety rules (`SKILL.md`) still apply.
 - Never wait for input. When a decision truly needs the user (for example,
   no safe fix exists), record it as `needs-decision` and move on.
-- Long runs: when develop is done, give the long-run commands and stop.
-  The status stays `running`: only the user ends a campaign. Never poll
-  or sleep for the runs; the user runs them and asks for the analysis.
+- Long runs: when develop is done, do `SKILL.md`'s "Fix and report",
+  then give the long-run commands and stop. The status stays `running`:
+  only the user ends a campaign. Never poll or sleep for the runs; the
+  user runs them and asks for the analysis.
+- Record in `decisions.md` the UTC time (`date -u +'%Y-%m-%d %H:%M'`)
+  when each develop pass starts and ends, and when "Fix and report"
+  ends. The handover message (below) says how long each took, since
+  "Fix and report" runs past develop's budget.
 - The message that hands over the long-run commands starts with the
   base and what it means for the results:
   - the base, how far it's behind and the latest release, as recorded in

@@ -66,8 +66,9 @@ unless they start with `.seclab/`:
          possible", below, but report it only as `SKILL.md`, "Route",
          says for bugs fixed upstream. In interactive mode, the user may
          instead choose a newer base (`fuzz-campaign`'s new-release.md).
-     - Otherwise the bug needs no fix of ours. It goes on to report.md
-       only if the hold-back rule covers it (`SKILL.md`, "Route").
+     - Otherwise the bug needs no fix of ours: set its Progress to
+       `triaged`. It goes on to report.md only if the hold-back rule
+       covers it (`SKILL.md`, "Route").
 2. **The regression test is the bug's reproducer** from
    `crashes/<bucket>/` (`SKILL.md`, "Write the reproducer"). Run it as
    the language skill's regression.md, "The bug's reproducer", says: it
@@ -88,8 +89,10 @@ unless they start with `.seclab/`:
      below.
 4. **Validate.** All of the checks below must hold. For a queued bug's
    fix (`SKILL.md`, Route), run the reproducer, its regression test and
-   the replay checks now. Run the other three checks once for all the
-   fixes of the batch; if the batch fails, check its fixes one at a time.
+   the replay checks now. Run the other three checks once for the whole
+   batch, with the gate and the round of every harness that has a bug in
+   it and whose target wasn't set aside; if the batch fails, check its
+   fixes one at a time.
    The checks:
    - The reproducer, and the regression test made from it, now pass.
      This check decides.
@@ -147,9 +150,9 @@ unless they start with `.seclab/`:
 7. **Record** in the bucket's Fix section: the commit, each validation
    result, the review's answers, and any sibling places noted. Set the
    bucket's Progress to `fixed-locally`. For a queued bug, do that only
-   after the batch's checks (step 4); until then, Progress stays `queued`
-   and the bug's report waits. The fix counts as mechanically validated
-   until the user reviews the patch (report.md, "Report checkpoint").
+   after the batch's checks (step 4); until then, Progress stays
+   `queued`. The fix counts as mechanically validated until the user
+   reviews the patch (report.md, "Report checkpoint").
 8. **Clean up after the fix:**
    - If the bucket's original input is missing from the harness's
      persistent corpus (a merge dropped it while it crashed), copy it

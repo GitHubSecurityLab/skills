@@ -32,10 +32,11 @@ autonomous mode) decide when develop stops, not which steps run.
 Setup:      setup card (notice, branch, base, install plan) -> baseline replays started -> threat model
             -> recon, ranking on the finished baseline -> targets
 Develop:    per target: harness + gate -> inner loop (fuzz-coverage) -> ready for a long run
+Fix+report: after develop: queued fixes as one batch -> reports
 Long runs:  the agent prepares commands; the user runs them (fire and forget)
 Analyze:    phase 1 on the run's builds (check, triage) -> phase 2 on the current build
             (fix, report, merge, measure, sort) -> develop again or long runs again
-Crash path: any time: triage -> harness_bug: fix harness | real bug: fix -> report
+Crash path: any time: triage -> harness_bug: fix harness | blocking bug: fix | the rest waits (Route)
 End:        when the user says so: upstreaming and summary
 ```
 
@@ -233,9 +234,7 @@ sessions, above).
 3. **Inner loop.** Invoke `fuzz-coverage`. It returns when no action on the
    harness unlocks security-relevant code, or when a new target is worth
    more.
-4. **Fix and report** the target's queued bugs, if any (`fuzz-triage`,
-   "Route").
-5. **Combined coverage** of all harnesses, in `coverage/merged/<n>.lcov`:
+4. **Combined coverage** of all harnesses, in `coverage/merged/<n>.lcov`:
    the next target's ranking uses it. First replay every harness's
    corpus on the current coverage build (the language skill's
    coverage.md): snapshots from different builds can't be merged. Then
@@ -247,9 +246,11 @@ sessions, above).
 
 **The stopping rule** (Settings, `stop_rule`) is develop's budget in
 both modes. It's 8 hours of develop unless the user sets another, such
-as "3 targets" or "4 hours". Each develop pass gets the full budget. The
-first pass starts when Setup ends. A later pass starts when an analysis
-sends work back to develop, and every ranked candidate competes again.
+as "3 targets" or "4 hours". The fixes that can wait and the reports
+come after develop ("Fix and report", below), so the budget goes to
+targets. Each develop pass gets the full budget. The first pass starts
+when Setup ends. A later pass starts when an analysis sends work back to
+develop, and every ranked candidate competes again.
 - **A time box** ends at a recorded UTC time. When a pass starts, read
   the time with `date -u +'%Y-%m-%d %H:%M'`, add the box's hours, and
   record the end in `stop_rule`, such as "8 h of develop per pass (this
@@ -262,8 +263,9 @@ sends work back to develop, and every ranked candidate competes again.
   left.
 
 A harness that finishes develop is ready for a long run. Offer the
-long-run commands (below) for the harnesses that are ready, whenever it
-fits: after a few targets, or when develop is done.
+long-run commands for the harnesses that are ready, whenever it fits:
+after a few targets, or when develop is done. "Fix and report" (below)
+comes first.
 
 - **Launch worktrees are read-only:** never change a worktree a run
   lists. Long runs use their own worktree, so develop changes the
@@ -279,6 +281,26 @@ fits: after a few targets, or when develop is done.
   - analyze the run first, so the next run starts from its inputs;
   - stop the run;
   - or go ahead.
+
+## Fix and report (after develop)
+
+The fixes that can wait and the reports of develop's bugs come here
+(`fuzz-triage`, "Route"), so develop's budget goes to targets. The step
+comes before every long-run commands checkpoint, so long runs start
+from the fixed build.
+
+1. **Fix** every queued bug with `fuzz-triage`'s fix.md, whose checks
+   run once for the whole batch ("Validate"). Triage and route what they
+   find, like any finding. Go on once no bug is queued and every batch
+   passed its checks.
+2. **Report** every bucket that `fuzz-triage`'s Route sends to report.md
+   and that has no draft yet (Report `-` in Open crashes). That includes
+   the blocking bugs fixed during develop.
+3. **Long-run commands** (below).
+
+Before long runs that the user starts while develop continues
+(interactive mode), do step 1 only. The reports wait for the end of
+develop, and the fixes' time counts toward develop's budget.
 
 ## Long runs (the user)
 

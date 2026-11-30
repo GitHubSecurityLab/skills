@@ -246,13 +246,18 @@ unless they start with `.seclab/`:
       [references/advisory.md](references/advisory.md), or GHSL's,
       [references/ghsl.md](references/ghsl.md). The other findings on
       this route get an ordinary bug report.
-      - **Blocking** bugs are fixed, with the full validation, and
-        reported right away, unless the engine can skip them ("Blocking
-        bugs" below).
-      - The others are queued, with Progress `queued`, until their
-        target's develop loop ends (long-run findings: during the
-        analysis). Their full validation runs once for the batch (fix.md,
-        "Validate").
+      - **Blocking** bugs are fixed right away, with the full
+        validation, unless the engine can skip them ("Blocking bugs"
+        below).
+      - The others are queued, with Progress `queued`, and fixed as one
+        batch whose full validation runs once (fix.md, "Validate"). The
+        batch comes before the long-run commands: when develop ends, or
+        earlier if the user starts long runs during develop
+        (`fuzz-campaign`, "Fix and report").
+      - Reports, blocking bugs' included, are written when develop ends,
+        in that step.
+      - Long-run findings are fixed and reported in their analysis
+        instead.
     - State `non-reproducible` or `duplicate of <bucket>`, or Fixed
       upstream (and not held back) → recorded only. A blocking bug that's
       Fixed upstream still gets upstream's fix, so its harness can fuzz
@@ -273,8 +278,8 @@ unless they start with `.seclab/`:
 ## Blocking bugs
 
 A blocking bug keeps its harness from fuzzing, so it's handled right
-away; the others wait (step 10). These rules decide which bugs block; the
-first one that applies wins:
+away; the other fixes and all reports wait (step 10). These rules
+decide which bugs block; the first one that applies wins:
 
 1. **A crash on the seeds or in the gate is blocking,** even if the engine
    would skip it while fuzzing.

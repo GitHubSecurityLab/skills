@@ -106,7 +106,9 @@ To run unattended, ask to "fuzz this project autonomously", optionally
 with a limit, such as "3 targets" or "for 4 hours". The agent then
 shows the command to restart it with full permissions: do this only in
 a codespace or VM without push credentials. Without a limit, the agent
-takes on new targets for 8 hours.
+takes on new targets for 8 hours. The limit covers the work on targets;
+the agent then fixes the remaining bugs and drafts the reports, so the
+session runs longer.
 
 How the fuzzing skills work and why: [design document](docs/design/fuzzing-skills.md).
 
