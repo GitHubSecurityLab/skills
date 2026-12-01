@@ -32,7 +32,8 @@ It is idempotent. Each run:
     .seclab/fuzz/bin/, and copies them again whenever the plugin's copy
     differs (after a plugin update);
   - prints the first-build notice until --notice-shown records it, and the
-    safety rules from fuzz-campaign's SKILL.md. --notice-shown and
+    safety rules from fuzz-campaign's SKILL.md, without their subsections,
+    so the output stays short enough to read in full. --notice-shown and
     --disposable are recorded in git's directory (git rev-parse --git-path
     seclab), which a clone or a copied .seclab/ doesn't carry, and the
     ledger's two lines are rewritten from there on every run;
@@ -450,8 +451,10 @@ def ledger_line(key: str) -> str:
 
 
 def safety_rules() -> str:
+    """Safety rules without their ### subsections, which hold the details."""
     with open(os.path.join(SKILL_DIR, "SKILL.md"), encoding="utf-8") as handle:
-        return section(handle.read(), "Safety rules (every step)")
+        rules = section(handle.read(), "Safety rules (every step)")
+    return re.split(r"^### ", rules, maxsplit=1, flags=re.M)[0].rstrip()
 
 
 def run(args: argparse.Namespace) -> int:

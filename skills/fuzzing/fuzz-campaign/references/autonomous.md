@@ -50,4 +50,5 @@ credentials, nothing can be pushed.
     the base;
   - if the base isn't the latest release, how to fuzz that instead: a new
     campaign on it, which only the user starts (new-release.md).
-- Keep tool output short (tails, summaries) to save context.
+- Keep tool output short (tails, summaries) to save context, except
+  `init.py`'s, which is read in full.

@@ -39,7 +39,8 @@ repository root and follow what it prints:
 python3 <this skill's directory>/../fuzz-campaign/scripts/init.py
 ```
 
-- The safety rules it prints apply here too.
+- Read its whole output, unfiltered (no `head`, `tail` or `grep`): it's
+  short, and the safety rules it prints apply here too.
 - Exit 2 (no ledger yet): rerun with `--branch current`.
 - Ledger status `standalone`: first send the user one message.
   Answering it is agreeing to continue. A request that only reads code

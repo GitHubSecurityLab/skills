@@ -66,7 +66,8 @@ python3 <this skill's directory>/scripts/init.py
 
 `init.py` sets up `.seclab/fuzz/`, copies or refreshes the scripts in
 `.seclab/fuzz/bin/`, and prints the first-build notice and the safety
-rules. Then:
+rules. Read its whole output, unfiltered (no `head`, `tail` or `grep`):
+it's short, and every rule in it applies. Then:
 
 - **A single-step request** without a running campaign ("what should I
   fuzz?", one long-run command, upstreaming or a CI job) needs no full
@@ -387,42 +388,11 @@ actions isn't the end: it leads to long runs and their analysis.
   out through the project's private vulnerability reporting
   (`fuzz-triage`'s report.md, "Submit through private vulnerability
   reporting").
-- **Hold back** anything that reaches or reveals a finding the rule
-  covers, such as harnesses, seeds, regression tests and fix commits.
-  When unsure, hold the material back. Keep it back until the finding
-  is public and fixed upstream. The rule covers a finding when any of
-  these holds:
-  - its verdict is `vulnerability`;
-  - its crash type is a security class (ClusterFuzz's):
-    - out-of-bounds or use-after-free read or write;
-    - double or bad free;
-    - `SEGV` on a wild address (4096 or above);
-    - uninitialized value (MSan);
-    - stack use after return or scope;
-    - container overflow;
-    - UBSan index out of bounds or a C++ standard-library bounds
-      assertion;
-    - bad cast or object size;
-    - a Java/JS detector finding;
-    - or any type you can't classify;
-  - it's unresolved: not triaged yet, or in State `needs investigation`.
-
-  Null dereferences, stack overflows, leaks, assertions, timeouts, OOMs,
-  exceptions and property violations go upstream as ordinary bugs, unless
-  a condition above holds. A finding this rule covers stays covered,
-  whatever a later triage says, until it's public and fixed upstream.
-  The one exception is a bug in our own fix that upstream's code doesn't
-  have (State `introduced by our fix for <bucket>`, `fuzz-triage`):
-  there's nothing to disclose, and its correction goes where that
-  bucket's fix goes.
-
-  The campaign commits all its work, fixes included, on its own branch,
-  in the order it was done. A fix is shared outside the campaign only
-  from a branch of its own, from upstream's HEAD with a copy of that
-  bug's fix (`fuzz-triage`'s fix.md, "The fix's branch"), and a covered
-  finding's fix only privately: in its private report and the
-  advisory's private fork. Harnesses are shared only through upstreaming
-  ([references/upstreaming.md](references/upstreaming.md)).
+- **Hold back** anything that reaches or reveals a vulnerability, a
+  crash of a security type or a finding not yet understood, until it's
+  public and fixed upstream. When unsure, hold it back. Which findings
+  and material it covers, and how fixes are shared: `fuzz-campaign`,
+  "The hold-back rule".
 - Keep the caps in Settings: memory and per-input timeout.
 - No `sudo` or system settings changes outside a disposable environment.
 - Never stop or restart a long run the user started, unless they ask.
@@ -431,6 +401,43 @@ actions isn't the end: it leads to long runs and their analysis.
   includes fuzzing however briefly, replays, reproductions, merges and
   fix checks. Builds, installs and the project's own tests run outside
   the launcher.
+
+### The hold-back rule
+
+The rule holds back the material that reaches or reveals a finding it
+covers, such as harnesses, seeds, regression tests and fix commits. It
+covers a finding when any of these holds:
+- its verdict is `vulnerability`;
+- its crash type is a security class (ClusterFuzz's):
+  - out-of-bounds or use-after-free read or write;
+  - double or bad free;
+  - `SEGV` on a wild address (4096 or above);
+  - uninitialized value (MSan);
+  - stack use after return or scope;
+  - container overflow;
+  - UBSan index out of bounds or a C++ standard-library bounds
+    assertion;
+  - bad cast or object size;
+  - a Java/JS detector finding;
+  - or any type you can't classify;
+- it's unresolved: not triaged yet, or in State `needs investigation`.
+
+Null dereferences, stack overflows, leaks, assertions, timeouts, OOMs,
+exceptions and property violations go upstream as ordinary bugs, unless
+a condition above holds. A finding this rule covers stays covered,
+whatever a later triage says, until it's public and fixed upstream. The
+one exception is a bug in our own fix that upstream's code doesn't have
+(State `introduced by our fix for <bucket>`, `fuzz-triage`): there's
+nothing to disclose, and its correction goes where that bucket's fix
+goes.
+
+The campaign commits all its work, fixes included, on its own branch, in
+the order it was done. A fix is shared outside the campaign only from a
+branch of its own, from upstream's HEAD with a copy of that bug's fix
+(`fuzz-triage`'s fix.md, "The fix's branch"), and a covered finding's
+fix only privately: in its private report and the advisory's private
+fork. Harnesses are shared only through upstreaming
+([references/upstreaming.md](references/upstreaming.md)).
 
 ## Done when
 

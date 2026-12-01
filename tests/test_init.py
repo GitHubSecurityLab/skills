@@ -99,6 +99,11 @@ class InitTest(unittest.TestCase):
         self.assertIn("FIRST-BUILD NOTICE", result.stdout)
         self.assertIn("SAFETY RULES", result.stdout)
         self.assertIn("Never push", result.stdout)
+        # Agents trim long output: the rules print without their details.
+        rules = result.stdout.split("SAFETY RULES", 1)[1]
+        self.assertIn("Hold back", rules)
+        self.assertNotIn("use-after-free", rules)
+        self.assertLess(len(rules.splitlines()), 25, rules)
         self.assertFalse(os.path.exists(self.path("CAMPAIGN.md")))
         self.assertEqual(self.git("status", "--porcelain"), "")
 
