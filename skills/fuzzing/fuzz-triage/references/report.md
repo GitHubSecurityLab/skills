@@ -72,8 +72,11 @@ unless they start with `.seclab/`:
    what, where, how to reproduce, impact, fix. No long generated prose.
    Include the removable disclosure line, e.g. "Found with AI-assisted
    fuzzing; reproduced and reviewed by <name>." The draft's fix:
-   - A fix of ours that the user hasn't reviewed is labeled "mechanically
-     validated; semantic review pending".
+   - A fix of ours comes from its branch (fix.md, "The fix's branch"):
+     the draft's patch is `git format-patch` of the branch's commits, and
+     its tested commit is the upstream commit the branch starts at. Until
+     the user has reviewed the patch as it is now, it's labeled
+     "mechanically validated; semantic review pending".
    - If the bucket is Fixed upstream, the fix is upstream's commit, not a
      patch of ours, and gets no review label. Give that commit where the
      draft has the fix (advisory.md: Suggested fix; ghsl.md:
@@ -96,15 +99,17 @@ unless they start with `.seclab/`:
    - If the project uses CVSS 4.0, use it; GitHub advisories also accept
      it.
 7. **Reproducer package** in `crashes/<bucket>/`, referenced from the
-   draft. It holds, in this order:
+   draft. It holds:
    - the harness-independent reproducer and its output. A maintainer can
      build and run the reproducer against the tested commit without our
      harness. For C/C++, it comes with a short build script that builds
      the library and the reproducer with the campaign's sanitizer flags
      (`fuzz-c-cpp`'s regression.md);
-   - the tested commit;
-   - the harness and how to build it;
-   - the crashing input, as a file and as hex or base64.
+   - the tested commit.
+
+   It holds no harness and no crashing input: the reproducer shows the
+   bug on its own, and a harness may reach another bug that isn't public
+   yet. Harnesses go upstream later (`fuzz-campaign`'s upstreaming.md).
 8. **Report checkpoint** in interactive mode. Show the user:
    - the draft;
    - the patch with the review's answers (fix.md, "Review what the patch
@@ -126,8 +131,8 @@ unless they start with `.seclab/`:
      (https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/fix-reported-vulnerabilities/create-repository-advisory).
      Develop the fix in the advisory's temporary private fork
      (https://docs.github.com/en/code-security/tutorials/fix-reported-vulnerabilities/collaborate-in-a-fork),
-     not in the public repository. The `fuzz(fix)` commit from the
-     `seclab/held-back/<bucket>` branch goes there. A bug fixed upstream
+     not in the public repository. The bug's fix branch goes there
+     (fix.md, "The fix's branch"). A bug fixed upstream
      needs no fork: its fix is already public. Once the fix is merged,
      publish a new release that contains it, unless a release already
      does. Then publish the advisory, or close it if the maintainers don't
@@ -151,7 +156,7 @@ unless they start with `.seclab/`:
 
    For a bug sent in public: the user files its draft as an issue or pull
    request, following the project's rules. Each fix of ours goes upstream
-   on its own branch, which `fuzz-campaign`'s upstreaming.md prepares.
+   on its own branch (fix.md, "The fix's branch").
 
    Record each bug's Disclosure in its bucket file from what the user
    says: `reported <date, channel>` once they sent the report, and
@@ -171,9 +176,8 @@ unless they start with `.seclab/`:
       the draft:
       - `summary`: the draft's title, at most 1024 characters;
       - `description`: the rest of the draft in Markdown, at most 65535
-        characters. A report takes no attachments: put the reproducer and
-        the crashing input (as hex or base64) inline, or, if they don't
-        fit, say they're available on request;
+        characters. A report takes no attachments: put the reproducer
+        inline, or, if it doesn't fit, say it's available on request;
       - `vulnerabilities`: one entry per affected package, e.g.
         `{"package": {"ecosystem": "npm", "name": "<package>"}, "vulnerable_version_range": "<= 1.4.2", "patched_versions": null}`.
         The ecosystem is one of GitHub's (`npm`, `maven`, `pip`, ...), or
@@ -215,5 +219,6 @@ What the steps in this file write or change. Paths are relative to
 `.seclab/fuzz/` unless they start with `.seclab/`:
 - `reports/<id>.md`, the reproducer package in `crashes/<bucket>/`;
   with step 10, `reports/<id>.json` and the report on GitHub.
+- The fix's branch, `seclab/fix-<bucket>` (fix.md).
 - `crashes/<bucket>.md`: Report, Disclosure. `CAMPAIGN.md`: Open crashes
   (Report `drafted`).

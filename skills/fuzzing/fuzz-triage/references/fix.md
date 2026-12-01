@@ -1,9 +1,9 @@
 # Fix
 
 A tested fix makes a report far more useful to maintainers. Fix commits
-reveal the bug. For a bug the hold-back rule covers (`fuzz-campaign`,
-safety rules), the fix commits stay on a local branch of their own until
-the bug is public and fixed upstream.
+reveal the bug. They stay on the campaign's branch, and a fix is shared
+outside the campaign only from a branch of its own ("The fix's branch",
+below).
 
 ## Reads
 
@@ -12,6 +12,7 @@ unless they start with `.seclab/`:
 - `crashes/<bucket>.md`: Root cause, Reproduce, inputs in
   `crashes/<bucket>/`, reproduction logs in `runs/repro-<h>-<n>/`.
 - `targets/<id>.md`: Harness, build variants.
+- `CAMPAIGN.md`: base commit, for the fix's branch.
 - The language skill: regression test style and sanitizer builds.
 
 ## Steps
@@ -57,8 +58,7 @@ unless they start with `.seclab/`:
      - If the bug is blocking, use upstream's commit as our fix. Do step
        2, then apply the commit with `git cherry-pick -n <sha>` in place
        of step 3, and go on with steps 4, 6, 7 and 8; step 5's review is
-       upstream's. Step 6's commit names the upstream commit, and its
-       branch rule applies as for any fix.
+       upstream's. Step 6's commit names the upstream commit.
        - If the commit doesn't apply, as can happen on a base far
          behind, adapt it, and review the adaptation (step 5).
        - If it can't be adapted, for example because it builds on a
@@ -127,26 +127,9 @@ unless they start with `.seclab/`:
      and wrap-around?
    - Do valid inputs behave as before: the same outputs, or the same
      coverage of the core function, on the harness's valid seeds?
-6. **Commit** the fix with its regression test as one commit:
-   `fuzz(fix): <bucket> <one-line summary>`. Never push it.
-
-   The fix of a bug the hold-back rule covers (`fuzz-campaign`, safety
-   rules) never goes on a branch that may be pushed. For such a fix,
-   switch to a new local branch before the commit:
-   <!-- ci: held-back-branch -->
-   ```sh
-   git switch -c seclab/held-back/<bucket>
-   ```
-   Commit the fix there, and continue the campaign on that branch, since
-   the campaign's builds need the fix. Set Branch in `CAMPAIGN.md` to the
-   new branch and log the switch in `decisions.md`. Later commits,
-   harnesses included, land on that branch. The next held-back fix stacks
-   its own branch on top.
-
-   Tell the user, now and in every later summary, that the branch they
-   started on doesn't have the fix. Also tell them which branches and
-   refs must not be pushed (the hold-back rule). The branch they started
-   on is one of them if its harnesses reach the bug.
+6. **Commit** the fix with its regression test as one commit on the
+   campaign's branch: `fuzz(fix): <bucket> <one-line summary>`. Never
+   push it.
 7. **Record** in the bucket's Fix section: the commit, each validation
    result, the review's answers, and any sibling places noted. Set the
    bucket's Progress to `fixed-locally`. For a queued bug, do that only
@@ -186,6 +169,58 @@ blocks fuzzing and the engine can't skip it, the target is set aside
 Never "fix" by suppressing the symptom: catching the exception, removing
 the check that fires, raising a limit, or disabling a sanitizer.
 
+## The fix's branch
+
+A fix stays on the campaign's branch, which the campaign's builds need.
+Whenever it's shared outside the campaign, it's shared from a branch of
+its own, `seclab/fix-<bucket>`. The skills share a fix in three places:
+as the patch in a report draft (report.md), in the advisory's private
+fork, and in an upstreaming pull request. That branch starts at
+upstream's HEAD and gets a copy of this bug's `fuzz(fix)` commits,
+cherry-picked from the campaign's branch and adapted where they don't
+apply cleanly, so its patch applies upstream and carries nothing else
+from the campaign, such as another bug's fix or test. A bug without a fix of ours, Fixed upstream or
+without a safe fix, has no such branch.
+
+- **Build it** when the fix is first shared, in a worktree, so the
+  checkout stays on the campaign's branch. It takes the bug's commits
+  since the ledger's base commit, squashed into one, so the patch shows
+  only their result:
+  <!-- ci: fix-branch -->
+  ```sh
+  R=origin; git remote get-url upstream > /dev/null 2>&1 && R=upstream
+  git fetch "$R" && git remote set-head "$R" -a > /dev/null
+  W="<checkout>/../<repo>.seclab-worktrees/fix-<bucket>"
+  c=$(git rev-list --reverse --no-merges --grep="^fuzz(fix): <bucket> " <base_commit>..HEAD)
+  git worktree add -b seclab/fix-<bucket> "$W" "$R/HEAD" && git -C "$W" cherry-pick $c &&
+    git -C "$W" reset -q --soft "$R/HEAD" && git -C "$W" commit -q -C "$(echo "$c" | head -n 1)"
+  ```
+  Below, `<worktree>` and `<remote>` are the block's `W` and `R`. If a
+  commit conflicts, adapt it in `<worktree>` and go on with
+  `git cherry-pick --continue` there. Then squash there, with
+  `git reset -q --soft <remote>/HEAD` and `git commit -q -C <commit>`,
+  where `<commit>` is the first of the bug's commits. Review the
+  adaptation as step 5 says.
+- **Check it:** build and run the regression test in the worktree, as
+  step 2 says. It must pass there. If it fails with another bug's
+  report, the reproducer and its test reach more than this bug: change
+  both until they don't, and commit the new test as a new
+  `fuzz(fix): <bucket>` commit. Then remove the worktree, delete the
+  branch and build it again, so no commit on it holds the old test.
+  Once the test passes, remove the worktree (`fuzz-campaign`'s
+  long-runs.md, "Cleanup"); the branch stays.
+- **Keep it current,** each time in a worktree of the branch
+  (`git worktree add <worktree> seclab/fix-<bucket>`), and check it
+  again afterwards:
+  - When the fix changes, by a correction (`SKILL.md`, "Route") or after
+    the user's review, cherry-pick the new commit onto the branch.
+  - Before handing the branch or its patch to the user again, such as
+    for the advisory's private fork or at upstreaming, fetch upstream. If
+    it moved, run the freshness check (step 1) again. If the bug is still
+    open, rebase the branch onto `<remote>/HEAD`, adapting as above. If
+    upstream fixed it, remove the worktree and delete the branch: the
+    report gives upstream's commit instead (report.md).
+
 ## Done when
 
 - Either the fix commit exists, every validation check passed and is
@@ -200,17 +235,18 @@ the check that fires, raising a limit, or disabling a sanitizer.
   (clamping an index after the out-of-bounds read already happened).
 - Fixing in the harness what is a bug in the target, or the other way round.
 - Pushing fix commits. The user pushes.
-- Putting a held-back bug's fix (`fuzz-campaign`, safety rules) into any
-  branch meant for upstream: it reveals the bug. Other fixes go upstream
-  on their own branches (`fuzz-campaign`, upstreaming.md), not inside
-  harness pull requests.
+- Sending a fix as a patch or commits of the campaign's branch: they
+  carry other bugs' fixes and tests along. A fix is shared only from its
+  own branch ("The fix's branch"), a held-back bug's only privately (its
+  private report and the advisory's private fork), and never inside a
+  harness pull request.
 
 ## Writes
 
 What the steps in this file write or change. Paths are relative to
 `.seclab/fuzz/` unless they start with `.seclab/`:
-- A `fuzz(fix): ...` commit with the regression test made from the
-  reproducer; for a held-back bug, on a new `seclab/held-back/<bucket>`
-  branch.
+- A `fuzz(fix): ...` commit on the campaign's branch, with the
+  regression test made from the reproducer.
+- The fix's branch, `seclab/fix-<bucket>`.
 - `crashes/<bucket>.md`: Evidence (HEAD, latest release), Fixed upstream,
   Fix. `CAMPAIGN.md`: Open crashes (Progress).

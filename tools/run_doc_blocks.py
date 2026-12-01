@@ -396,7 +396,7 @@ def build_c_toy(ctx: Context, variants=("libfuzzer", "coverage"), harness="fuzz_
     "c",
     ["c-env", "c-ub", "c-develop", "c-replay-driver", "c-repro", "c-minimize", "triage-rebucket", "c-reproducer",
      "c-long", "c-cov-replay", "c-cov-export",
-     "upstreaming-held-back", "c-merge", "held-back-branch", "build-record", "build-stale", "c-leak-check", "c-reach",
+     "upstreaming-held-back", "c-merge", "fix-branch", "build-record", "build-stale", "c-leak-check", "c-reach",
      "fresh-worktrees", "dict-literals", "base-worktree", "release-rebase", "gate-tree-before", "gate-tree-after",
      "gate-progress", "c-call-sequence", "upstreaming-workspace"],
 )
@@ -577,14 +577,24 @@ def c_libfuzzer(ctx: Context) -> None:
     # same merge from the untouched inputs finds nothing, and its result is swapped in.
     ctx.block("c-merge", n=1, timeout_s=120, long_run="record-long1", **common)
     ctx.expect(len(ctx.findings("merge-record-1")) >= 1, "the first merge reports the crashing input")
-    # The overflow is held back: its fix goes on its own branch, where the campaign continues.
-    started_on = ctx.sh("git branch --show-current").stdout.strip()
-    ctx.block("held-back-branch", bucket="overflow")
-    ctx.sh("git apply fix.patch && git -c user.name=ci -c user.email=ci@example.com commit -qam 'fuzz(fix): overflow'")
-    ctx.expect(ctx.sh("git branch --show-current").stdout.strip() == "seclab/held-back/overflow"
-               and ctx.sh("git diff --quiet %s HEAD -- src/" % started_on, check=False).returncode == 1
-               and ctx.sh("git status --porcelain --untracked-files=no").stdout == "",
-               "the held-back fix is committed on its own branch, not on %s" % started_on)
+    # The fix stays on the campaign's branch, and is shared from a branch of its own: upstream's HEAD plus the fix alone.
+    ctx.set(GIT_AUTHOR_NAME="ci", GIT_AUTHOR_EMAIL="ci@example.com", GIT_COMMITTER_NAME="ci",
+            GIT_COMMITTER_EMAIL="ci@example.com")
+    campaign = ctx.sh("git branch --show-current").stdout.strip()
+    ctx.sh("git apply fix.patch && git commit -qam 'fuzz(fix): overflow length check'")
+    ctx.expect(ctx.sh("git status --porcelain --untracked-files=no").stdout == "", "the fix is committed")
+    # A correction of the fix, a second commit for the bucket: the branch squashes both into one.
+    ctx.sh("echo '/* length checked */' >> src/record.c && git commit -qam 'fuzz(fix): overflow comment'")
+    ctx.block("fix-branch", checkout=ctx.repo, repo=os.path.basename(ctx.repo), bucket="overflow",
+              base_commit=ctx.sh("git rev-list --max-parents=0 HEAD").stdout.strip())
+    ctx.expect(ctx.sh("git branch --show-current").stdout.strip() == campaign
+               and ctx.sh("git rev-parse seclab/fix-overflow~1").stdout == ctx.sh("git rev-parse upstream/HEAD").stdout
+               and ctx.sh("git diff --name-only upstream/HEAD seclab/fix-overflow").stdout.split() == ["src/record.c"]
+               and ctx.sh("git diff --quiet HEAD seclab/fix-overflow -- src/", check=False).returncode == 0
+               and ctx.sh("git log -1 --format=%s seclab/fix-overflow").stdout.strip() == "fuzz(fix): overflow length check",
+               "the fix's branch is upstream's HEAD plus one commit with both fix commits, "
+               "and the checkout stays on %s" % campaign)
+    ctx.sh('git worktree remove --force "%s"' % os.path.join(trees, "fix-overflow"))
     stale = ctx.block("build-stale").stdout
     ctx.expect("build/libfuzzer/" in stale and "build/coverage/" in stale, "builds from before the fix are stale")
     build_c_toy(ctx, ("libfuzzer",))
@@ -665,8 +675,6 @@ def c_libfuzzer(ctx: Context) -> None:
     call_sequence(ctx, cflags, ldflags)
 
     # The base worktree, and a new release: the campaign's commits without its fuzz(fix) commits.
-    ctx.set(GIT_AUTHOR_NAME="ci", GIT_AUTHOR_EMAIL="ci@example.com", GIT_COMMITTER_NAME="ci",
-            GIT_COMMITTER_EMAIL="ci@example.com")
     toy = ctx.sh("git rev-list --max-parents=0 HEAD").stdout.strip()
     base = os.path.join(trees, "base")
     ctx.block("base-worktree", checkout=ctx.repo, repo=os.path.basename(ctx.repo), base_commit=toy)
@@ -678,25 +686,21 @@ def c_libfuzzer(ctx: Context) -> None:
     ctx.expect(os.path.exists(os.path.join(base, "fuzz", "NOTES"))
                and ctx.sh('git -C "%s" diff --quiet %s HEAD -- src/' % (base, toy), check=False).returncode == 0,
                "the base worktree has the harness commits but not the fix")
-    # The campaign is on its held-back branch: the new campaign gets a new branch, and that one keeps its fix.
-    held_back = ctx.sh("git branch --show-current").stdout.strip()
-    held_tip = ctx.sh("git rev-parse HEAD").stdout.strip()
+    # A new release: the new campaign gets a new branch, and the old campaign's branch keeps its fix.
+    old = ctx.sh("git branch --show-current").stdout.strip()
+    old_tip = ctx.sh("git rev-parse HEAD").stdout.strip()
     ctx.sh("git fetch -q upstream --tags && git update-ref refs/seclab/campaign-ci HEAD")
-    pushed = os.path.join(os.path.dirname(ctx.repo), "pushed.git")
-    ctx.sh('git init -q --bare "{0}" && git push -q --all "{0}" && git push -q --tags "{0}"'.format(pushed))
-    ctx.expect("campaign-ci" not in ctx.sh('git --git-dir="%s" for-each-ref' % pushed).stdout,
-               "git push --all and --tags don't send the old campaign's ref")
     ctx.sh('mkdir -p "$F/archive/ci" && mv "$F/CAMPAIGN.md" "$F/decisions.md" "$F/archive/ci/"')
     ctx.sh('python3 "%s" --branch new --base v1.1 > /dev/null' % os.path.join(SCRIPTS, "init.py"))
     ctx.block("release-rebase", old_base=toy, date="ci")
     branch = ctx.sh("git branch --show-current").stdout.strip()
     ctx.expect(branch.startswith("seclab/fuzz-")
-               and ctx.sh("git rev-parse %s" % held_back).stdout.strip() == held_tip
+               and ctx.sh("git rev-parse %s" % old).stdout.strip() == old_tip
                and ctx.sh("git merge-base --is-ancestor v1.1 HEAD", check=False).returncode == 0
                and os.path.exists(os.path.join(ctx.repo, "fuzz", "NOTES"))
                and ctx.sh("git diff --quiet v1.1 HEAD -- src/", check=False).returncode == 0,
                "the new campaign's branch (%s) starts at the release with the harness commits, without the fix, "
-               "and %s keeps its fix" % (branch, held_back))
+               "and %s keeps its fix" % (branch, old))
     head = ctx.sh("git rev-parse HEAD").stdout.strip()
     ctx.block("release-rebase", old_base="refs/seclab/campaign-ci", date="ci")
     ctx.expect(ctx.sh("git rev-parse HEAD").stdout.strip() == head, "with no commits to bring over, nothing happens")

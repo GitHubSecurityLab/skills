@@ -269,9 +269,10 @@ unless they start with `.seclab/`:
       reproducer as the regression test. The commit,
       `fuzz(fix): <bucket> <summary>`, names that bucket, so the
       correction goes upstream with the fix it corrects. Record it in
-      both buckets' Fix sections. That bucket's report draft, if any,
-      gets the corrected fix. If the user already sent that report, tell
-      them to send the correction and say the old fix has a bug. This
+      both buckets' Fix sections. That bucket's fix branch and report
+      draft, if any, get the correction (fix.md, "The fix's branch"). If
+      the user already sent that report, tell them to send the correction
+      and say the old fix has a bug. This
       bucket gets no freshness check or report of its own: the bug is in
       our fix, not in upstream's code.
     - State `needs investigation` → recorded and listed for the user.

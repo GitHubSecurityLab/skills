@@ -135,9 +135,10 @@ skills use it to pick targets. Ask for "Threat model this repo".
   `-c project_doc_max_bytes=0`).
 - **Findings stay private.** The skills never push, open issues or pull
   requests, or post anything. When a finding may be a vulnerability, its
-  fix, tests and harnesses stay on local branches until the fix is
-  public; every summary lists the branches not to push. This holds for
-  your own project too: fix the bug in a draft security advisory's
+  harnesses stay local until the fix is public, and its fix, with its
+  regression test, is shared only privately, from a branch of its own:
+  in its report and the maintainers' private fork. This holds for your own project too: fix
+  the bug in a draft security advisory's
   [private fork](https://docs.github.com/en/code-security/tutorials/fix-reported-vulnerabilities/collaborate-in-a-fork),
   publish the advisory, then ask to "upstream my harnesses".
 

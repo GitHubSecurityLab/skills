@@ -130,9 +130,10 @@ unless they start with `.seclab/`:
    `pre-commit run --all-files`, `mvn verify`, `./gradlew check`,
    `npm run lint`). Fix what they flag in our files.
 
-   Each bug that isn't held back and isn't fixed upstream gets its own
-   branch, `seclab/upstream-fix-<bucket>`, built the same way. The branch
-   holds the bug's `fuzz(fix)` commit and regression test.
+   Each bug that isn't held back and isn't fixed upstream goes upstream
+   on its fix branch, `seclab/fix-<bucket>`, brought up to date first
+   (`fuzz-triage`'s fix.md, "The fix's branch"). The branch holds the
+   bug's fix, with its regression test.
 
    A worktree is done once its branch is ready and nothing in it is
    uncommitted or untracked: `git -C "$W" status --porcelain` prints
@@ -172,11 +173,6 @@ unless they start with `.seclab/`:
 8. **Summary for the user:**
    - the branches ready to push, and their PR texts;
    - held-back items, and when they can be released;
-   - the branches and refs that must not be pushed, by the hold-back
-     rule: `git branch --list 'seclab/held-back/*'`, the campaign's
-     branches, and the archive refs of earlier campaigns
-     (`git for-each-ref refs/seclab/`) whose commits reach or reveal a
-     finding the rule covers;
    - the next steps: the user signs the project's CLA if it requires one,
      and signs off each branch's commits if it requires DCO sign-off
      (`git rebase --signoff --keep-base <remote>/HEAD seclab/<name>`,

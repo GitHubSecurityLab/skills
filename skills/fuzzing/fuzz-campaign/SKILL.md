@@ -360,8 +360,7 @@ actions isn't the end: it leads to long runs and their analysis.
    - the uncheckable sink groups, to review by hand;
    - findings by verdict, with report links;
    - items that need the user's decision;
-   - held-back material, and the branches and refs that must not be
-     pushed (safety rules);
+   - held-back material, and when it can be released (safety rules);
    - suggested next steps.
 
    Use the skills' terms in the summary, each explained in a few words
@@ -415,16 +414,15 @@ actions isn't the end: it leads to long runs and their analysis.
   The one exception is a bug in our own fix that upstream's code doesn't
   have (State `introduced by our fix for <bucket>`, `fuzz-triage`):
   there's nothing to disclose, and its correction goes where that
-  bucket's fix goes. Until a covered finding is public and fixed
-  upstream, every summary lists the branches and refs that must not be
-  pushed:
-  - `seclab/held-back/*`;
-  - each branch with commits that reach or reveal the finding, such as
-    the campaign's branch with its harnesses (with `--branch current`,
-    the user's own);
-  - each earlier campaign's archive ref, `refs/seclab/campaign-<date>`
-    ([references/new-release.md](references/new-release.md)), whose
-    commits reach or reveal the finding.
+  bucket's fix goes.
+
+  The campaign commits all its work, fixes included, on its own branch,
+  in the order it was done. A fix is shared outside the campaign only
+  from a branch of its own, from upstream's HEAD with a copy of that
+  bug's fix (`fuzz-triage`'s fix.md, "The fix's branch"), and a covered
+  finding's fix only privately: in its private report and the
+  advisory's private fork. Harnesses are shared only through upstreaming
+  ([references/upstreaming.md](references/upstreaming.md)).
 - Keep the caps in Settings: memory and per-input timeout.
 - No `sudo` or system settings changes outside a disposable environment.
 - Never stop or restart a long run the user started, unless they ask.
