@@ -25,6 +25,9 @@ $L start --id repro-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_P
 - If the finding is flaky: `-runs=100` after the `--` runs it 100 times
   in one process (`fuzz-triage`, "Reproduce"). Look for module-level
   state, timers, and promises that the harness doesn't await.
+- **Several inputs** (a sink try, `fuzz-coverage`'s corpus.md): pass them
+  all in place of the finding. They run once each, in order, until one
+  finds a bug; the `Running:` line before the report names it.
 
 ## Reading findings
 

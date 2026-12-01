@@ -72,9 +72,9 @@ with tries left, by language and sink kind:
   exponential backtracking. Check them as redos.md next to this file says.
 - **C/C++ hotspots, after the first plateau:**
   - group the hotspot's sites ("C/C++ sink sites", below);
-  - read only the top few groups site by site, and add boundary values for
-    the field that feeds each of them (corpus.md next to this file);
-  - leave the other kept groups to later rounds, like any other sink group;
+  - read only the top few groups site by site; every kept group gets
+    boundary values for the field that feeds it (corpus.md, "Sink
+    tries");
   - enable value profiling or CmpLog (`fuzz-c-cpp`), and optionally build
     the `ubsan-int` variant.
 
@@ -105,7 +105,11 @@ doesn't trigger:
 List the candidate actions:
 - one for each set of diagnosed gaps that a single action would unlock,
   such as all blocked branches that compare against the same keyword;
-- one for each reached sink group with tries left;
+- one for the reached sink groups without a try: their first tries,
+  together (corpus.md, "Sink tries");
+- one for each reached sink group that needs a check in the harness
+  before inputs can show its bug ("Sinks reached but not triggered",
+  above);
 - the top new targets from `fuzz-campaign`'s target ranking.
 
 One rule picks among them: **the most security-relevant code unlocked

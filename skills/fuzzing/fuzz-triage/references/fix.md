@@ -155,8 +155,9 @@ unless they start with `.seclab/`:
    reviews the patch (report.md, "Report checkpoint").
 8. **Clean up after the fix:**
    - If the bucket's original input is missing from the harness's
-     persistent corpus (a merge dropped it while it crashed), copy it
-     back. It now runs code the fuzzer couldn't pass before.
+     persistent corpus (a merge or a sink try left it out while it
+     crashed), copy it back. It now runs code the fuzzer couldn't pass
+     before.
    - If the bug is a leak in `leaks/<h>.supp`, remove its line.
    - If long runs are going on the unfixed build, leave them running:
      they belong to the user. Their analysis (`fuzz-campaign`) offers a

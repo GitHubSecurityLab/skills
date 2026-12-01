@@ -30,6 +30,9 @@ $L start --id repro-$H-<n> --harness $H --timeout <timeout_s> \
 - A file argument runs the input once, without fuzzing. `-runs=100`
   before the file runs it 100 times in one process (`fuzz-triage`,
   "Reproduce").
+- **Several inputs** (a sink try, `fuzz-coverage`'s corpus.md): pass them
+  all as file arguments. They run once each, in order, until one
+  crashes or leaks; the last `Running:` line in the log names it.
 - Symbolized frames need `llvm-symbolizer` on `PATH` and `-g` builds. For
   complete allocation stacks, add `fast_unwind_on_malloc=0` to
   `ASAN_OPTIONS` (slower).

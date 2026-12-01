@@ -54,15 +54,54 @@ from it.
         deepest line they reach, with `show`, and fix the generator;
       - for a branch, add the variants to the corpus: those that cover
         the branch, or new code on the way to it, stay;
-      - for a sink they reach, put the variants into the corpus and run a
-        round (`fuzz-coverage`, "Run a round"), which runs them first: a
-        sink's trigger shows only on the sanitizer or detector build.
-   5. Repeat from step 2 until the branch is covered or the sink is
-      triggered. Stop after four tries; for a sink, count them in its
-      group's Note (`fuzz-coverage`, "Check the sinks"). For C/C++, value
-      profiling or CmpLog can also help the fuzzer climb toward the value.
+      - for a sink, the variants that reach it are inputs of its try
+        ("Sink tries", below).
+   5. For a branch, repeat from step 2 until it's covered, at most four
+      times. For C/C++, value profiling or CmpLog can also help the
+      fuzzer climb toward the value.
 
-2. **Corpus upkeep:** one corpus per harness, whichever engine runs it.
+2. **Sink tries.** A try gives one reached sink group what may trigger
+   it. A group gets at most four tries, one at a time:
+   - in the coverage loop, only the first: at a plateau, every reached
+     group without a try gets it, all as one action (`fuzz-coverage`,
+     "Check the sinks");
+   - at the analysis of a long run of its harness (`fuzz-campaign`'s
+     analyze.md, "Sort each harness"), and when the user asks, such as
+     "try the reached sinks again": its next try.
+
+   For each group:
+   1. Write what diagnosis.md next to this file gives for its language
+      and sink kind ("Sinks reached but not triggered"): targeted inputs,
+      written and checked as step 1 says, or dictionary entries and
+      Jazzer `@ValuePool` values. If a check on the way still rejects the
+      targeted inputs after one fix of the generator, the try ends there
+      and counts: its Note names the check, and the next try starts from
+      it.
+   2. Replay the targeted inputs that reach the sink, all in one run, on
+      the current sanitizer or detector build: the language skill's
+      triage.md, "Reproduce", with the group's inputs in place of the
+      finding, as run `sinks-<h>-<n>`. The same section says how the log
+      names an input that found a bug. Hand each such input to
+      `fuzz-triage` as a crash file.
+   3. If the replay had no finding, put the targeted inputs into the
+      corpus. If it had one, put none of them in: the replay may have
+      stopped before the rest ran, and they could hit the same bug in
+      every later round. The bug's fix brings the crashing input back
+      (`fuzz-triage`'s fix.md, "Clean up after the fix"). Either way, put
+      the dictionary entries and values into the harness's files.
+   4. Count the try in the group's Note, e.g. "1 of 4 tries", and set its
+      state again: a finding at one of its sites triggers it
+      (`fuzz-coverage`, "Check the sinks").
+
+   Two kinds of reached group take no inputs; each counts as all four
+   tries:
+   - one that no input within the harness can serve, and no harness
+     change would, such as a size beyond the input cap: its Note says
+     why;
+   - a Java/JS regular-expression group: it gets the check in redos.md
+     next to this file instead.
+
+3. **Corpus upkeep:** one corpus per harness, whichever engine runs it.
    Develop rounds write into it; long runs write into their own run
    directory.
    - When a long run is analyzed (`fuzz-campaign`), its corpus is merged

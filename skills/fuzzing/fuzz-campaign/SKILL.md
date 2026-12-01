@@ -238,8 +238,8 @@ index (Long sessions, above).
 2. **Harness.** Invoke `fuzz-harness` to write or extend the harness and
    pass the gate.
 3. **Inner loop.** Invoke `fuzz-coverage`. It returns when no action on the
-   harness unlocks security-relevant code, or when a new target is worth
-   more.
+   harness unlocks security-relevant code or tries a reached sink, or when
+   a new target is worth more.
 4. **Combined coverage** of all harnesses, in `coverage/merged/<n>.lcov`:
    the next target's ranking uses it. First replay every harness's
    corpus on the current coverage build (the language skill's
@@ -329,7 +329,8 @@ evidence is secured before anything changes the builds the runs used:
   it. Each run's analysis becomes `phase 1`.
 - **Phase 2, on the current build:** fix and report every real bug
   (`fuzz-triage`); merge and minimize each harness's corpus; measure
-  coverage once; sort each harness; write the summary and next actions.
+  coverage once; sort each harness, with the next sink tries; write the
+  summary and next actions.
   Each run's analysis becomes `done`.
 
 ## Crash path

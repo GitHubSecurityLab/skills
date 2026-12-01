@@ -256,8 +256,9 @@ unless they start with `.seclab/`:
         (`fuzz-campaign`, "Fix and report").
       - Reports, blocking bugs' included, are written when develop ends,
         in that step.
-      - Long-run findings are fixed and reported in their analysis
-        instead.
+      - Findings made in an analysis, the long runs' and the sink
+        tries' (`fuzz-campaign`'s analyze.md), are fixed and reported in
+        that analysis instead.
     - State `non-reproducible` or `duplicate of <bucket>`, or Fixed
       upstream (and not held back) → recorded only. A blocking bug that's
       Fixed upstream still gets upstream's fix, so its harness can fuzz

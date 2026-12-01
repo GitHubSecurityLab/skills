@@ -82,14 +82,20 @@ checkout's `.cifuzz-corpus`.
      were cut short by a finding or lack the samples;
    - **plateaued:** otherwise.
 
+   Then give every reached sink group with tries left its next try
+   (`fuzz-coverage`'s corpus.md, "Sink tries"), except a group that needs
+   a check in the harness first. Fix and report what the tries find as
+   step 3 does, before step 7.
+
    Then pick the harness's next steps; it can have more than one:
    - growing or unknown: run it longer next time;
-   - plateaued with gaps: back to develop;
-   - sink groups in state reached, with tries left: targeted inputs
-     (`fuzz-coverage`'s corpus.md) before its next run;
-   - plateaued, with no gaps and no such sinks: nothing is left worth the
-     cost. Once all of a target's harnesses end up here, the target
-     becomes `done`.
+   - plateaued with gaps, or a sink group that needs a check in the
+     harness: back to develop;
+   - the sink tries found a bug: run it again, on the fixed build;
+   - plateaued, with no gaps, no such group and no bug from the sink
+     tries: nothing is left worth the cost, even with sink tries left.
+     Once all of a target's harnesses end up here, the target becomes
+     `done`.
 7. **Write** the summary and next actions, and show the coverage goal if
    one is set. Set the run's analysis to `done`, and offer the next
-   long-run commands for the harnesses that run longer next time.
+   long-run commands for the harnesses that run longer or again.

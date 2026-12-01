@@ -32,8 +32,9 @@ begin with `. .seclab/fuzz/env.sh;`, which sets `F` (the absolute path of
 
 - **Run ids** (one directory each under `runs/`):
   - develop runs: `gate-<h>-<n>`, `r<round>-<h>` (a round, named like its
-    snapshot `r<round>.lcov`), `cov-<h>-<n>`, and `reach-<h>-<n>-<step>`
-    (`reach.py`'s replays, which it names itself);
+    snapshot `r<round>.lcov`), `cov-<h>-<n>`, `reach-<h>-<n>-<step>`
+    (`reach.py`'s replays, which it names itself), and `sinks-<h>-<n>`
+    (a sink try's replay, `fuzz-coverage`'s corpus.md);
   - triage: `repro-<h>-<n>` (a finding's replay), `min-<h>-<n>`
     (minimizing), `poc-<h>-<n>` (a bug's reproducer program),
     `oss-fuzz-<h>-<n>` (a replay on OSS-Fuzz's build), so grouping reads

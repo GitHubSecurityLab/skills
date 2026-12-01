@@ -24,8 +24,8 @@ security-relevant code or a new target is worth more (step 10).
 - After a harness passes the gate (inner loop of a campaign).
 - "Why is coverage stuck?", "improve coverage of this fuzzer", "what does
   this harness not reach?".
-- "Find inputs for this branch", corpus merges and minimizing
-  ([references/corpus.md](references/corpus.md)).
+- "Find inputs for this branch", "try the reached sinks again", corpus
+  merges and minimizing ([references/corpus.md](references/corpus.md)).
 
 Not for writing the harness or its first seeds (`fuzz-harness`); this skill
 decides when to change them.
@@ -78,7 +78,7 @@ Which steps run depends on the request:
 | The inner loop: a campaign, or a request to improve coverage, such as "improve coverage of this fuzzer" | 1–11 |
 | A diagnosis, such as "why is coverage stuck?" or "what does this harness not reach?", on a harness with a corpus | 2–3, then 5–8; stop after step 8 with the diagnosis and the proposed action, without applying it |
 | **Measure only:** a baseline, combined coverage, or another skill asks for a number | 2–3 on the current corpus, without a round; return the number. Before any target exists (a campaign's baseline): `summary` without `--scope`, and no Coverage rounds row |
-| Inputs for a branch, a corpus merge or minimization, such as "find inputs for this branch" | [references/corpus.md](references/corpus.md) |
+| Inputs for a branch, the next sink tries, a corpus merge or minimization, such as "find inputs for this branch" or "try the reached sinks again" | [references/corpus.md](references/corpus.md) |
 
 **Standalone use** may lack what the steps need. Supply each missing item
 before the steps that need it:
@@ -212,21 +212,23 @@ only reads the gaps' code.
      check that does (`fuzz-harness`'s properties.md, "Security checks at
      sinks without an engine detector"). Its Note says what goes unseen.
 
-   A reached group's Note counts its tries with targeted inputs, e.g.
-   "2 of 4 tries"; the check of a regular expression applied to input
-   (redos.md) counts as all four.
+   A reached group's Note counts its tries, e.g. "2 of 4 tries"
+   ([references/corpus.md](references/corpus.md), "Sink tries").
 
    Then act on each group by its state:
    - A high-ranked group **not reached**: follow its call path back to the
      deepest covered call with `show`, and diagnose the branch there as a
      gap (step 6).
-   - Groups **reached** with tries left: step 8 chooses the action that
-     triggers them. [references/diagnosis.md](references/diagnosis.md),
-     "Sinks reached but not triggered", gives that action for each
-     language and sink kind (targeted inputs:
-     [references/corpus.md](references/corpus.md)). For Java/JS regular
-     expressions, that action follows
-     [references/redos.md](references/redos.md).
+   - Groups **reached** without a try: their first tries, together, are
+     one action for step 8 (corpus.md, "Sink tries"). What each group
+     gets depends on its language and sink kind
+     ([references/diagnosis.md](references/diagnosis.md), "Sinks reached
+     but not triggered"); for Java/JS regular expressions, it's the
+     check in [references/redos.md](references/redos.md). A group that
+     needs a check in the harness first gets it as an action of its own.
+   - Groups **reached** with one to three tries: no more inputs in this
+     loop. They get their next tries at the analysis of the harness's
+     long run, or on request (corpus.md, "Sink tries").
    - **Triggered** and **sanitized** groups, and **reached** ones after
      four tries: no more inputs until their code changes.
    - **Uncheckable** groups: no inputs until something can see a bug at
@@ -249,8 +251,10 @@ only reads the gaps' code.
    Otherwise, apply the action:
    - seeds or dictionary entries → `fuzz-harness`'s seeds.md,
      "Write seeds in the harness's input layout" and "Dictionary";
-   - targeted inputs for a blocked branch or a sink reached but not
-     triggered → [references/corpus.md](references/corpus.md);
+   - targeted inputs for a blocked branch →
+     [references/corpus.md](references/corpus.md);
+   - first tries for reached sink groups →
+     [references/corpus.md](references/corpus.md), "Sink tries";
    - structure-aware escalation → `fuzz-harness`;
    - harness change for a variant it never selects, a stateful sequence,
      speed or determinism → `fuzz-harness`, then rebuild and gate; the
@@ -285,14 +289,15 @@ only reads the gaps' code.
 
      Otherwise revert its commit, rebuild, and replay the corpus again for
      a new baseline.
-10. **Leave the loop** when no action left unlocks security-relevant code,
-    or a new target beats every action left; the harness is then ready for
-    a long run. First minimize its corpus
+10. **Leave the loop** when no action left unlocks security-relevant code
+    or tries a reached sink, or a new target beats every action left; the
+    harness is then ready for a long run. First minimize its corpus
     ([references/corpus.md](references/corpus.md), corpus upkeep). Then
     write a short summary into the target file: final scope coverage, main
     remaining gaps with their classification, sink states with the
-    uncheckable groups to review by hand, and whether a long run is
-    worthwhile (reached sinks, deep code still being found).
+    uncheckable groups to review by hand and the reached groups with
+    tries left, and whether a long run is worthwhile (reached sinks, deep
+    code still being found).
 11. **Overlap check** when the target has more than one harness, or after
     a new harness for an existing workflow: it finds harnesses that
     duplicate each other. `<last>` is each harness's latest snapshot. For

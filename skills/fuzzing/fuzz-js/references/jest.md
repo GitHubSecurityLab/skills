@@ -346,6 +346,10 @@ reproduce through a copy:
 - Each file runs as its own test, named after the file. The state
   `exited 1`, with that test failed, means the finding reproduced.
 - Escape regex characters in `<input_name>` (Exact subset, above).
+- **Several inputs** (a sink try, `fuzz-coverage`'s corpus.md): copy each
+  into the regression directory under a name of its own, and pass the
+  names, each escaped, joined with `|` as `<input_name>`. Each runs as its
+  own test; `✕ <name>` marks one that found a bug.
 - **100 runs in one process** (`fuzz-triage`, "Reproduce"): copy the
   finding under 100 names, `repeat-1` to `repeat-100`, and pass the
   pattern `repeat-[0-9]+` as `<input_name>`, unescaped. The tests of one

@@ -279,7 +279,10 @@ reports.
 - **Reproduce** a reproducer from `runs/<id>/artifacts/copy-<i>/` in the
   fuzzing build. On macOS, pass `--rss_limit_mb=0` (Run, above). To run
   it 100 times in one process, use `FUZZTEST_REPLAY` set to a directory of
-  100 copies of the file.
+  100 copies of the file. For several inputs (a sink try, `fuzz-coverage`'s
+  corpus.md), set it to a directory that holds them: they run once each,
+  until one crashes, and the last `[.] Replaying` line names it. A leak
+  shows only at exit ("A leak has no reproducer", below).
   <!-- ci: fuzztest-repro -->
   ```sh
   $L start --id repro-$H-<n> --harness $H --timeout <timeout_s> --env FUZZTEST_REPLAY="<finding>" \
@@ -294,7 +297,8 @@ reports.
   `failed`, or `stopped` if it was stopped by hand, as a long run with no
   duration is. To find the inputs that leak, replay the run's corpus one
   file per process, on the fuzzing build. `<corpus>` is `$F/corpus/$H` for
-  a develop run, and `$F/runs/<id>/corpus` for a long run:
+  a develop run, `$F/runs/<id>/corpus` for a long run, and the inputs'
+  directory for a sink try:
   <!-- ci: fuzztest-leak-replay -->
   ```sh
   $L start --id leaks-$H-<n> --harness $H --timeout <timeout_s> --env ASAN_OPTIONS="$ASAN_OPTIONS" \
