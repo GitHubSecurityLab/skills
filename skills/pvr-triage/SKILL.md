@@ -7,8 +7,6 @@ description: >
    compliance, identify duplicates, rank an inbox, and draft evidence-based
   responses. Use for PVR triage, advisory assessment, or preparing maintainer
   accept/reject decisions. GitHub access is read-only; decisions remain human.
-data_classification: restricted
-sandbox: codespace
 ---
 
 # Triage Private Vulnerability Reports
