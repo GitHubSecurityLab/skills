@@ -263,11 +263,10 @@ unless they start with `.seclab/`:
       [references/advisory.md](references/advisory.md), or GHSL's,
       [references/ghsl.md](references/ghsl.md). The other findings on
       this route get an ordinary bug report.
-      - **Blocking** bugs are fixed right away, with the full
-        validation, unless the engine can skip them ("Blocking bugs"
-        below).
+      - **Blocking** bugs are fixed right away, with every validation
+        check, unless the engine can skip them ("Blocking bugs" below).
       - The others are queued, with Progress `queued`, and fixed as one
-        batch whose full validation runs once (fix.md, "Validate"). The
+        batch whose shared checks run once (fix.md, "Validate"). The
         batch comes before the long-run commands: when develop ends, or
         earlier if the user starts long runs during develop
         (`fuzz-campaign`, "Fix and report").

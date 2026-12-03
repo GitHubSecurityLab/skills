@@ -4,13 +4,40 @@ The gate shows that a harness works before it fuzzes for long: the
 target is instrumented and reached, the seeds don't crash it, no state
 leaks between inputs, it's fast enough, it respects the threat model,
 and it leaves no stray files. Run every step below, in order, after
-each harness or build change, before any other run.
+each harness, build or code change, before any other run, unless the
+light gate applies.
 
-**Light gate,** for a skill used on its own (`fuzz-harness`, or
-`fuzz-coverage` on a harness without a gate result): every step except "No
-state leaking between inputs" and "Respects the threat model". Those two
-run before the harness goes into a campaign or a long run ("After a light
+**Light gate:** every step except "No state leaking between inputs" and
+"Respects the threat model", which examine the harness. It's for:
+- a skill used on its own: `fuzz-harness`, `fuzz-coverage` on a harness
+  without a gate result, or `fuzz-triage` fixing a crash;
+- in a campaign, the gate that validates fixes (`fuzz-triage`'s fix.md,
+  "Validate"), when the harness's latest gate row, not counting
+  upstreaming rows, is a pass, light or full, and the fixes don't change
+  the harness (below).
+
+Every other gate is full. The two checks a light gate leaves out run
+before the harness goes into a campaign or a long run ("After a light
 gate").
+
+A fix changes the harness if it changes any of these:
+- its source, helpers or custom hooks;
+- its engine or test-runner configuration (e.g. `.jazzerjsrc.json`,
+  `junit-platform.properties`, `jest.fuzz.config.js`, the `jest` key of
+  `package.json`);
+- the flags or dependencies of the fuzz variants' build, in the
+  project's build files or a `.seclab/fuzz/build/` script, which git
+  doesn't list. A regression test added to the project's tests doesn't
+  count;
+- a type a Jazzer typed fuzz test takes as a parameter: Jazzer fuzzes
+  its new fields.
+
+A fix's files are in `git status` before it's committed, and in
+`git show --name-only <sha>` after, with the commit from its bucket's Fix
+section. Every change to a harness, its build or the code goes through a
+gate before it fuzzes, so the harness's latest row checked the harness as
+it is now. A state leak a fix adds to the code shows up in the two checks
+before the next long run.
 
 Commands here are language-neutral; the language skill gives the exact
 engine and coverage commands. `<h>` is the harness id and `<id>` the

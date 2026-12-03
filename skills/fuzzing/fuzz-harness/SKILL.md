@@ -210,8 +210,9 @@ unless they start with `.seclab/`:
    [references/build.md](references/build.md) says.
 5. **Seeds and dictionary,** as
    [references/seeds.md](references/seeds.md) says, before the gate.
-6. **Gate.** Run all checks in [references/gate.md](references/gate.md)
-   (standalone: its light gate) before any other run. Only the gate shows that the target is instrumented and reached.
+6. **Gate.** Run all checks in [references/gate.md](references/gate.md),
+   or its light gate where gate.md, "Light gate", says, before any other
+   run. Only the gate shows that the target is instrumented and reached.
    If a check fails, fix the harness or the build and run the gate again.
    Each gate run's row goes into the target file's Gate table as soon as
    it ends (gate.md, "Record").
@@ -224,7 +225,8 @@ unless they start with `.seclab/`:
 
 ## Done when
 
-- The gate passed (standalone: the light gate), with results recorded.
+- The gate passed (the light gate where gate.md, "Light gate", says),
+  with results recorded.
 - The harness's workflow is recorded and contains no other harness's
   workflow, unless it's a recorded specialist (step 1).
 - The harness follows the project's conventions and is committed.

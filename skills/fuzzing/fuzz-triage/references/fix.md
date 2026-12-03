@@ -108,7 +108,9 @@ unless they start with `.seclab/`:
        and failing without it (a fix can also mask a bug).
    - The project's own tests pass. They're project code, so the
      first-build notice applies to them too.
-   - The harness gate passes again (`fuzz-harness`).
+   - The harness's gate passes again (`fuzz-harness`'s gate.md): the
+     light gate where its "Light gate" allows it, the full gate
+     otherwise.
    - One fuzzing round from the corpus, of the schedule's first length,
      runs its full time without hitting the bug again. A round that
      another bug cuts short isn't evidence. Skip or fix that other bug
