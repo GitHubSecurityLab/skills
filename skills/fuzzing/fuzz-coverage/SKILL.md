@@ -151,9 +151,11 @@ only reads the gaps' code.
    - **Too slow:** a round that ran at less than half the harness's last
      measured executions per second doesn't count; a busy host or a slow
      input held it back. The last measurement is the most recent one, from
-     the gate or a round that counted. Rerun the round once. If the rerun
-     is slow too, the harness got slower: count the rerun, and find the
-     cause (`fuzz-harness`'s gate.md, "Fast enough").
+     a gate row that has one, not counting upstreaming rows
+     (`fuzz-harness`'s gate.md, "Record"), or from a round that counted.
+     Rerun the round once. If the rerun is slow too, the harness got
+     slower: count the rerun, and find the cause (`fuzz-harness`'s
+     gate.md, "Fast enough").
    - **Stalled:** a round that covers no new scope branches and finds no
      crash.
    - **Plateau:** two stalled rounds in a row with at least 100,000

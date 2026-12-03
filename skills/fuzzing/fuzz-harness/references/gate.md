@@ -130,8 +130,10 @@ here. A real bug in the target is **blocking**: handle it as
 Record executions per second from the gate run's final statistics. Find
 the cause before long runs if the speed is:
 - below `min_exec_per_sec` (default 100); or
-- after a corpus import or a harness change, below half of this harness's
-  last recorded speed.
+- after a corpus import or a change to the code, the build or the
+  harness, below half of this harness's most recent speed: from a gate
+  row that has one, not counting upstreaming rows ("Record"), or from a
+  round that counted.
 
 Neither case is a gate failure. Look for the cause among setup per input,
 logging, large inputs (a missing or raised input cap) and slow I/O.
