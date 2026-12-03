@@ -5,9 +5,10 @@
 At the "long-run commands" checkpoint, prepare one command per harness,
 with `$L` from `.seclab/fuzz/env.sh`, as for develop runs
 (`fuzz-harness`'s runs.md). Never start them yourself unless the user
-asks. A harness that passed only the light gate first runs
-`fuzz-harness`'s gate.md, "No state leaking between inputs" and "Respects
-the threat model".
+asks. First, each harness's latest gate row in `targets/<id>.md`, not
+counting upstreaming rows, must be a pass: a harness without one passes
+the full gate, and a light pass runs the two checks it left out
+(`fuzz-harness`'s gate.md, "After a light gate").
 
 1. **Cores and memory.** Use all the machine's cores when develop is
    finished, and all but one or two when it continues. Subtract the cores

@@ -102,6 +102,7 @@ checkout's `.cifuzz-corpus`.
    sums them up.
 7. **Write** the summary and next actions, and show the coverage goal if
    one is set. Set the run's analysis to `done`, and offer the next
-   long-run commands for the harnesses that run longer or again. If
-   nothing else follows in this request, take fuzz-campaign's line off
-   `CAMPAIGN.md`'s In progress stack.
+   long-run commands (long-runs.md, "Long-run commands") for the
+   harnesses that run longer or again. If nothing else follows in this
+   request, take fuzz-campaign's line off `CAMPAIGN.md`'s In progress
+   stack.

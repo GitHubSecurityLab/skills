@@ -9,7 +9,8 @@ each harness or build change, before any other run.
 **Light gate,** for a skill used on its own (`fuzz-harness`, or
 `fuzz-coverage` on a harness without a gate result): every step except "No
 state leaking between inputs" and "Respects the threat model". Those two
-run before the harness goes into a campaign or a long run.
+run before the harness goes into a campaign or a long run ("After a light
+gate").
 
 Commands here are language-neutral; the language skill gives the exact
 engine and coverage commands. `<h>` is the harness id and `<id>` the
@@ -203,3 +204,25 @@ state-leak check's result:
   upstreaming.md). That gate checks upstream's code, not the campaign's,
   so a harness's latest row never means an upstreaming one.
 - **Speed:** a gate stopped before "Fast enough" records none.
+
+## After a light gate
+
+A harness whose latest gate row is a light pass skipped "No state leaking
+between inputs" and "Respects the threat model". Run those two checks
+before its next long run (`fuzz-campaign`'s long-runs.md) or its first
+round in a campaign, then write their row ("Record", without a speed):
+`pass` with the state-leak check's result, or `fail` with the failed
+check. A `pass` makes the harness's latest row a full pass. After a
+`fail`, the cause decides:
+- a defect in the harness: fix the harness, then run the full gate;
+- a state leak that one of our fixes added: correct that fix by redoing
+  `fuzz-triage`'s fix.md, "Write the fix", and the steps after it, with
+  its bucket's reproducer and regression test still passing. The gate
+  that validates the correction runs in full. The correction's commit
+  names that bucket, and the bucket's fix branch and report draft, if it
+  has them, get the correction (`fuzz-triage`'s fix.md, "The fix's
+  branch"). If the user already sent that report, tell them to send the
+  correction;
+- a crash or a timeout in the replays: as "No crash in the gate" says;
+- an inconclusive state-leak check: as "No state leaking between inputs"
+  says; it doesn't count as a pass.
