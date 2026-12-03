@@ -90,10 +90,10 @@ unless they start with `.seclab/`:
 4. **Validate.** All of the checks below must hold; write each result
    into the bucket's Fix section as it comes in. For a queued bug's
    fix (`SKILL.md`, Route), run the reproducer, its regression test and
-   the replay checks now. Run the other three checks once for the whole
-   batch, with the gate and the round of every harness that has a bug in
-   it and whose target wasn't set aside; if the batch fails, check its
-   fixes one at a time.
+   the replay checks now. Run the other two checks once for the whole
+   batch, with the gate of every harness that has a bug in it and whose
+   target wasn't set aside; if the batch fails, check its fixes one at a
+   time.
    The checks:
    - The reproducer, and the regression test made from it, now pass.
      This check decides.
@@ -110,12 +110,16 @@ unless they start with `.seclab/`:
      first-build notice applies to them too.
    - The harness's gate passes again (`fuzz-harness`'s gate.md): the
      light gate where its "Light gate" allows it, the full gate
-     otherwise.
-   - One fuzzing round from the corpus, of the schedule's first length,
-     runs its full time without hitting the bug again. A round that
-     another bug cuts short isn't evidence. Skip or fix that other bug
-     first (`SKILL.md`, "Blocking bugs"), or record "cut short at
-     <bucket> after <n> s".
+     otherwise. Its run is also the fix's validation round, at least as
+     long as the schedule's first round (`fuzz-harness`'s gate.md, "The
+     gate run"), and it must run its full time without a crash.
+     - If it hits the bug again, go back to step 3.
+     - If another bug cuts it short, that bug is blocking (`SKILL.md`,
+       "Blocking bugs"): skip or fix it, then run the gate again. Only
+       when it can be neither skipped nor fixed (the harness's target is
+       set aside, or the user of a standalone request doesn't want it
+       fixed now), record "cut short at <bucket> after <n> s" with the
+       gate's `fail` row.
 5. **Review what the patch means.** Passing checks don't make a fix right.
    Answer each question below in the bucket's Fix section, and go back to
    step 3 on any no. Write n/a where a question doesn't apply (e.g. the

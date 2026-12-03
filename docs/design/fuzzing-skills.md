@@ -150,7 +150,7 @@ Every harness change is built and must pass the gate before it fuzzes. The gate 
 - **no state leaks between inputs,** since a crash that depends on earlier inputs doesn't reproduce;
 - **it respects the threat model,** checked with a checklist.
 
-Two kinds of gate skip the last two checks: a gate run by a skill used on its own, and, in a campaign, a gate that validates fixes leaving the harness unchanged. Those checks examine the harness, so repeating them after each such fix costs time and tells nothing new. They run before the harness's next long run or before it joins a campaign, so a leak a fix adds to the code is still caught before it can cost hours. Each gate's result is recorded as soon as the gate ends, so a harness's latest result describes the harness as it is and alone says which checks are due.
+Two kinds of gate skip the last two checks: a gate run by a skill used on its own, and, in a campaign, a gate that validates fixes leaving the harness unchanged. Those checks examine the harness, so repeating them after each such fix costs time and tells nothing new. They run before the harness's next long run or before it joins a campaign, so a leak a fix adds to the code is still caught before it can cost hours. Each gate's result is recorded as soon as the gate ends, so a harness's latest result describes the harness as it is and alone says which checks are due. After a fix, the gate's fuzzing run is also the fix's validation run: both are short runs from the corpus on the same build, and the one run shows the bug doesn't come back.
 
 ## 8. Coverage loop
 

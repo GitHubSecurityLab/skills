@@ -107,6 +107,11 @@ id from Prepare. Start it as runs.md next to this file says, with the
 command from the language skill's run.md. The steps below read the run's
 log and statistics.
 
+A gate that validates fixes (`fuzz-triage`'s fix.md, "Validate") fuzzes
+for the longer of `gate_seconds` and the first value of `round_minutes`,
+in seconds: its run is also the fixes' validation round. It isn't a
+coverage round, and doesn't count toward a plateau (`fuzz-coverage`).
+
 ## 4. The target library is instrumented
 
 Check the instrumentation in the target library itself, not only in the
