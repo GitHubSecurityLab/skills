@@ -86,11 +86,11 @@ fuzz binary: the language skill's build.md, "Instrumentation checks".
 
 ## 5. No crash in the gate
 
-A crash on the seeds or anywhere in the gate run goes to `fuzz-triage`.
-In code that was never fuzzed, shallow real bugs are common. A
-`harness_bug` is fixed here. A real bug in the target is **blocking**:
-handle it as `fuzz-triage`'s blocking-bug rule says. Then start the gate
-again.
+A crash on the seeds or anywhere in the gate run fails the gate: write
+its row ("Record"), then hand the crash to `fuzz-triage`. In code that
+was never fuzzed, shallow real bugs are common. A `harness_bug` is fixed
+here. A real bug in the target is **blocking**: handle it as
+`fuzz-triage`'s blocking-bug rule says. Then start the gate again.
 
 ## 6. Fast enough
 
@@ -192,6 +192,14 @@ project already ignores aren't visible here.
 
 ## Record
 
-Write one row into the target file's Gate table: date, harness, pass or
-fail (and "light" for the light gate), the failed check, the core function
-the seeds reach, executions per second, the state-leak check's result.
+Write one row into the target file's Gate table as soon as the gate
+ends, also when a check fails, and before a crash goes to `fuzz-triage`.
+The harness's latest row then always tells whether the harness as it is
+now passed. The row holds the date, the harness, the result, the failed
+check, the core function the seeds reach, executions per second and the
+state-leak check's result:
+- **Result:** `pass` or `fail`, with `(light)` for the light gate and
+  `(upstreaming)` for a gate in an upstreaming worktree (`fuzz-campaign`'s
+  upstreaming.md). That gate checks upstream's code, not the campaign's,
+  so a harness's latest row never means an upstreaming one.
+- **Speed:** a gate stopped before "Fast enough" records none.

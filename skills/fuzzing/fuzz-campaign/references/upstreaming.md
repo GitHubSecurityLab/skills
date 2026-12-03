@@ -123,10 +123,11 @@ unless they start with `.seclab/`:
 
    Every command for the worktree then starts with
    `cd "<worktree>" && . .seclab/fuzz/env.sh;`, where `<worktree>` is `W`
-   above. Rebuild there (`fuzz-harness`'s build.md). Rerun the gate
-   (`fuzz-harness`'s gate.md), and record its result in the checkout's
-   target files. Also run the project's pull-request CI checks there,
-   along with its linters, formatter and license-header check (e.g.
+   above. Rebuild there (`fuzz-harness`'s build.md). Rerun the gate, and
+   record its result in the checkout's target files, marked
+   `(upstreaming)` (`fuzz-harness`'s gate.md, "Record"). Also run the
+   project's pull-request CI checks there, along with its linters,
+   formatter and license-header check (e.g.
    `pre-commit run --all-files`, `mvn verify`, `./gradlew check`,
    `npm run lint`). Fix what they flag in our files.
 
