@@ -1,0 +1,49 @@
+{
+  "description": "Recovery after a compaction for the fuzzing skills (fuzz-campaign's scripts/hook.py)",
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/fuzzing/fuzz-campaign/scripts/hook.py\" PreCompact; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/fuzzing/fuzz-campaign/scripts/hook.py\" PreToolUse; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/fuzzing/fuzz-campaign/scripts/hook.py\" PostToolUse; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/fuzzing/fuzz-campaign/scripts/hook.py\" Stop; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

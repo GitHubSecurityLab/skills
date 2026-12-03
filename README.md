@@ -48,11 +48,16 @@ codex plugin add seclab-skills@seclab
 # check: run /skills in a new Codex session
 ```
 
+Then run `/hooks` in a new Codex session and trust the plugin's hooks:
+Codex runs a plugin's hooks only once you have.
+
 To update:
 
 ```sh
 codex plugin marketplace upgrade
 ```
+
+After an update that changes the hooks, trust them again in `/hooks`.
 
 Some models' safety guardrails flag security work such as fuzzing or
 vulnerability analysis. They refuse, or stop a session partway with a
@@ -100,7 +105,10 @@ fuzz-triage on these crashes."
 For long runs, the agent hands you a command to run in a terminal; when
 it ends, ask the agent to analyze it. The work goes to `.seclab/` in the
 project (kept out of git) and to commits on a local `seclab/fuzz-<date>`
-branch, so a later session can resume it.
+branch, so a later session can resume it. When the agent compacts a long
+conversation, the plugin's hooks make it load the skills it was working
+in and reread the campaign's ledger before it goes on; in sessions that
+aren't fuzzing, they do nothing.
 
 To run unattended, ask to "fuzz this project autonomously", optionally
 with a limit, such as "3 targets" or "for 4 hours". The agent then

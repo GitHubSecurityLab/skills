@@ -9,7 +9,7 @@ scripts and its tests will run without further confirmation.
 |---|---|---|
 | GitHub Copilot CLI | `copilot --yolo --autopilot --max-autopilot-continues 1000 --deny-tool 'shell(git push)' --deny-tool 'shell(gh issue)' --deny-tool 'shell(gh pr)' --deny-tool 'shell(gh gist)'` | `--yolo` allows all tools, paths and URLs, except the denied ones. Autopilot continues on its own; some versions stop after 5 continuations by default, so set a high limit. |
 | Claude Code | `claude --dangerously-skip-permissions --disallowedTools 'Bash(git push *)' 'Bash(gh issue *)' 'Bash(gh pr *)' 'Bash(gh gist *)'` | Skips permission prompts, except for the denied commands. |
-| OpenAI Codex | `codex --dangerously-bypass-approvals-and-sandbox` (alias `--yolo`) | Skips approvals and the sandbox; has no deny rules. |
+| OpenAI Codex | `codex --dangerously-bypass-approvals-and-sandbox` (alias `--yolo`) | Skips approvals and the sandbox; has no deny rules. It doesn't trust the plugin's hooks: trust them in `/hooks` first (README). |
 
 Recommend running autonomous campaigns in a codespace or VM, never on a
 machine with credentials that matter. The deny rules only guard against
