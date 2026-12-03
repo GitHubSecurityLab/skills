@@ -124,8 +124,8 @@ unless they start with `.seclab/`:
    A build of uncommitted changes, such as a new harness, records
    `<sha>+uncommitted`, which step 9 always calls stale: by then the
    changes may have been reverted or deleted. Once they're committed, and
-   nothing changed since the build, record it again (`SKILL.md`, "Record
-   and commit").
+   nothing changed since the build, record it again (`SKILL.md`,
+   "Commit").
 
    After a build change, including a fuzzing-only patch (step 7), each
    harness built with it goes through the gate before any other run

@@ -100,7 +100,8 @@ it's short, and every rule in it applies. Then:
   analysis, offer to analyze them.
 
 The ledger format is in [references/ledger.md](references/ledger.md).
-Update the ledger after every step.
+Write each result into the ledger as soon as you have it, not at the end
+of the step.
 
 ## Resume
 

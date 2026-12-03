@@ -96,6 +96,10 @@ checkout's `.cifuzz-corpus`.
      tries: nothing is left worth the cost, even with sink tries left.
      Once all of a target's harnesses end up here, the target becomes
      `done`.
+
+   Write each harness's verdict (growing, unknown or plateaued) and next
+   steps into the target file's Notes as soon as they're decided; step 7
+   sums them up.
 7. **Write** the summary and next actions, and show the coverage goal if
    one is set. Set the run's analysis to `done`, and offer the next
    long-run commands for the harnesses that run longer or again.

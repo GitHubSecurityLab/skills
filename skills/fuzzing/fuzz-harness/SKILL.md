@@ -111,7 +111,9 @@ unless they start with `.seclab/`:
    [references/input-and-side-effects.md](references/input-and-side-effects.md),
    and checks follow [references/properties.md](references/properties.md).
    The rules keep findings to bugs real callers and attackers can reach,
-   and the harness fast and deterministic.
+   and the harness fast and deterministic. Once the design is settled,
+   write its workflow into the target file's Harness section
+   (`targets/<id>.md`), before building.
    - Fuzz only what the attacker controls; hold the rest fixed. Let the
      input select modes, options, algorithms or call sequences only when
      deployments use them or the attacker can choose them.
@@ -200,14 +202,14 @@ unless they start with `.seclab/`:
 6. **Gate.** Run all checks in [references/gate.md](references/gate.md)
    (standalone: its light gate) before any other run. Only the gate shows that the target is instrumented and reached.
    If a check fails, fix the harness or the build and run the gate again.
+   Each gate run's row goes into the target file's Gate table as soon as
+   it ends (gate.md, "Record").
    - If the gate finds a crash, the crash goes to `fuzz-triage` first
      (gate.md, "No crash in the gate").
-7. **Record and commit.** Write the workflow into the target file's
-   Harness section (`targets/<id>.md`) and into `CAMPAIGN.md`'s Harnesses
-   table. Write the gate result into the target file's Gate table. Then
-   commit the harness as `fuzz(harness): <target>`, and record that
+7. **Commit** the harness as `fuzz(harness): <target>`, and record that
    commit in the `built-from` of each variant step 4 built (build.md,
-   "Commit and record").
+   "Commit and record"). Then add the harness to `CAMPAIGN.md`'s
+   Harnesses table.
 
 ## Done when
 
@@ -244,6 +246,9 @@ What the steps in this file write or change. Paths are relative to
   `fuzz-campaign`'s ledger.md, "`targets/<target>.md`".
 - `CAMPAIGN.md`: Harnesses table.
 - A `fuzz(harness): ...` commit on the campaign branch.
+
+Write each result as soon as you have it, not at the end of the step
+(`fuzz-campaign`'s ledger.md).
 
 ## Next
 

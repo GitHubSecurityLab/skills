@@ -190,7 +190,8 @@ only reads the gaps' code.
 
    Read each top gap in scope in context and classify why it's uncovered,
    using [references/diagnosis.md](references/diagnosis.md). The reason
-   decides the action (step 8).
+   decides the action (step 8). Write each gap's reason into the
+   target's Notes as you classify it.
 7. **Check the sinks.** A sink group's state, and for a reached group its
    tries, say whether the group still needs inputs. Run `sites`:
    ```sh
@@ -347,6 +348,9 @@ What the steps in this file write or change. Paths are relative to
   (states), Notes; `targets/<id>.scope`. The target file's layout:
   `fuzz-campaign`'s ledger.md, "`targets/<target>.md`".
 - `CAMPAIGN.md`: Targets (status, scope branch coverage).
+
+Write each result as soon as you have it, not at the end of the step
+(`fuzz-campaign`'s ledger.md).
 
 ## Next
 

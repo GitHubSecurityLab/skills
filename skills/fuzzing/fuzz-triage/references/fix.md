@@ -87,7 +87,8 @@ unless they start with `.seclab/`:
      cause.
    - If no safe fix is possible, follow "When no safe fix is possible"
      below.
-4. **Validate.** All of the checks below must hold. For a queued bug's
+4. **Validate.** All of the checks below must hold; write each result
+   into the bucket's Fix section as it comes in. For a queued bug's
    fix (`SKILL.md`, Route), run the reproducer, its regression test and
    the replay checks now. Run the other three checks once for the whole
    batch, with the gate and the round of every harness that has a bug in
@@ -129,13 +130,11 @@ unless they start with `.seclab/`:
      coverage of the core function, on the harness's valid seeds?
 6. **Commit** the fix with its regression test as one commit on the
    campaign's branch: `fuzz(fix): <bucket> <one-line summary>`. Never
-   push it.
-7. **Record** in the bucket's Fix section: the commit, each validation
-   result, the review's answers, and any sibling places noted. Set the
-   bucket's Progress to `fixed-locally`. For a queued bug, do that only
-   after the batch's checks (step 4); until then, Progress stays
-   `queued`. The fix counts as mechanically validated until the user
-   reviews the patch (report.md, "Report checkpoint").
+   push it. Record the commit in the bucket's Fix section right away.
+7. **Mark it fixed:** set the bucket's Progress to `fixed-locally`. For a
+   queued bug, Progress stays `queued` until the batch's checks (step 4)
+   pass. The fix counts as mechanically validated until the user reviews
+   the patch (report.md, "Report checkpoint").
 8. **Clean up after the fix:**
    - If the bucket's original input is missing from the harness's
      persistent corpus (a merge or a sink try left it out while it

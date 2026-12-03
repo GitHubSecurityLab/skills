@@ -8,7 +8,12 @@ Paths in the skills' prose, such as `targets/<id>.md`, are relative to
 the full path, e.g. `.seclab/fuzz/targets/<id>.scope`.
 
 Rules:
-- Update the ledger after every step, before starting the next one.
+- Write each result a step records into its file as soon as you have it,
+  not at the end of the step: a commit's sha, a verdict or review answer,
+  a coverage round, a run id, a decision. Commands that leave no such
+  result, like reading code or searching, aren't recorded. A compaction
+  keeps little of the conversation, so a result kept only there gets
+  lost or misremembered.
 - `CAMPAIGN.md` stays a short index (about 200 lines at most). Details go
   into the per-target and per-crash files.
 - Record facts and decisions, not narration. One line per event.

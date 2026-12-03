@@ -12,7 +12,9 @@ unless they start with `.seclab/`:
 
 1. **Collect seeds,** in this order. Put them in `corpus/<harness>/`
    (Jest: the test's directory in `.cifuzz-corpus/`; see the language
-   skill), each in the harness's input layout (step 2).
+   skill), each in the harness's input layout (step 2). As each source's
+   seeds go in, note the source, and the generator if one wrote them, in
+   the target file's Notes.
    1. The previous campaign's corpus for this harness (`archive/`, or a
       merged corpus carried into a new campaign).
    2. Inputs committed by existing harnesses (seed directories, regression
@@ -105,7 +107,8 @@ unless they start with `.seclab/`:
    File syntax (libFuzzer, AFL++, Jazzer, Jazzer.js): one entry per line,
    `name="value"` or `"value"`, `#` comments, printable ASCII, escapes
    `\\`, `\"`, `\xAB`; any other line, or an empty file, stops libFuzzer.
-4. **Record** the seed sources, generator and dictionary in the target file.
+   Once it's written, record its path in the target file's Harness
+   section.
 
 ## Seeds proposed upstream
 

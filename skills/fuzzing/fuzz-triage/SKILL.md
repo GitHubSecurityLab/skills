@@ -141,6 +141,11 @@ unless they start with `.seclab/`:
      testcase that step 2 gives `needs investigation` gets a bucket of its
      own, and an input that crashed in another attempt belongs to that
      crash's bucket.
+
+   Write each new bucket's file, `crashes/<bucket>.md`, now, with what
+   grouping knows: the harness, kind, top frames, inputs, reproduction
+   command and State. Each later step fills in its own fields as soon as
+   it has them.
 4. **Minimize** one representative per new bucket, except a
    `non-reproducible` one, with the engine's own minimizer (language
    skill) into `crashes/<bucket>/minimized`, so the bytes that matter
@@ -362,6 +367,9 @@ What the steps in this file write or change. Paths are relative to
 - `crashes/<bucket>/`: kept inputs, minimized input, reproducer.
 - `leaks/<h>.supp`.
 - `CAMPAIGN.md`: Open crashes.
+
+Write each result as soon as you have it, not at the end of the step
+(`fuzz-campaign`'s ledger.md).
 
 ## Next
 
