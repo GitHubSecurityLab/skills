@@ -23,10 +23,15 @@ autonomous mode) decide when develop stops, not which steps run.
   mechanism; it isn't a new agent. Name the one step you need (e.g.
   `fuzz-coverage`, measure only). The skill does that step, writes its
   evidence and returns here; continue with this skill's next step.
-- **Long sessions:** after the conversation was compacted, or in a new
-  session, invoke `fuzz-campaign` again and the skill named in Next
-  actions, and run `init.py` again. Compaction drops skill text that was
-  loaded early, and `init.py` prints the safety rules.
+- **Long sessions:** a compaction drops the files you read and the
+  detail of what you did, and agents keep few or none of the skills you
+  invoked. After one, run `init.py` again for its safety rules, reread
+  `CAMPAIGN.md`, invoke again the skills its In progress stack names
+  whose instructions are gone or cut short, reread the working file and
+  the references of the innermost step, and continue that step, without
+  Start or resume's routing. Where the plugin's hooks run, they ask for
+  this before any other tool call. A new session starts at Start or
+  resume, below.
 
 ```
 Setup:      setup card (notice, branch, base, install plan) -> baseline replays started -> threat model
@@ -58,7 +63,7 @@ crashes (`fuzz-triage`). Those skills work standalone.
 
 ## Start or resume
 
-First, and again whenever you resume, run from the repository root:
+First, and again in a new session, run from the repository root:
 
 ```sh
 python3 <this skill's directory>/scripts/init.py

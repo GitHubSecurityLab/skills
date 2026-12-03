@@ -57,8 +57,8 @@ Rules:
 ```markdown
 # Fuzzing campaign: <project>
 
-Resume: invoke `fuzz-campaign`, which runs `init.py`. Then do the first
-Next action; each reads `skill: step — target or detail`.
+Resume in a new session: invoke `fuzz-campaign`, which runs `init.py`.
+Then do the first Next action; each reads `skill: step — target or detail`.
 
 - **Status:** standalone | running | finished
 - **Base commit:** <sha> (<branch or tag>), chosen <date>

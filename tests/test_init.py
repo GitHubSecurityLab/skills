@@ -123,7 +123,7 @@ class InitTest(unittest.TestCase):
         self.assertNotIn("<", ledger)  # no placeholder left
         self.assertIn("## In progress\nThe skills working now", ledger)
         # A session that opens the ledger without the skills loaded learns how to resume.
-        self.assertIn("Resume: invoke `fuzz-campaign`", ledger.split("## Settings")[0])
+        self.assertIn("Resume in a new session: invoke `fuzz-campaign`", ledger.split("## Settings")[0])
         self.assertTrue(os.path.exists(self.path("decisions.md")))
         self.assertEqual(self.git("status", "--porcelain"), "")
 

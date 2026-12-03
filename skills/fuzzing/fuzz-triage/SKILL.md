@@ -33,7 +33,7 @@ skipping one of these steps.
 
 ## Start
 
-Before anything else, and again whenever you resume, run from the
+Before anything else, and again in a new session, run from the
 repository root and follow what it prints:
 
 ```sh
@@ -62,6 +62,12 @@ python3 <this skill's directory>/../fuzz-campaign/scripts/init.py
   "The In progress stack"). If a user's request started this skill, add
   its line once the ledger exists. Before invoking another skill, add
   that skill's line, and take it off when the skill returns.
+- After a compaction, run `init.py` again, but don't send the message
+  above again. Reread `CAMPAIGN.md`, invoke again the skills its In
+  progress stack names whose instructions are gone or cut short, reread
+  the working file and the references of the innermost step, and
+  continue that step. Where the plugin's hooks run, they ask for this
+  before any other tool call.
 
 ## Reads
 
