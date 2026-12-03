@@ -87,6 +87,7 @@ it's short, and every rule in it applies. Then:
   - If the card showed the notice, run `init.py --notice-shown` before
     going on.
   - Do only the steps of the reference that covers the request, and stop.
+    Take this skill's line off the In progress stack then.
 - Exit 2, no ledger yet: run **Setup**. Its setup card decides the branch
   and base commit, and `init.py` then writes the ledger.
 - Status `standalone`, left by skills used on their own: run **Setup**,
@@ -101,7 +102,13 @@ it's short, and every rule in it applies. Then:
 
 The ledger format is in [references/ledger.md](references/ledger.md).
 Write each result into the ledger as soon as you have it, not at the end
-of the step.
+of the step. Keep its In progress stack as ledger.md's "The In progress
+stack" says. This skill's own line:
+- **goes in** once `CAMPAIGN.md` exists. For a new campaign on a new
+  release, it goes into the new ledger new-release.md writes, not the
+  `finished` one;
+- **comes out** when the long-run commands are handed over, at
+  Finishing, or when a single-step request is done.
 
 ## Resume
 
@@ -320,6 +327,9 @@ for the user to run in a terminal.
 worktree, cores and duration each command uses, and how to record it.
 The agent never starts or monitors the runs unless asked. Add
 "fuzz-campaign: analyze — <run ids>, when they end" to Next actions.
+Once the commands are handed over and nothing else is left to do, the
+campaign waits for the user: take this skill's line off the In progress
+stack.
 
 ## Analyze (when the user asks; any session)
 
@@ -366,7 +376,8 @@ actions isn't the end: it leads to long runs and their analysis.
    - suggested next steps.
 
    Use the skills' terms in the summary, each explained in a few words
-   the first time. Set status `finished`.
+   the first time. Set status `finished`, and empty the In progress
+   stack.
 
 ## Interactive and autonomous mode
 
@@ -443,8 +454,8 @@ fork. Harnesses are shared only through upstreaming
 ## Done when
 
 - The user ended the campaign, upstreaming ran, the worktrees kept for
-  reuse are removed, and the summary is in the index and shown to the
-  user.
+  reuse are removed, the summary is in the index and shown to the user,
+  and the In progress stack is empty.
 
 ## Pitfalls and shortcuts to reject
 

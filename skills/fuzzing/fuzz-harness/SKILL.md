@@ -60,6 +60,10 @@ python3 <this skill's directory>/../fuzz-campaign/scripts/init.py
 - If `init.py` is missing, the skill was installed without its plugin: ask
   the user to install the `seclab-skills` plugin; don't look for another
   copy.
+- Keep `CAMPAIGN.md`'s In progress stack (`fuzz-campaign`'s ledger.md,
+  "The In progress stack"). If a user's request started this skill, add
+  its line once the ledger exists. Before invoking another skill, add
+  that skill's line, and take it off when the skill returns.
 
 ## Reads
 
@@ -71,7 +75,8 @@ unless they start with `.seclab/`:
   setup, how to call), Scope files, Sinks. Without one (standalone use):
   write the minimal one first
   ([references/target-file.md](references/target-file.md)).
-- `CAMPAIGN.md`: Harnesses (workflow of each existing harness).
+- `CAMPAIGN.md`: Harnesses (workflow of each existing harness), In
+  progress.
 - The language skill (`fuzz-c-cpp`, `fuzz-java`, `fuzz-js`): harness format,
   project conventions, input helpers, how checks signal failure.
 
@@ -244,7 +249,8 @@ What the steps in this file write or change. Paths are relative to
 - `targets/<id>.md`: Harness (workflow, corpus and dictionary paths), Gate,
   Sinks (uncheckable groups). The target file's layout:
   `fuzz-campaign`'s ledger.md, "`targets/<target>.md`".
-- `CAMPAIGN.md`: Harnesses table.
+- `CAMPAIGN.md`: Harnesses table; In progress, and Next actions for lines
+  left over in it (`fuzz-campaign`'s ledger.md, "The In progress stack").
 - A `fuzz(harness): ...` commit on the campaign branch.
 
 Write each result as soon as you have it, not at the end of the step
@@ -252,7 +258,7 @@ Write each result as soon as you have it, not at the end of the step
 
 ## Next
 
-- **Before stopping,** check the Done when items that this request's steps produce: do the step behind a missing one, or record why it can't be done.
+- **Before stopping,** check the Done when items that this request's steps produce: do the step behind a missing one, or record why it can't be done. If a user's request started this skill, take its line off `CAMPAIGN.md`'s In progress stack.
 - In a campaign, or called by another skill for one step: return to it
   with the result.
 - Standalone: stop when the request is done. Show the result, using the skills' terms, each explained in a few words the first time (e.g. "the gate (the harness checks)"), and offer the next step without starting it.

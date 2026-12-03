@@ -316,8 +316,8 @@ def fill_template(template: str, values: dict) -> str:
             elif after_separator and not in_settings:
                 continue  # example rows of the template's tables
             line = line.replace("<percent of branches in combined scope, or none>", "none")
-        elif line.startswith("1. <"):
-            continue
+        elif line.startswith(("1. <", "- <")):
+            continue  # placeholders of Next actions and In progress
         for key, value in values.items():
             if line.startswith(key):
                 line = key + " " + value

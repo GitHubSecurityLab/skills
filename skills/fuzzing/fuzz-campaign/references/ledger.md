@@ -67,6 +67,11 @@ Next action; each reads `skill: step — target or detail`.
 - **First-build notice:** shown <date> | not yet shown
 - **Disposable environment:** yes (detected: CODESPACES) | yes (declared) | no
 
+## In progress
+The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
+"The In progress stack"):
+- <skill>: <step> — <target or bucket>; <what's owed>
+
 ## Settings
 | Setting | Value |
 |---|---|
@@ -130,6 +135,47 @@ on every run. It writes them from what `--notice-shown` and `--disposable`
 recorded in git's directory (`git rev-parse --git-path seclab`). Editing
 the lines changes nothing, and a copied `.seclab/` doesn't carry those
 records.
+
+## The In progress stack
+
+`CAMPAIGN.md`'s In progress section names the skills working now, one
+line each, outermost first, in the form of a next action:
+`<skill>: <step> — <target or bucket>; <what's owed>`. After a
+compaction, it says which skills to load again and where each was. It's
+a stack because skills call each other. For example, fuzz-campaign invokes
+the step skills and `security-threat-model`; fuzz-coverage hands crashes to
+fuzz-triage and harness changes to fuzz-harness; the harness gate hands
+crashes to fuzz-triage. When a skill returns, the caller's line, now the
+last, says where the caller was. The same skill can appear twice
+(harness, triage, harness). The language skills get no line: they're
+references of the step that uses them. Next actions stays the plan, what
+to do next.
+
+The rules:
+- **Change it only at boundaries:** when a request starts or ends, when
+  a skill invokes another or one returns, and when the work moves to
+  another target, bucket or campaign stage (setup, develop, fix and
+  report, analyze, finishing). Not at each phase inside a step: the
+  results, written as they come, show the phase.
+- **Whoever adds a line removes it.** The skill a user's request starts
+  adds its own line once `CAMPAIGN.md` exists, and removes it when the
+  request is done. Before invoking another skill, the caller adds that
+  skill's line, and removes it after the skill returns. A compaction
+  between the two then still finds the skill on the stack, and a skill
+  that doesn't know the stack (`security-threat-model`) leaves no line
+  behind.
+- **Each skill keeps its own line current:** the last line with its name.
+- **Leftover lines:** when a user's request starts a skill (not when a
+  skill invokes it, and not after a compaction) and the stack still has
+  lines, from a session that stopped mid-step or a request the user
+  changed, deal with them before adding the skill's line:
+  - status `running`: move them to the top of Next actions, marked
+    unfinished, innermost first. Resume then continues each from the
+    stage or step its line names, so an interrupted fix finishes before
+    the coverage work that led to it;
+  - status `standalone` or `finished`: drop them, and tell the user what
+    was unfinished. Their results are in the working files.
+- **When the user ends the work,** empty the section.
 
 ## `targets/<target>.md`
 

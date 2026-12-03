@@ -58,6 +58,10 @@ python3 <this skill's directory>/../fuzz-campaign/scripts/init.py
 - If `init.py` is missing, the skill was installed without its plugin: ask
   the user to install the `seclab-skills` plugin; don't look for another
   copy.
+- Keep `CAMPAIGN.md`'s In progress stack (`fuzz-campaign`'s ledger.md,
+  "The In progress stack"). If a user's request started this skill, add
+  its line once the ledger exists. Before invoking another skill, add
+  that skill's line, and take it off when the skill returns.
 
 ## Reads
 
@@ -71,6 +75,7 @@ unless they start with `.seclab/`:
   fuzzing-only patches. `.seclab/threat-model.md`: the threat model.
 - Standalone use: without a threat model, invoke `security-threat-model` in
   focused mode for the affected entry point.
+- `CAMPAIGN.md`: In progress.
 
 ## Steps
 
@@ -366,14 +371,15 @@ What the steps in this file write or change. Paths are relative to
   ledger.md, "`crashes/<bucket>.md`".
 - `crashes/<bucket>/`: kept inputs, minimized input, reproducer.
 - `leaks/<h>.supp`.
-- `CAMPAIGN.md`: Open crashes.
+- `CAMPAIGN.md`: Open crashes; In progress, and Next actions for lines
+  left over in it (`fuzz-campaign`'s ledger.md, "The In progress stack").
 
 Write each result as soon as you have it, not at the end of the step
 (`fuzz-campaign`'s ledger.md).
 
 ## Next
 
-- **Before stopping,** check the Done when items that this request's steps produce: do the step behind a missing one, or record why it can't be done.
+- **Before stopping,** check the Done when items that this request's steps produce: do the step behind a missing one, or record why it can't be done. If a user's request started this skill, take its line off `CAMPAIGN.md`'s In progress stack.
 - In a campaign: `fuzz-harness` for harness bugs; real bugs are fixed with
   [references/fix.md](references/fix.md). Called by another skill for one
   step: return to it with the result.

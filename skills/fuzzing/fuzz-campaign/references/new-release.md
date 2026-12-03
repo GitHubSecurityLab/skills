@@ -17,7 +17,8 @@ your own: the base stays the one chosen at the setup card (`SKILL.md`,
    Still-open bugs keep their bucket files and reproducers.
 3. Start a new branch at the release with
    `init.py --branch new --base <release tag>`, which also writes the new
-   ledger. Set the new ledger's status to `running`. The old branch stays
+   ledger. Set the new ledger's status to `running`, and add
+   fuzz-campaign's line to its In progress stack (ledger.md). The old branch stays
    as it is. Then bring over the old campaign's commits since its base,
    without the `fuzz(fix)` ones:
    <!-- ci: release-rebase -->

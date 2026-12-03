@@ -28,7 +28,8 @@ credentials, nothing can be pushed.
 - Before stopping, check every picked target against the Done when
   sections of `fuzz-harness` and `fuzz-coverage`, and the target's
   findings against `fuzz-triage`'s Done when. For a missing item, do the
-  step behind it, or record why it can't be done.
+  step behind it, or record why it can't be done. Then take
+  fuzz-campaign's line off `CAMPAIGN.md`'s In progress stack.
 - The safety rules (`SKILL.md`) still apply.
 - Never wait for input. When a decision truly needs the user (for example,
   no safe fix exists), record it as `needs-decision` and move on.

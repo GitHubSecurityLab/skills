@@ -121,6 +121,7 @@ class InitTest(unittest.TestCase):
         self.assertIn("| coverage_goal | none |", ledger)
         self.assertNotIn("png", ledger)  # the template's example rows
         self.assertNotIn("<", ledger)  # no placeholder left
+        self.assertIn("## In progress\nThe skills working now", ledger)
         # A session that opens the ledger without the skills loaded learns how to resume.
         self.assertIn("Resume: invoke `fuzz-campaign`", ledger.split("## Settings")[0])
         self.assertTrue(os.path.exists(self.path("decisions.md")))
