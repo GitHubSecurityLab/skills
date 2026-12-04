@@ -74,10 +74,11 @@ written against.
   - keep the other entries and every `[user]` entry, and update `Base
     commit`.
 - **Focused:** when another skill needs a quick answer on one entry point.
-  Answer the four questions in step 4 for that entry point only, and add
-  an `## Entry point: <name>` section. In interactive use, ask the user
-  what the code can't tell, as in step 8; otherwise list it under
-  Open questions.
+  Answer the four questions in step 4 for that entry point only, and
+  name its deployment: who passes it untrusted data (step 1's docs and
+  dependents). Add an `## Entry point: <name>` section. In interactive
+  use, ask the user what the code can't tell, as in step 8; otherwise
+  list it under Open questions.
 
 ## Steps
 

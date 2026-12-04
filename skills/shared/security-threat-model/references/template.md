@@ -57,7 +57,8 @@ Call sites go in Location. An unreachable sink keeps its row, with
   against its chunk's layout. [code: pngread.c:108-139]
 
 ## Entry point: <name>
-(Focused mode: the four questions for one entry point.)
+(Focused mode: the deployment and the four questions for one entry point.)
+Deployment: <who passes untrusted data here, how> [doc: <path>]
 1. Untrusted input, and what is trusted around it: <...> [code: <path:line>]
 2. Trust boundary: <...> [code: <path:line>]
 3. Attacker controls: <...> [code: <path:line>]
