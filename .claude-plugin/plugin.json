@@ -28,6 +28,7 @@
     "./skills/fuzzing/fuzz-harness",
     "./skills/fuzzing/fuzz-java",
     "./skills/fuzzing/fuzz-js",
-    "./skills/fuzzing/fuzz-triage"
+    "./skills/fuzzing/fuzz-triage",
+    "./skills/pvr-triage"
   ]
 }

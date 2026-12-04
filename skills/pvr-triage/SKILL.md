@@ -2,6 +2,7 @@
 name: pvr-triage
 description: >
   Assess GitHub reports and advisories for maintainers: assess affected code, severity and policy compliance, identify duplicates, rank an inbox, and draft   evidence-based responses.
+license: MIT
 ---
 
 # Triage Private Vulnerability Reports
@@ -32,7 +33,7 @@ Source discovery is automatic when `--source-repo` is omitted:
 
 The advisory must still be a GHSA in the reporting repository. A security-page
 URL identifies a repository, not an individual report. Follow the
-[automatic source discovery procedure](./references/source-discovery.md) to
+[automatic source discovery procedure](references/source-discovery.md) to
 infer and verify the code repository from report evidence, package metadata,
 and repository documentation. Use a clear verified match without an extra
 confirmation prompt, and state why it was selected. Ask only when the evidence
@@ -97,7 +98,7 @@ See [installation and command usage](./README.md) when setup is needed.
 ### Single-Advisory Triage
 
 1. **Read the advisory, discover its source, then save a snapshot.**
-   Follow [source discovery](./references/source-discovery.md) before calling
+   Follow [source discovery](references/source-discovery.md) before calling
    `fetch`. Start with a read-only advisory API call so that an unresolved
    source cannot overwrite a saved mapping or invalidate an existing review:
    ```bash
@@ -170,7 +171,7 @@ See [installation and command usage](./README.md) when setup is needed.
    `omitted_matches`, and `match_counts`; clusters still use every pair. Disclose
    omitted evidence and inspect relevant descriptions rather than treating the
    retained sample as exhaustive.
-   See [scoring and duplicate rules](./references/scoring.md).
+   See [scoring and duplicate rules](references/scoring.md).
 
 4. **Apply the quality gate conservatively.**
    ```bash
@@ -217,7 +218,7 @@ See [installation and command usage](./README.md) when setup is needed.
    repository. Classify `still_vulnerable`, `patched`, or
    `could_not_determine`; a fixed HEAD does not invalidate an older vulnerable
    release. For runtime reproduction or SAST, follow the
-   [supervised validation procedure](./references/validation.md). No automatic
+   [supervised validation procedure](references/validation.md). No automatic
    PoC execution, dependency installation, Docker startup, or network access
    beyond the requested GitHub reads is authorized by this skill. Static analysis
    is still useful when execution is unavailable; report that limitation.
@@ -250,7 +251,7 @@ See [installation and command usage](./README.md) when setup is needed.
    and the concrete evidence and remaining limitations behind that selection.
    End with an explicit maintainer recommendation based on the security verdict,
    and draft a plain-text reply under 200 words using the
-   [response guidance](./references/responses.md). Do not promise fixes,
+   [response guidance](references/responses.md). Do not promise fixes,
    publication dates, credit arrangements, or acceptance without maintainer
    authorization. Do not expose reputation scores or other reporters' private
    descriptions in the reply.
@@ -301,7 +302,7 @@ See [installation and command usage](./README.md) when setup is needed.
    selection. Preserve all descriptions for semantic comparison; do not treat
    an API error or pagination limit as an empty inbox.
 2. Extract the three quality booleans for each GHSA into `queue-signals.json`,
-   a JSON object keyed by GHSA ID. Read [scoring](./references/scoring.md).
+   a JSON object keyed by GHSA ID. Read [scoring](references/scoring.md).
 3. Run `rank --signals PATH` with the same `--repo` and output root, retaining
    `--source-repo` only when one was selected, then read `ranked.json`.
    Without a source override, `rank` uses the
@@ -325,7 +326,7 @@ See [installation and command usage](./README.md) when setup is needed.
 
 ### Prepare One Or More Responses
 
-For `respond`, follow [response preparation](./references/responses.md). For
+For `respond`, follow [response preparation](references/responses.md). For
 `respond-batch`, first run `pending`, then follow that procedure for each
 explicitly selected GHSA. The pending list is repository-scoped and based on
 cached state; entries also identify the assessed source. Recheck live `status`

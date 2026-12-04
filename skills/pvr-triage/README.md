@@ -100,8 +100,7 @@ Use `--source-repo owner/code-repo` to override it; see [discovery details](./re
 ## Local data and safeguards
 
 - For the supplied workshop data, add `--data-dir ./workshop-results/advanced`
-  to your invocation from the repository root. See the
-  [participant instructions](../../../README.md#5-try-the-advanced-skill).
+  to your invocation from the workshop repository root.
 - Open the returned `triage.md`, `assessment.json`, and `response.md` paths.
   Results are grouped under the output root by repository and advisory ID.
 - For real private reports, use storage outside the checkout. Without an

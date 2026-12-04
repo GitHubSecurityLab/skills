@@ -93,7 +93,7 @@ class SkillPackageTests(unittest.TestCase):
 
     def test_bundled_document_references_exist_and_are_portable(self):
         document = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-        links = re.findall(r"\]\(\./([^\s)#]+)\)", document)
+        links = [link.removeprefix("./") for link in re.findall(r"\]\((?![a-z]+:)([^\s)#]+)\)", document)]
         self.assertTrue(links)
         for link in links:
             with self.subTest(link=link):
@@ -122,7 +122,7 @@ class SkillPackageTests(unittest.TestCase):
 
     def test_automatic_source_discovery_instructions_are_bundled(self):
         document = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("(./references/source-discovery.md)", document)
+        self.assertIn("(references/source-discovery.md)", document)
         self.assertTrue((SKILL_DIR / "references" / "source-discovery.md").is_file())
 
     def test_cached_comparison_preserves_moderate_evidence(self):
