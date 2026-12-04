@@ -232,12 +232,16 @@ Classic Jazzer targets, common in OSS-Fuzz, are classes with
 `fuzzerInitialize()`. Keep their format when extending them, and run
 them with the standalone driver (`--target_class=<class>`).
 
-Classic targets kept in `google/oss-fuzz` only measure existing fuzzing
-(`fuzz-campaign`'s baseline). Compile copies of them from
-`.seclab/fuzz/oss-fuzz/` with the run's JDK:
+Classic targets kept in `google/oss-fuzz` are measured from copies
+(`fuzz-campaign`'s baseline). Compile them from `.seclab/fuzz/oss-fuzz/`
+with the run's JDK:
 <!-- ci-skip: no toy has OSS-Fuzz copies -->
 ```sh
 find "$F/oss-fuzz" -name '*.java' -exec "$JAVA_HOME/bin/javac" -cp "$CP" \
   -d "$F/build/jazzer/oss-fuzz" {} +
 ```
-Then put `$F/build/jazzer/oss-fuzz` in front of `$CP`.
+Then put `$F/build/jazzer/oss-fuzz` in front of `$CP`. To change such a
+harness, move its copy into the project's tree, like a new harness, and
+delete its classes from `$F/build/jazzer/oss-fuzz`: the old classes would
+come first on `$CP`. `fuzz-campaign`'s upstreaming.md offers it for
+`projects/<name>/`.

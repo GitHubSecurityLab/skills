@@ -163,7 +163,7 @@ unless they start with `.seclab/`:
      maintainers choose it.
 7. **Pull request texts** in `.seclab/fuzz/upstreaming/<name>.md` for the
    branch `seclab/<name>`. Each says:
-   - what is added, and how to build and run it;
+   - what is added or changed, and how to build and run it;
    - the coverage it reaches;
    - how to turn a new finding into a regression test: a small test that
      calls the API with the values from the input.

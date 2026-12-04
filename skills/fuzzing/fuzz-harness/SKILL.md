@@ -96,8 +96,8 @@ unless they start with `.seclab/`:
      that harness instead, e.g. with an option that selects the new
      variant (step 3, "Adding an option").
    - If the planned workflow contains an existing harness's workflow,
-     replace that harness. Its corpus becomes seeds if the input format
-     matches.
+     replace that harness in place. Its corpus becomes seeds if the input
+     format matches.
    - A partial overlap, such as shared setup, is fine.
 
    A **specialist harness** for the same workflow is kept when it adds
@@ -169,8 +169,9 @@ unless they start with `.seclab/`:
      and also takes options doesn't take them from the end: each seed
      would lose its last bytes to them, e.g. `[1,2]` would become the
      document `[1,`. It takes them from an options prefix instead
-     (`fuzz-c-cpp`'s harness.md shows it; Java gives a parser's options a
-     typed fuzz test instead, `fuzz-java`'s harness.md):
+     (`fuzz-c-cpp`'s harness.md shows it; for a Java `@FuzzTest`, a
+     parser's options go into a typed fuzz test instead, `fuzz-java`'s
+     harness.md):
      - the prefix is a fixed number of bytes at the start of the input,
        e.g. 8: what the options read, plus spare bytes for options added
        later. Options read after its bytes run out get their lowest value
@@ -184,27 +185,22 @@ unless they start with `.seclab/`:
        (seeds.md), whatever the options read.
    - Adding an option to a harness that parses a document, by the first
      case that applies:
-     - if it's a project's harness with inputs saved outside the campaign
-       (on OSS-Fuzz or ClusterFuzzLite, in CI corpus artifacts, or
-       committed in the project, such as Jest's regression directory),
-       don't add the option, not even from spare bytes: add a specialist
-       for the new configuration instead (step 1). Those inputs can't all
-       be converted, and their spare bytes hold arbitrary values, so the
-       option would change what they do. OSS-Fuzz treats a testcase that
-       stops reproducing as fixed, then discloses its bug;
-     - in Java, the option goes into a typed fuzz test instead, as above;
+     - in a Java `@FuzzTest`, the option goes into a typed fuzz test
+       instead, as above;
      - if the whole input is the document (no options yet), add an
        options prefix and put its bytes in front of every input saved in
-       the old layout: the corpus (Jest: also the regression directory).
-       Update the harness's generators in `generators/` too. Otherwise
-       the prefix takes each input's first bytes: `[1,2]` would leave an
+       the old layout: the corpus, and inputs the project commits for
+       this harness only (such as Jest's regression directory). Update
+       the harness's generators in `generators/` too. Otherwise the
+       prefix takes each input's first bytes: `[1,2]` would leave an
        empty document;
      - if it has a prefix, read the new option after the existing ones,
        from spare bytes, so the corpus stays valid. If the prefix must
-       grow, add the extra bytes where no old option reads: in front for
-       a `FuzzedDataProvider` over the prefix, which reads from its end;
+       grow, add the extra bytes, in the harness and in those saved
+       inputs, where no old option reads: in front for a
+       `FuzzedDataProvider` over the prefix, which reads from its end;
        right after the old prefix for a harness that reads the bytes
-       directly;
+       directly. Update the harness's generators in `generators/` too;
      - if it takes its options from the end (a project's harness), the
        new option moves the document's end and reinterprets the corpus:
        `fuzz-coverage` replays it on the new build for a new baseline,

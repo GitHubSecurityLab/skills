@@ -199,12 +199,12 @@ for the steps and the harness list. It expects `$CC`, `$CXX`, `$CFLAGS`,
 `$CXXFLAGS`, `$LIB_FUZZING_ENGINE`, `$SRC`, `$OUT`, `$WORK`. Running it
 natively only works when it doesn't depend on the Docker image's layout.
 
-If the harnesses are kept in `google/oss-fuzz`, not in the project, they
-only measure existing fuzzing (`fuzz-campaign`'s baseline). Copy them to
+If the harnesses are kept in `google/oss-fuzz`, not in the project,
+measure them from copies (`fuzz-campaign`'s baseline): copy them to
 `.seclab/fuzz/oss-fuzz/`. Then, per variant, write a script
 `.seclab/fuzz/build/<variant>.sh` that builds the library as above and
 links each copy against it as `build.sh` does. New harnesses, and copies
-you extend, go into the project's tree; `fuzz-campaign`'s upstreaming.md
+you change, go into the project's tree; `fuzz-campaign`'s upstreaming.md
 offers them for `projects/<name>/`.
 
 ## Instrumentation checks
