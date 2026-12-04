@@ -420,6 +420,7 @@ actions isn't the end: it leads to long runs and their analysis.
   includes fuzzing however briefly, replays, reproductions, merges and
   fix checks. Builds, installs and the project's own tests run outside
   the launcher.
+- If you start a sub-agent, put these rules first in its prompt.
 
 ### The hold-back rule
 
