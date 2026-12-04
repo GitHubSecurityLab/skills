@@ -97,11 +97,12 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
 |---|---|---|---|---|---|
 | png-read | png_read_info | c | develop | 12.0% → 41.2% | targets/png-read.md |
 
-Status: `candidate` (ranked), `develop` (picked: harness, gate, inner
-loop), `long-run` (`fuzz-coverage` left the loop), `set-aside` (an effort
-limit, or a blocking bug without a fix; the reason in its file), `done`
-(analysis found nothing left worth the cost). Scope branches: when the
-scope was set (the baseline; 0% without one) → now.
+- Status: `candidate` (ranked), `develop` (picked: harness, gate, inner
+  loop), `long-run` (`fuzz-coverage` left the loop), `set-aside` (an
+  effort limit, or a blocking bug without a fix; the reason in its file),
+  `done` (analysis found nothing left worth the cost).
+- Scope branches: when the scope was set (the baseline; 0% without
+  one) → now.
 
 ## Harnesses
 | Harness | Target | Path | Engine(s) | Gate | Workflow |
@@ -112,19 +113,20 @@ scope was set (the baseline; 0% without one) → now.
 | Bucket | Harness | Kind | Verdict | State | Progress | Report | File |
 |---|---|---|---|---|---|---|---|
 
-State: the bucket file's (`fuzz-triage`'s verdicts.md). Progress:
-`triaged` (verdict assigned), `queued` (its fix waits for the batch,
-`fuzz-triage`'s Route), `fixed-locally` (`fuzz-triage`'s fix.md),
-`needs-decision` (no safe fix). Report: `-`, or `drafted` (`fuzz-triage`'s
-report.md). Whether the user reported it is the bucket file's Disclosure.
+- State: the bucket file's (`fuzz-triage`'s verdicts.md).
+- Progress: `triaged` (verdict assigned), `queued` (its fix waits for
+  the batch, `fuzz-triage`'s Route), `fixed-locally` (`fuzz-triage`'s
+  fix.md), `needs-decision` (no safe fix).
+- Report: `-`, or `drafted` (`fuzz-triage`'s report.md). Whether the
+  user reported it is the bucket file's Disclosure.
 
 ## Long runs
 | Run id | Harness | Command | Tree | Cores | Duration | State | Findings | Analysis |
 |---|---|---|---|---|---|---|---|---|
 | png_read-long1 | png_read | `python3 .../launcher.py start --spec ...` | worktree 3f2a9c1 | 14 | 24 h | finished | 2 | phase 1 |
 
-State: from `launcher.py status`. Analysis: `no`, `phase 1` or `done`
-(`fuzz-campaign`'s analyze.md).
+- State: from `launcher.py status`.
+- Analysis: `no`, `phase 1` or `done` (`fuzz-campaign`'s analyze.md).
 
 ## Next actions
 1. <skill>: <step> — <target or detail>
