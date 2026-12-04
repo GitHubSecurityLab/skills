@@ -1,12 +1,7 @@
 ---
 name: pvr-triage
 description: >
-  Assess GitHub Private Vulnerability Reports (PVR/GHSA) for maintainers:
-   automatically discover and verify the source repository when it differs
-   from the reporting repository, assess affected code, severity and policy
-   compliance, identify duplicates, rank an inbox, and draft evidence-based
-  responses. Use for PVR triage, advisory assessment, or preparing maintainer
-  accept/reject decisions. GitHub access is read-only; decisions remain human.
+  Assess GitHub reports and advisories for maintainers: assess affected code, severity and policy compliance, identify duplicates, rank an inbox, and draft   evidence-based responses.
 ---
 
 # Triage Private Vulnerability Reports
