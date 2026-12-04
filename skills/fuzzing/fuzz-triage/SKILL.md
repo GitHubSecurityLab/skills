@@ -134,7 +134,7 @@ unless they start with `.seclab/`:
    innermost function as its location. For a check that fails in the
    harness, which leaves only harness frames, it uses the check's
    `PROPERTY:` line and the harness file instead (`fuzz-harness`'s
-   properties.md).
+   properties.md, "The PROPERTY line").
 
    Match this pass's buckets against the known ones in `crashes/`. Keep
    at most 10 inputs per bucket in `crashes/<bucket>/inputs/`, starting

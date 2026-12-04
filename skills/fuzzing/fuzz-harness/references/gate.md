@@ -198,7 +198,8 @@ runs:
       plain `Error` by its class, `fuzz-js`'s harness.md), and a check's
       failure is raised outside the `try` that catches them.
 - [ ] Checks match the target's candidate entry; properties are guaranteed
-      by the spec or docs, and each one can fail (`properties.md`).
+      by the spec or docs, and each one can fail and prints its
+      `PROPERTY:` line (`properties.md`).
 - [ ] Input feeding and side effects follow
       `input-and-side-effects.md` (next to this file).
 

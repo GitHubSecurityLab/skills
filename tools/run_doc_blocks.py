@@ -1725,8 +1725,12 @@ def js(ctx: Context) -> None:
         with open(os.path.join(ctx.repo, "query-%d" % n), "w") as handle:
             handle.write(text)
         ctx.block("js-cli-repro", n=n, finding=os.path.join(ctx.repo, "query-%d" % n), ok=ok, **query)
-    ctx.expect("Own key shadows Object.prototype" in ctx.log("repro-query-2") and "key: toString" in ctx.log("repro-query-2"),
+    ctx.expect("PROPERTY: shadowing: own key shadows Object.prototype" in ctx.log("repro-query-2")
+               and "key: toString" in ctx.log("repro-query-2"),
                "the shadowing check reports an own toString, which no detector sees")
+    buckets = ctx.sh('python3 "$F/bin/crash_buckets.py" "$F"/runs/repro-query-2/copy-0/log --root .').stdout
+    ctx.expect("PROPERTY: shadowing: own key shadows Object.prototype (query.js)" in buckets,
+               "crash_buckets.py groups the check's failure by its PROPERTY line")
     cyclic = ('const p = require.resolve("./src/query"); const a = {}; a.self = a;'
               'require.cache[p] = { id: p, filename: p, loaded: true, exports: { parse: () => a } };'
               'require("./fuzz/query.js").fuzz(Buffer.from("x"));')
@@ -1741,7 +1745,8 @@ def js(ctx: Context) -> None:
     ctx.block("js-cli-repro", n=1, finding=os.path.join(ctx.repo, "api-ok"), **api)
     ctx.expect_state("repro-api-1", "finished")
     ctx.block("js-cli-repro", n=2, finding=os.path.join(ctx.repo, "api-500"), ok=(77,), **api)
-    ctx.expect("Error: HTTP 500" in ctx.log("repro-api-2"), "the HTTP target reports the handler's 500")
+    ctx.expect("Error: PROPERTY: http: server error\nHTTP 500" in ctx.log("repro-api-2"),
+               "the HTTP target reports the handler's 500")
     ctx.expect("SSRF" not in ctx.log("repro-api-2"), "the injected request opens no connection")
 
     # ReDoS: the catalog finds a regex literal, recheck flags it, and its repro times out through the harness.

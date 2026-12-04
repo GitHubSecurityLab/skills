@@ -20,8 +20,8 @@ void ParseSerializeRoundTrips(const std::string& doc, int flags) {
   std::optional<Document> d = Parse(doc, flags);
   if (!d) return;
   std::optional<Document> again = Parse(Serialize(*d), flags);  // a property check
-  ASSERT_TRUE(again.has_value());
-  EXPECT_EQ(*again, *d);
+  ASSERT_TRUE(again.has_value()) << "PROPERTY: round-trip: serialized document does not parse";
+  EXPECT_EQ(*again, *d) << "PROPERTY: round-trip: re-parsed document differs";
 }
 FUZZ_TEST(ParserTest, ParseSerializeRoundTrips)
     .WithDomains(fuzztest::Arbitrary<std::string>(), fuzztest::InRange(0, 3))
@@ -29,7 +29,9 @@ FUZZ_TEST(ParserTest, ParseSerializeRoundTrips)
 ```
 
 - The property function returns `void`, never exits, joins its threads and
-  is deterministic. `EXPECT_*`/`ASSERT_*` failures are findings.
+  is deterministic. `EXPECT_*`/`ASSERT_*` failures are findings; each
+  streams its `PROPERTY:` line (`fuzz-harness`'s properties.md, "The
+  PROPERTY line").
 - Domains describe what the attacker controls
   (https://github.com/google/fuzztest/blob/main/doc/domains-reference.md):
   `Arbitrary<std::vector<uint8_t>>()` or `Arbitrary<std::string>()` for raw

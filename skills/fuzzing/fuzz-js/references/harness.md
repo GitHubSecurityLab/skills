@@ -71,7 +71,9 @@ const app = require("../src/app"); // an Express app, or any (req, res) handler
 module.exports.fuzz = async function (data) {
   const res = await inject(app, { method: "POST", url: "/records", payload: data,
     headers: { "content-type": "application/json" } });
-  if (res.statusCode >= 500) throw new Error("HTTP " + res.statusCode + "\n" + res.payload.slice(0, 200));
+  if (res.statusCode >= 500) {
+    throw new Error("PROPERTY: http: server error\nHTTP " + res.statusCode + "\n" + res.payload.slice(0, 200));
+  }
 };
 ```
 
@@ -112,7 +114,7 @@ function checkKeys(value, seen = new Set()) {
   if (value === null || typeof value !== "object" || seen.has(value)) return;
   seen.add(value);
   for (const key of Object.keys(value)) {
-    if (shadowing.has(key)) throw new Error("Own key shadows Object.prototype\n    key: " + key);
+    if (shadowing.has(key)) throw new Error("PROPERTY: shadowing: own key shadows Object.prototype\n    key: " + key);
     checkKeys(value[key], seen);
   }
 }

@@ -18,6 +18,24 @@ thrown exception or failed assertion in Java and JS, a failing `EXPECT_*` or
 raise the check's failure outside the `try` that catches the target's
 documented exceptions; otherwise that catch swallows the failure.
 
+**The PROPERTY line.** A failed check's message starts with one line,
+`PROPERTY: <check>: <how it failed>`, e.g.
+`PROPERTY: round-trip: msgpack output does not parse: incomplete container`.
+The check's stack holds only harness frames, the same for every check
+behind one helper, so `crash_buckets.py` groups the failures by this line
+instead (`fuzz-triage`, "Group"). Write it so that inputs that fail the
+same way print the same line:
+- name the check, the mode the input selected if it runs other code (an
+  output format), and how it failed, e.g. the library's error;
+- numbers and quoted text don't count, so name a mode in words
+  (`msgpack`, not `emitter 4`);
+- give each check in the harness's file its own text;
+- put values (sizes, outputs, the input) on the lines after it.
+
+C/C++ prints it to stderr first, then the values, then calls `abort()`;
+FuzzTest streams it into the `EXPECT_*` or `ASSERT_*`; Java and JS start
+the thrown error's message with it.
+
 ## Patterns
 
 **Round-trip.** Decode the input; if it decodes, encode and decode again and

@@ -139,7 +139,8 @@ describe("parseHeader", () => {
   `{ timeout, sync, fuzzerOptions, dictionaryEntries }`. Use `sync: true`
   for synchronous targets (`run.md`).
 - One-time setup: module scope or `beforeAll`.
-- Property checks: `expect(...)` or `throw new Error(...)`.
+- Property checks: `throw new Error("PROPERTY: ...")` (`fuzz-harness`'s
+  properties.md, "The PROPERTY line"); `expect` can't carry that line.
 - Seeds go into the generated corpus (next section). The regression
   directory, which every normal test run replays, gets only the seeds
   worth keeping, at upstreaming (below).

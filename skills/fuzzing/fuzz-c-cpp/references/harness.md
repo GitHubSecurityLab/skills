@@ -80,18 +80,20 @@ harness").
 
 ## Signalling a failed check
 
-A property check that fails prints what broke and calls `abort()`:
+A property check that fails prints its `PROPERTY:` line to stderr, then
+the values, and calls `abort()`:
 
 ```c
 if (decoded_len != expected_len) {
-  fprintf(stderr, "property violated: round-trip length %zu != %zu\n",
-          decoded_len, expected_len);
+  fprintf(stderr, "PROPERTY: round-trip: decoded length differs\n");
+  fprintf(stderr, "decoded %zu bytes, expected %zu\n", decoded_len, expected_len);
   abort();
 }
 ```
 
-`assert()` disappears with `NDEBUG`; use an explicit check. The message
-helps triage group property violations.
+`assert()` disappears with `NDEBUG`; use an explicit check. Triage groups
+the failures by the `PROPERTY:` line (`fuzz-harness`'s properties.md, "The
+PROPERTY line").
 
 ## Feeding files, handles and paths
 

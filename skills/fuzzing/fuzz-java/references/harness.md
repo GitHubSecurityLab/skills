@@ -58,8 +58,10 @@ class HeaderParserFuzzTest {
     and similar. Its input layout: `fuzz-harness`, "Design the harness".
 - Catch only exceptions the API documents for invalid input. Everything
   else is a finding (`unexpected_exception` in triage).
-- Property checks: JUnit assertions (`assertEquals`) or
-  `throw new AssertionError(...)`.
+- Property checks: `throw new AssertionError("PROPERTY: ...")`, or a JUnit
+  assertion with that line as its last argument,
+  `assertEquals(expected, actual, "PROPERTY: ...")` (`fuzz-harness`'s
+  properties.md, "The PROPERTY line").
 - **Steering** (`com.code_intelligence.jazzer.api.Jazzer`):
   - For DoS targets, `Jazzer.maximize(cost, 0, <max>)` rewards inputs
     that raise a deterministic cost, such as loop iterations or an
