@@ -41,7 +41,8 @@ It is idempotent. Each run:
     (a standalone ledger moves to a new branch with --branch new only once,
     before its first commit, uncommitted work included); and refuses a
     checkout on another branch, or one whose history lacks the base commit:
-    the user decides;
+    the user decides. It reads only the first word of the ledger's Status,
+    Branch and Base commit: a note may follow;
   - without a ledger (.seclab/fuzz/CAMPAIGN.md): with --branch, switches to a
     new seclab/fuzz-<date> branch at the base commit (new; --base, default
     HEAD) or stays (current; --base, a commit the branch builds on, default
@@ -353,7 +354,7 @@ def describe_base(base: str, ref: str) -> str:
 
 def check_checkout() -> None:
     """The checkout must be where the ledger says the work is."""
-    branch, base = ledger_line("- **Branch:**"), ledger_line("- **Base commit:**").split(" ", 1)[0]
+    branch, base = ledger_word("- **Branch:**"), ledger_word("- **Base commit:**")
     current = git("symbolic-ref", "--short", "-q", "HEAD", check=False) or "detached"
     problem = None
     if branch != current:
@@ -382,9 +383,9 @@ def movable(args: argparse.Namespace) -> bool:
     return (
         args.branch == "new"
         and not args.base
-        and ledger_line("- **Status:**") == "standalone"
-        and not ledger_line("- **Branch:**").startswith("seclab/fuzz-")
-        and ledger_line("- **Base commit:**").split(" ", 1)[0] == git("rev-parse", "HEAD")
+        and ledger_word("- **Status:**") == "standalone"
+        and not ledger_word("- **Branch:**").startswith("seclab/fuzz-")
+        and ledger_word("- **Base commit:**") == git("rev-parse", "HEAD")
     )
 
 
@@ -450,6 +451,12 @@ def ledger_line(key: str) -> str:
     return ""
 
 
+def ledger_word(key: str) -> str:
+    """The first word of a ledger line: the value init.py checks, which a note may follow."""
+    words = ledger_line(key).split()
+    return words[0] if words else ""
+
+
 def safety_rules() -> str:
     """Safety rules without their ### subsections, which hold the details."""
     with open(os.path.join(SKILL_DIR, "SKILL.md"), encoding="utf-8") as handle:
@@ -496,7 +503,7 @@ def run(args: argparse.Namespace) -> int:
             "branch; they don't change here (a standalone ledger moves to a new branch only once, before its "
             "first commit). Run init.py again without --branch and --base. If the user asks for another base, start "
             "a new campaign (fuzz-campaign, new-release.md)."
-            % (ledger_line("- **Branch:**"), ledger_line("- **Base commit:**"))
+            % (ledger_word("- **Branch:**"), ledger_word("- **Base commit:**"))
         )
     state = State()
     if args.notice_shown:
@@ -508,7 +515,7 @@ def run(args: argparse.Namespace) -> int:
         if args.branch:
             name = new_branch_name()
             switch("-c", name)  # uncommitted work comes along
-            update_ledger_line("- **Branch:**", name)
+            update_ledger_line("- **Branch:**", name)  # a note on the old branch doesn't apply to the new one
             print("branch: moved to %s; the base stays %s" % (name, ledger_line("- **Base commit:**")))
         update_ledger_line("- **First-build notice:**", state.notice())
         update_ledger_line("- **Disposable environment:**", state.environment())

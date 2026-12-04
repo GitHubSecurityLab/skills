@@ -250,6 +250,27 @@ class InitTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("isn't in the checkout's history", result.stderr)
 
+    def test_a_note_after_the_ledgers_status_branch_or_base_is_ignored(self):
+        self.assertEqual(self.init("--branch", "current").returncode, 0)
+        note = " (the user's branch; local only, never push)"
+        ledger = self.ledger().replace("- **Status:** standalone", "- **Status:** standalone (one step)")
+        with open(self.path("CAMPAIGN.md"), "w") as handle:
+            handle.write(ledger.replace("- **Branch:** main", "- **Branch:** main" + note))
+        result = self.init()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("- **Branch:** main" + note, self.ledger())
+        self.git("switch", "-q", "-c", "other")
+        result = self.init()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the ledger records branch main, and", result.stderr)
+        self.assertIn("(git switch main)", result.stderr)
+        self.assertNotIn("never push", result.stderr)
+        self.git("switch", "-q", "main")
+        # Still a standalone ledger before its first commit; the old branch's note doesn't move with it.
+        result = self.init("--branch", "new")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("- **Branch:** seclab/fuzz-%s\n" % TODAY, self.ledger())
+
     def test_an_existing_ledger_keeps_its_branch_and_base(self):
         self.assertEqual(self.init("--branch", "current").returncode, 0)
         before = self.ledger()
