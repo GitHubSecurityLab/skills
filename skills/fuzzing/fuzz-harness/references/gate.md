@@ -55,8 +55,9 @@ gate run, and the corpus's coverage before fuzzing.
   are in `corpus/<h>/` (Jest: `.cifuzz-corpus/...`), with at least one
   valid input if the format has one.
 - The variants are built (build.md next to this file). Pick the gate
-  run's id, `gate-<h>-<n>`: the next item saves the working tree into the
-  run's directory.
+  run's id, `gate-<h>-<n>`, with `$L next-id gate-<h>` (runs.md next to
+  this file): the next item saves the working tree into the run's
+  directory.
 - Save the working tree's content, untracked files included, before the
   replay below, so that "No stray files" also sees files the replay
   writes. Save it into the gate run's directory, which the launcher

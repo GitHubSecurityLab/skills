@@ -388,6 +388,18 @@ class IdAndCpuTests(LauncherTestCase):
         self.assertIn("pick a new id", err)
         self.assertTrue(os.path.exists(os.path.join(self.rdir("r1-h"), "meta.json")))
 
+    def test_next_id_follows_the_highest_number_of_any_run_directory(self):
+        self.assertEqual(self.run_main("next-id", "cov-h"), (0, "cov-h-1\n", ""))
+        self.run_main("start", "--id", "cov-h-2", "--harness", "h", "--timeout", "5", "--", "true")
+        # The gate's directory exists before its run starts; minimizing adds a suffix to its ids.
+        for name in ("gate-h-3", "cov-h-9-one", "cov-hx-20", "cov-h-x"):
+            os.makedirs(self.rdir(name))
+        self.assertEqual(self.run_main("next-id", "cov-h")[1], "cov-h-10\n")
+        self.assertEqual(self.run_main("next-id", "gate-h")[1], "gate-h-4\n")
+        code, _, err = self.run_main("next-id", "a/b")
+        self.assertEqual(code, lc.EXIT_USAGE)
+        self.assertIn("invalid run id", err)
+
     def test_a_prepared_spec_is_not_a_started_run(self):
         rdir = self.rdir("h-long1")
         os.makedirs(rdir)

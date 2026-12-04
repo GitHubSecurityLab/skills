@@ -43,7 +43,9 @@ begin with `. .seclab/fuzz/env.sh;`, which sets `F` (the absolute path of
   - analysis merges: `merge-<h>-<n>`;
   - long runs: `<h>-long<n>`.
 
-  The launcher refuses an id that has already started; use the next number.
+  The launcher refuses an id that has already started. For an id that
+  ends in `-<n>`, `$L next-id <prefix>` prints the next free one:
+  `$L next-id cov-<h>` prints `cov-<h>-4` after `cov-<h>-3`.
 - **The command** comes from the language skill, with absolute paths and
   these placeholders, which the launcher fills per copy: `{run}` (the run
   directory), `{scratch}` (the copy's working directory), `{tmp}`, `{copy}`

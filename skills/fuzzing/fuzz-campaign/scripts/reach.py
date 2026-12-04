@@ -104,14 +104,6 @@ def run_launcher(argv: list) -> tuple:
     return code, out.getvalue(), err.getvalue()
 
 
-def next_search_id(workspace: str, harness: str) -> str:
-    runs = os.path.join(workspace, "runs")
-    taken = set(os.listdir(runs)) if os.path.isdir(runs) else set()
-    pattern = re.compile(r"^reach-%s-(\d+)(-|$)" % re.escape(harness))
-    numbers = [int(m.group(1)) for m in (pattern.match(name) for name in taken) if m]
-    return "reach-%s-%d" % (harness, max(numbers, default=0) + 1)
-
-
 # --------------------------------------------------------------------------
 # Candidates
 
@@ -462,7 +454,7 @@ def main(argv=None) -> int:
     workspace = os.path.abspath(args.workspace or default_workspace())
     root = os.path.abspath(args.root or default_root(workspace))
     try:
-        searcher = Searcher(args, workspace, root, next_search_id(workspace, args.harness))
+        searcher = Searcher(args, workspace, root, launcher().next_run_id(workspace, "reach-" + args.harness))
         candidates = collect_candidates(args.corpus, searcher.mode == "names")
         if not candidates:
             say("no candidates: the corpus directories hold no non-empty inputs")

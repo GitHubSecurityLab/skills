@@ -15,6 +15,7 @@ Commands:
   wait    wait for a run to end, at most --max seconds
   status  list runs, or show one
   stop    stop a run
+  next-id print the next free run id <prefix>-<n>
 
 Runs live in <workspace>/runs/<id>/: spec.json (what to run, placeholders
 unresolved), meta.json (trees, times, copies, states, findings),
@@ -448,6 +449,17 @@ def run_dir(workspace: str, run_id: str) -> str:
     if not run_id or "/" in run_id or run_id.startswith("."):
         raise LauncherError("invalid run id: %r" % run_id)
     return os.path.join(os.path.abspath(workspace), "runs", run_id)
+
+
+def next_run_id(workspace: str, prefix: str) -> str:
+    """<prefix>-<n>, one past the highest n among the runs named <prefix>-<n>
+    or <prefix>-<n>-<suffix>. A directory counts without a meta.json: the gate
+    saves its tree into its run's directory before the run starts."""
+    root = os.path.join(os.path.abspath(workspace), "runs")
+    names = os.listdir(root) if os.path.isdir(root) else []
+    pattern = re.compile(r"^%s-(\d+)(-|$)" % re.escape(prefix))
+    numbers = [int(m.group(1)) for m in map(pattern.match, names) if m]
+    return "%s-%d" % (prefix, max(numbers, default=0) + 1)
 
 
 def substitute(text: str, values: dict) -> str:
@@ -1462,6 +1474,13 @@ def cmd_supervise(args) -> int:
     return Supervisor(workspace, args.id, foreground=False).run()
 
 
+def cmd_next_id(args) -> int:
+    workspace = os.path.abspath(args.workspace or default_workspace())
+    run_dir(workspace, args.prefix)  # refuses a prefix no run id may start with
+    say(next_run_id(workspace, args.prefix))
+    return 0
+
+
 def print_result(rdir: str, meta=None) -> None:
     """Print a run's result line and copies, from `meta` when the caller
     has the latest record in memory (meta.json may be unwritable)."""
@@ -1757,7 +1776,7 @@ end; INT, TERM and HUP stop the copies (TERM, then KILL after 10 s; 15 s for
 a JVM), unless the caller ignores INT or HUP (nohup). Stopping, and the end
 of a copy, signal the copy's process group: a process that leaves it
 (setsid, a daemon) isn't stopped.
-Run ids are never reused: a retry takes the next number.
+Run ids are never reused: a retry takes the next number, which next-id prints.
 
 exit status:
   a single-copy self-ending run returns its command's status (124 if it
@@ -1879,6 +1898,11 @@ def build_parser() -> argparse.ArgumentParser:
     with_workspace(p)
     p.add_argument("id")
     p.set_defaults(func=cmd_stop)
+
+    p = sub.add_parser("next-id", help="print the next free run id <prefix>-<n>")
+    with_workspace(p)
+    p.add_argument("prefix", help="the run id without its -<n>, e.g. cov-png-read")
+    p.set_defaults(func=cmd_next_id)
 
     p = sub.add_parser("_supervise")
     with_workspace(p)
