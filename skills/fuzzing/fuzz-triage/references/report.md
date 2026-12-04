@@ -12,10 +12,11 @@ project's private vulnerability reporting.
 What the steps in this file read. Paths are relative to `.seclab/fuzz/`
 unless they start with `.seclab/`:
 - `crashes/<bucket>.md` and `crashes/<bucket>/`: verdict, root cause,
-  minimized input, reproducer, regression test, fix commit and validation,
-  Fixed upstream.
+  minimized input, reproducer, regression test, fix commit, validation
+  and review, Fixed upstream, Report.
 - `.seclab/threat-model.md`: deployment and attacker, for the impact.
-- `CAMPAIGN.md`: Settings (`report_format`), base commit.
+- `CAMPAIGN.md`: Settings (`report_format`), base commit, Next actions.
+- `reports/<id>.md`, at a checkpoint that waited (step 8).
 
 ## Steps
 
@@ -115,7 +116,8 @@ unless they start with `.seclab/`:
    It holds no harness and no crashing input: the reproducer shows the
    bug on its own, and a harness may reach another bug that isn't public
    yet. Harnesses go upstream later (`fuzz-campaign`'s upstreaming.md).
-8. **Report checkpoint** in interactive mode. Show the user:
+8. **Report checkpoint** in interactive mode, or when the user wants to
+   review a draft. Show the user:
    - the draft;
    - the patch with the review's answers (fix.md, "Review what the patch
      means");
@@ -124,9 +126,15 @@ unless they start with `.seclab/`:
    - the next steps.
 
    Once the user has reviewed the patch, drop the draft's review label
-   and record the review in the bucket's Fix section.
-   - If the mode is autonomous: list these items in the end-of-campaign
-     summary instead; the label stays.
+   and record the review in the bucket's Fix section. When the checkpoint
+   is done, take its `report checkpoint` line off Next actions, if it has
+   one.
+   - In autonomous mode, unless the user wants to review the draft now,
+     the checkpoint waits for them, and the label stays. Add
+     `fuzz-triage: report checkpoint — reports/<id>.md` to Next actions,
+     once per draft, not per bucket. An autonomous session that reaches
+     that line leaves it there and goes on with the next action. The
+     handover lists the draft (`fuzz-campaign`'s autonomous.md).
    - If the draft's fix is "not attempted": offer the fix ("fix this
      crash", fix.md), then update the draft.
 9. **Next steps for the user** (in the summary, not in the draft). For a
@@ -227,4 +235,4 @@ What the steps in this file write or change. Paths are relative to
   with step 10, `reports/<id>.json` and the report on GitHub.
 - The fix's branch, `seclab/fix-<bucket>` (fix.md).
 - `crashes/<bucket>.md`: Report, Disclosure. `CAMPAIGN.md`: Open crashes
-  (Report `drafted`).
+  (Report `drafted`), Next actions (step 8).

@@ -54,5 +54,12 @@ Then go on without waiting.
     the base;
   - if the base isn't the latest release, how to fuzz that instead: a new
     campaign on it, which only the user starts (new-release.md).
+- The handover message also lists what waits for the user:
+  - each report draft that waits at its checkpoint (`fuzz-triage`'s
+    report.md, "Report checkpoint"), with its open points, such as
+    severity choices or a fix upstream but unreleased;
+  - how to review them: ask to review the report drafts;
+  - the findings in Progress `needs-decision` or State
+    `needs investigation`.
 - Keep tool output short (tails, summaries) to save context, except
   `init.py`'s, which is read in full.

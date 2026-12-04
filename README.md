@@ -116,7 +116,8 @@ tells you how to give it full permissions: in the session, or by a
 restart in Claude Code. Do this only in a codespace or VM without push
 credentials. Without a limit, the agent takes on new targets for 8
 hours. The limit covers the work on targets; the agent then fixes the
-remaining bugs and drafts the reports, so the session runs longer.
+remaining bugs and drafts the reports, so the session runs longer. The
+drafts wait for your review: ask to review the report drafts.
 
 How the fuzzing skills work and why: [design document](docs/design/fuzzing-skills.md).
 
