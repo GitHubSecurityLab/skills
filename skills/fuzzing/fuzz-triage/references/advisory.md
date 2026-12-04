@@ -17,7 +17,7 @@ Fill every field; write "unknown" rather than guessing.
 - **Component:** <file/function>
 
 ## Severity
-- **CVSS 3.1:** `CVSS:3.1/AV:_/AC:_/PR:_/UI:_/S:_/C:_/I:_/A:_` (score <x.y>)
+- **CVSS 3.1:** `CVSS:3.1/AV:_/AC:_/PR:_/UI:_/S:_/C:_/I:_/A:_` (score <x.y>, <rating>)
   - AV: <why> · AC: <why> · PR: <why> · UI: <why> · S: <why> · C/I/A: <why>
 - **CWE:** CWE-<id> <name>
 

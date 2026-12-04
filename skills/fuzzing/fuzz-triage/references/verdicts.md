@@ -1,9 +1,11 @@
 # Verdicts
 
 Assign exactly one verdict per bucket, with a confidence (high, medium,
-low) and the evidence behind it. The verdict says what the bug is. The
-State (below) says where the finding stands, and the Fixed upstream field
-says whether upstream fixed it.
+low) and the evidence behind it. The verdict says what the bug is, and
+the confidence how sure it is; neither is a severity. A `vulnerability`
+gets its severity from its report's CVSS score (report.md, "Severity").
+The State (below) says where the finding stands, and the Fixed upstream
+field says whether upstream fixed it.
 
 | Verdict | Meaning | Evidence needed |
 |---|---|---|

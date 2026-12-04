@@ -95,7 +95,9 @@ unless they start with `.seclab/`:
    `verdicts.md`. Then write a CVSS 3.1 vector based on the threat
    model's deployment (attack vector, privileges, user interaction), and
    justify each choice in one line. The score follows from the vector
-   (FIRST calculator: https://www.first.org/cvss/calculator/3.1).
+   (FIRST calculator: https://www.first.org/cvss/calculator/3.1), and
+   its rating (Low, Medium, High or Critical) is the bug's only
+   severity, wherever one is given.
    - If the project uses CVSS 4.0, use it; GitHub advisories also accept
      it.
 7. **Reproducer package** in `crashes/<bucket>/`, referenced from the

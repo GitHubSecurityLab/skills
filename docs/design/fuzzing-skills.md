@@ -220,7 +220,7 @@ Each real bug gets a verdict, such as `vulnerability`, `library_hardening` (a re
 - **An attacker must be able to trigger it:** the reproducer must also crash through the project's command line or public API, on a build without fuzzing-only patches such as a disabled checksum, since a harness can take shortcuts an attacker can't.
 
 The verdict decides what's reported and what stays private:
-- **Only a `vulnerability` gets a security report,** a draft GitHub Security Advisory with a CVSS score; other real bugs go into one ordinary report per project.
+- **Only a `vulnerability` gets a security report,** a draft GitHub Security Advisory with a CVSS score; other real bugs go into one ordinary report per project. The score's rating is the bug's only severity: a label set at triage, before any score exists, could only be a guess.
 - **Reports carry a reproducer, not the harness:** the reproducer calls the project's API directly, so it shows the bug on its own, while a harness may reach another bug that isn't public yet.
 - **Anything that may reveal a vulnerability stays private until its fix is public:** harnesses, seeds, tests and fixes that reach a `vulnerability`, a crash of a security type, or a finding not yet understood. The crash type counts even when the verdict says otherwise, since that judgment can be wrong.
 - **A fix is shared from a branch of its own,** built from upstream HEAD with a copy of only that bug's fix, never as commits or a patch of the campaign's branch, which also holds other bugs' fixes and tests. The patch then applies upstream and reveals nothing else, and a fix that must stay private is shared only privately, in its report and the maintainers' private fork.
