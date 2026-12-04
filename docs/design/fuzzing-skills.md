@@ -79,7 +79,7 @@ The scripts live in `fuzz-campaign/scripts/`. `init.py` copies the ones the agen
 | `init.py` | Sets up the campaign's files in `.seclab/fuzz/` and prints the safety rules; every workflow skill runs it first |
 | `launcher.py` | Runs every command that executes fuzzed code (fuzzing runs, corpus replays and merges, crash reproductions), each in a minimal environment and its own scratch directory, and stops it together with every process it started (§5) |
 | `coverage.py` | Turns coverage reports into what the agent needs: coverage of the target's files, branches never taken, annotated source, comparisons between measurements, and which dangerous operations were reached; converts Java's JaCoCo reports too |
-| `crash_buckets.py` | Groups crash reports that are likely the same bug, by the top stack frames in the project's code |
+| `crash_buckets.py` | Groups crash reports that are likely the same bug, by the top stack frames in the project's code, or by the line a check that failed in the harness prints |
 | `reach.py` | Finds the corpus inputs that reach a given line, as starting points for inputs aimed at that line |
 | `hook.py` | The plugin's hooks: after a compaction, blocks the agent's other tool calls until it has read the ledger and loaded again the skills it was working in (§4) |
 
@@ -195,7 +195,7 @@ Analysis, when the user asks, turns a run's results into evidence, fixes and nex
 
 Triage makes each finding reproducible and understood before anything is fixed or reported:
 - **Every crash file is reproduced on the build that found it.**
-- **Group by the top stack frames in the project's code,** leaving out the harness's frames, so crashes of the same bug land in one bucket.
+- **Group by the top stack frames in the project's code,** leaving out the harness's frames, so crashes of the same bug land in one bucket. A check that fails in the harness leaves no project frames, so its failures group by the line the harness prints for it, which names the check and how it failed: by the harness's frames, every check behind one helper would share a bucket.
 - **Minimize without slipping to another bug:** a minimized input stays only if it still crashes in the same bucket; otherwise the original is kept.
 - **Every real bug gets a reproducer that doesn't need the harness:** a small program that calls the project's API with the values the harness passed, including the check that caught the bug. Reports, regression tests and later checks all use it.
 

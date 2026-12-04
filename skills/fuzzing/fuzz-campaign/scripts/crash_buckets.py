@@ -44,7 +44,17 @@ location. Each bucket also lists its crash locations (the first frame with
 one, without column, relative to the --root trees; for a timeout, the
 innermost function and its file), a second fingerprint: a bucket with
 several locations may hold distinct bugs. A report with neither a stack nor
-a location (a Jazzer.js timeout) groups by its kind alone. Logs without a
+a location (a Jazzer.js timeout) groups by its kind alone.
+
+A check that fails in the harness leaves only harness frames, the same for
+every check behind one helper. If its message starts with "PROPERTY: <check>:
+<how it failed>" (fuzz-harness's properties.md), that text, normalized as
+kinds are (numbers, addresses and quoted text don't count), and the harness
+file it failed in replace the frames in the signature. Java and JS take it
+from the reported exception's message (its first line, without JUnit 5's
+" ==> " values); native harnesses and FuzzTest from the first line starting
+with it before the report. Project frames, timeouts and out-of-memory
+reports keep their own signature. Logs without a
 recognized report are listed as "no crash detected" (useful for State
 non-reproducible).
 
@@ -147,6 +157,11 @@ FUZZTEST_WATCHDOG = re.compile(r"^\[!\] (Per-input timeout|RSS limit) exceeded")
 ACCESS = re.compile(r"^(READ|WRITE) of size \d+")
 SIGNAL_ACCESS = re.compile(r"The signal is caused by a (READ|WRITE) memory access")
 ZERO_PAGE = re.compile(r"(?i)hint: (address|pc) points to the zero page")
+# How a failed check in the harness starts its message (fuzz-harness's properties.md).
+PROPERTY = "PROPERTY: "
+# The caps' findings, grouped by where the time or memory went, never by a check;
+# ASan reports its own memory caps as an allocation size or an RSS limit.
+CAP_KIND = re.compile(r"timeout|out[- ]of[- ]memory|OutOfMemory|requested allocation size|RSS limit")
 
 ADDRESS = re.compile(r"0x[0-9a-fA-F]+")
 NUMBER = re.compile(r"\b\d+\b")
@@ -264,24 +279,32 @@ def native_stacks(lines: list, start: int) -> list:
 
 
 def analyze(text: str, extra_skip=None) -> dict:
-    """Return {'kind', 'frames' (all), 'top' (filtered), 'location', 'engine'}."""
+    """Return {'kind', 'frames' (all), 'top' (filtered), 'location', 'engine',
+    'property'}."""
     lines = text.splitlines()
+    result, start = _first_report(lines, extra_skip)
+    result["property"] = _property(result, lines[:start])
+    return result
+
+
+def _first_report(lines: list, extra_skip) -> tuple:
+    """The first report in `lines`, and the index of its first line."""
     for index, line in enumerate(lines):
         stripped = line.strip()
 
         match = JAVA_EXCEPTION.match(stripped)
         if match or JAVA_ASSERT.match(stripped):
             cls, message = (match.group(1), match.group(2)) if match else ("Java assertion error", None)
-            return _java_result(_java_chain(lines, index, cls, message), extra_skip)
+            return _java_result(_java_chain(lines, index, cls, message), extra_skip), index
 
         if JUNIT_FINDING.search(stripped):
-            return _junit_result(lines, index, extra_skip)
+            return _junit_result(lines, index, extra_skip), index
 
         match = ASAN_ERROR.search(stripped) or SAN_WARNING.search(stripped)
         if match:
             tool, detail = match.group(1), match.group(2)
             if tool == "LeakSanitizer":
-                return _leak_result(lines, index, extra_skip)
+                return _leak_result(lines, index, extra_skip), index
             kind = detail.split(" on ")[0].split(" (")[0].strip()
             for follow in lines[index + 1 : index + 4]:
                 access = ACCESS.match(follow.strip())
@@ -297,7 +320,7 @@ def analyze(text: str, extra_skip=None) -> dict:
                 kind += " near null"
             prefix = {"MemorySanitizer": "msan: ", "ThreadSanitizer": "tsan: "}.get(tool, "")
             frames = collect_native_stack(lines, index + 1)
-            return _result(prefix + _normalize(kind), frames, "sanitizer", extra_skip)
+            return _result(prefix + _normalize(kind), frames, "sanitizer", extra_skip), index
 
         match = UBSAN_ERROR.match(stripped)
         if match:
@@ -308,11 +331,11 @@ def analyze(text: str, extra_skip=None) -> dict:
             result = _result(kind, frames, "sanitizer", extra_skip)
             if not result["location"]:
                 result["location"] = match.group(1)
-            return result
+            return result, index
 
         if V8_OOM.match(stripped):
             # V8 aborts the process itself, without a JS stack.
-            return _result("out-of-memory (JS heap)", [], "jazzer.js", extra_skip)
+            return _result("out-of-memory (JS heap)", [], "jazzer.js", extra_skip), index
 
         match = LIBFUZZER_ERROR.search(stripped)
         if match:
@@ -333,8 +356,8 @@ def analyze(text: str, extra_skip=None) -> dict:
                 if not frames:
                     frames = [f for f in (js_frame(l) for l in lines[index + 1 :]) if f]
                     engine = "jazzer.js" if frames else "libfuzzer"
-                return _result(kind, frames, engine, extra_skip)
-            return _result(kind, frames, "libfuzzer", extra_skip)
+                return _result(kind, frames, engine, extra_skip), index
+            return _result(kind, frames, "libfuzzer", extra_skip), index
 
         match = JS_FINDING.match(stripped)
         if match:
@@ -353,11 +376,12 @@ def analyze(text: str, extra_skip=None) -> dict:
                 elif frames and not follow.strip():
                     break
             if frames:
-                return _result(kind if uncaught else _normalize(kind), frames, "jazzer.js", extra_skip)
+                message = title.partition(": ")[2] if uncaught else ""
+                return _result(kind if uncaught else _normalize(kind), frames, "jazzer.js", extra_skip, message), index
             if not uncaught and title == "Segmentation Fault":
                 # A crash in native code (an addon, Node itself): Jazzer.js
                 # prints only this line.
-                return _result(title, [], "jazzer.js", extra_skip)
+                return _result(title, [], "jazzer.js", extra_skip), index
             detail = lines[index + 1] if index + 1 < len(lines) else ""
             if uncaught or detail.startswith((" ", "\t")) and detail.strip():
                 # Stackless findings: thrown strings and other non-Error values,
@@ -367,12 +391,12 @@ def analyze(text: str, extra_skip=None) -> dict:
                     kind = "Uncaught Exception: " + _normalize(title)
                 else:
                     kind = title + ": " + _normalize(detail.strip().split(".")[0])
-                return _result(kind, [], "jazzer.js", extra_skip)
+                return _result(kind, [], "jazzer.js", extra_skip), index
 
         if FUZZTEST_BUG.match(stripped):
-            return _fuzztest_result(lines, index, extra_skip)
+            return _fuzztest_result(lines, index, extra_skip), index
 
-    return {"kind": "no crash detected", "frames": [], "top": [], "location": "", "engine": ""}
+    return {"kind": "no crash detected", "frames": [], "top": [], "location": "", "engine": ""}, len(lines)
 
 
 def _java_fuzzing_thread(lines: list) -> list:
@@ -444,7 +468,7 @@ def _java_result(chain: list, extra_skip) -> dict:
     cls, message, frames = issue or chain[-1]
     if not frames:
         frames = next((c[2] for c in reversed(chain) if c[2]), [])
-    return _result(_java_kind(cls, message), frames, "jazzer", extra_skip)
+    return _result(_java_kind(cls, message), frames, "jazzer", extra_skip, message or "")
 
 
 def _junit_result(lines: list, index: int, extra_skip) -> dict:
@@ -466,7 +490,7 @@ def _fuzztest_result(lines: list, index: int, extra_skip) -> dict:
             result = _fuzztest_bug_result(lines, index)
             result["kind"] = "timeout" if watchdog.group(1) == "Per-input timeout" else "out-of-memory (rss)"
             return result
-    after = analyze("\n".join(lines[index + 1 :]), extra_skip)
+    after, _start = _first_report(lines[index + 1 :], extra_skip)
     if after["kind"] not in ("no crash detected", "fuzztest failure"):
         return after
     return _fuzztest_bug_result(lines, index)
@@ -486,8 +510,8 @@ def _fuzztest_bug_result(lines: list, index: int) -> dict:
             location = location or found.group(1)
             break
     # The file name alone: checkouts differ between runs. No line: as frames
-    # elsewhere name functions, a line shift or a second failing check in the
-    # test stays in the bucket; the location keeps it.
+    # elsewhere name functions, a line shift or a second failing check without
+    # a PROPERTY line stays in the bucket; the location keeps it.
     path = re.sub(r":\d+$", "", location)
     top = [("%s@%s" % (test or "<fuzz test>", os.path.basename(path)), location, "")]
     return {"kind": "fuzztest failure", "frames": top, "top": top, "location": location, "engine": "fuzztest"}
@@ -544,13 +568,39 @@ def _project_frames(frames: list, engine: str, extra_skip) -> list:
     return project or kept
 
 
-def _result(kind: str, frames: list, engine: str, extra_skip) -> dict:
+def _result(kind: str, frames: list, engine: str, extra_skip, message: str = "") -> dict:
     kept = _project_frames(frames, engine, extra_skip)
-    return {"kind": kind, "frames": frames, "top": kept, "location": _first_location(kept), "engine": engine}
+    return {"kind": kind, "frames": frames, "top": kept, "location": _first_location(kept), "engine": engine,
+            "message": message}
 
 
 def _first_location(frames: list) -> str:
     return next((frame[1] for frame in frames if frame[1]), "")
+
+
+def _property(result: dict, before: list) -> str:
+    """The signature element of a failed check: its PROPERTY text and the file
+    it failed in, or "" unless only harness frames are left (or it's a FuzzTest
+    property failure). Java and JS put the text in the exception's message;
+    native harnesses and FuzzTest print it on a line before the report, whose
+    lines after it are the engine's and may echo the input."""
+    kind, top, engine = result["kind"], result["top"], result["engine"]
+    if CAP_KIND.search(kind):
+        return ""
+    if kind != "fuzztest failure" and not (top and all(is_harness_frame(f, engine) for f in top)):
+        return ""
+    if engine in ("jazzer", "jazzer.js"):
+        text = result.get("message") or ""
+    else:
+        text = next((line for line in before if line.startswith(PROPERTY)), "")
+    # JUnit 5's assertions append " ==> expected: <a> but was: <b>".
+    text = _normalize(text[len(PROPERTY) :].split(" ==> ")[0]) if text.startswith(PROPERTY) else ""
+    if not text:
+        return ""
+    match = re.match(r"^(.*?):\d+(?::\d+)?$", _first_location(top))
+    if not match:
+        return PROPERTY + text
+    return "%s%s (%s)" % (PROPERTY, text, os.path.basename(match.group(1).replace("\\", "/")))
 
 
 def _leak_result(lines: list, index: int, extra_skip) -> dict:
@@ -633,6 +683,10 @@ def normalize_location(location: str, roots=()) -> str:
 
 
 def signature(result: dict, depth: int, roots=()) -> tuple:
+    if result.get("property"):
+        # A failed check in the harness: the harness's frames are the same for
+        # every check behind one helper, its PROPERTY text isn't.
+        return (result["kind"], result["property"])
     top = result["top"]
     if "stack-overflow" in result["kind"] or "StackOverflowError" in result["kind"]:
         # Where the stack runs out varies with the input; the recursion

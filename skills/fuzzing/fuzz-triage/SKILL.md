@@ -131,7 +131,10 @@ unless they start with `.seclab/`:
    sanitizer, engine, runtime and harness code. For stack overflows, it
    uses the functions that recur instead of the top frames. For timeouts,
    it uses the frame next to the harness instead, and lists each hang's
-   innermost function as its location.
+   innermost function as its location. For a check that fails in the
+   harness, which leaves only harness frames, it uses the check's
+   `PROPERTY:` line and the harness file instead (`fuzz-harness`'s
+   properties.md).
 
    Match this pass's buckets against the known ones in `crashes/`. Keep
    at most 10 inputs per bucket in `crashes/<bucket>/inputs/`, starting
