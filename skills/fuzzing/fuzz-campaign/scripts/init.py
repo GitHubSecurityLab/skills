@@ -17,7 +17,7 @@ It is idempotent. Each run:
     actions would come from the repository, not from the user; and refuses
     a .seclab/ that is a symbolic link, or whose fuzz/, env.sh, ledger,
     threat model or .gitignore is;
-  - creates .seclab/fuzz/ and its directories (bin, build, targets, sinks,
+  - creates .seclab/fuzz/ and its directories (bin, cmd, build, targets, sinks,
     corpus, dict, coverage, crashes, reports: an agent's file tools may not
     create parents); writes .seclab/.gitignore, which ignores everything in
     .seclab/ even where the repository's .gitignore un-ignores it (a rule
@@ -73,7 +73,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(HERE)
 SCRIPTS = ("launcher.py", "coverage.py", "crash_buckets.py", "reach.py")
 EXCLUDES = (".seclab/", ".cifuzz-corpus/")
-SUBDIRS = ("bin", "build", "targets", "sinks", "corpus", "dict", "coverage", "crashes", "reports")
+SUBDIRS = ("bin", "cmd", "build", "targets", "sinks", "corpus", "dict", "coverage", "crashes", "reports")
 LEDGER = os.path.join(".seclab", "fuzz", "CAMPAIGN.md")
 ENV_FILE = os.path.join(".seclab", "fuzz", "env.sh")
 SELF_IGNORE = os.path.join(".seclab", ".gitignore")

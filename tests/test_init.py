@@ -88,7 +88,7 @@ class InitTest(unittest.TestCase):
             self.assertTrue(os.path.exists(self.path("bin", name)), name)
         self.assertTrue(os.path.isdir(self.path("build")))
         # The agent's file tools may not create parent directories.
-        for sub in ("targets", "sinks", "corpus", "dict", "coverage", "crashes", "reports"):
+        for sub in ("cmd", "targets", "sinks", "corpus", "dict", "coverage", "crashes", "reports"):
             self.assertTrue(os.path.isdir(self.path(sub)), sub)
         with open(os.path.join(self.repo, ".git", "info", "exclude")) as handle:
             excludes = handle.read().splitlines()

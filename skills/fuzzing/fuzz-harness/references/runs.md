@@ -18,7 +18,8 @@ What the steps in this file read. Paths are relative to `.seclab/fuzz/`
 unless they start with `.seclab/`:
 - `CAMPAIGN.md`: Settings (`memory_mb`, `input_timeout_s`, `round_minutes`,
   `long_run_hours`), Long runs.
-- `targets/<id>.md`: Harness (engine, build variants, corpus, dictionary).
+- `targets/<id>.md`: Harness (engine, build variants, corpus, dictionary,
+  saved commands).
 - The language skill for the engine's exact command and environment.
 
 ## Steps
@@ -61,6 +62,10 @@ begin with `. .seclab/fuzz/env.sh;`, which sets `F` (the absolute path of
   reproducer runs one input, so its time limit is the run's `--timeout`.
   For what the caps don't limit, see `fuzz-campaign`'s long-runs.md,
   "Cores and memory".
+- **Saved commands:** save the filled-in commands you run again as
+  scripts in `.seclab/fuzz/cmd/`, list them in the target file's Harness
+  block, and update them when a flag changes. A command rewritten from
+  memory after a compaction can silently lose a flag.
 
 Options, `spec.json`, states and exit codes:
 `python3 .seclab/fuzz/bin/launcher.py start --help`.
@@ -166,4 +171,6 @@ What the steps in this file write or change. Paths are relative to
   `copy-<i>/log`.
 - `corpus/<h>/` (Jest: the test's directory in the package's
   `.cifuzz-corpus/`): each round's new inputs.
-- `CAMPAIGN.md`: Long runs. `targets/<id>.md`: Coverage rounds, Notes.
+- `cmd/`: the saved commands.
+- `CAMPAIGN.md`: Long runs. `targets/<id>.md`: Harness (saved commands),
+  Coverage rounds, Notes.

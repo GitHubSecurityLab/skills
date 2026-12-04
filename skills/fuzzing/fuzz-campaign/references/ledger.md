@@ -29,6 +29,7 @@ Rules:
     CAMPAIGN.md                   index (template below)
     decisions.md                  append-only log of decisions
     bin/                          coverage.py, crash_buckets.py, launcher.py, reach.py (copied by init.py)
+    cmd/                          saved commands, as scripts (fuzz-harness's runs.md)
     targets/<target>.md           one per target (template below)
     targets/<target>.scope        scope files, one path from the repository root per line (coverage.py --scope)
     crashes/<bucket>.md           one per crash bucket (template below)
@@ -208,6 +209,7 @@ One block per harness (a specialist adds one):
 - Workflow: entry point <...>; call sequence <...>; input selects <...>; checks <...>
 - Corpus: corpus/<harness>/ | .cifuzz-corpus/<...> · Dictionary: dict/<harness>.dict
 - Build variants: <...> · Tool versions: <compiler, engine, build tool>
+- Saved commands: cmd/<script> (<what it runs>), ...
 
 Configuration matrix: <harness: the configurations it covers, and the bounds it sets>
 
