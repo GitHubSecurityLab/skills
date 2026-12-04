@@ -425,7 +425,7 @@ actions isn't the end: it leads to long runs and their analysis.
 The rule holds back the material that reaches or reveals a finding it
 covers, such as harnesses, seeds, regression tests and fix commits. It
 covers a finding when any of these holds:
-- its verdict is `vulnerability`;
+- its verdict is `vulnerability` or `possible_vulnerability`;
 - its crash type is a security class (ClusterFuzz's):
   - out-of-bounds or use-after-free read or write;
   - double or bad free;

@@ -9,7 +9,8 @@ field says whether upstream fixed it.
 
 | Verdict | Meaning | Evidence needed |
 |---|---|---|
-| `vulnerability` | Reachable by an attacker under the threat model, with security impact | the real entry point and deployment that pass attacker data here; the impact (memory corruption, injection, DoS from a small input, ...) |
+| `vulnerability` | Reachable by an attacker under the threat model, with security impact | the real entry point; the caller and its deployment (step 5 of "Deciding"); the impact (memory corruption, injection, DoS from a small input, ...) |
+| `possible_vulnerability` | Would be a `vulnerability`, but no caller that meets step 5 of "Deciding" was found, though one could exist | what the bug needs from its caller and its deployment; where you looked; the impact it would have |
 | `library_hardening` | A real bug with no realistic attacker path; the library should still defend itself | why no attacker path exists (e.g. only reachable with trusted configuration) |
 | `harness_bug` | The bug is in our harness | the harness line at fault, or the API contract it violates |
 | `oom` | Out of memory | input size vs. allocation size; a vulnerability only if the attacker controls an unbounded size from a small input |
@@ -81,14 +82,15 @@ line gives a similar first hint. Read the report, not only its title: a
    (which bucket keeps its State: `SKILL.md`, "Find the root cause").
 4. **Type of failure:** memory error, detector finding, property, exception,
    resource exhaustion, assertion.
-5. **Attacker path:** using the threat model, name the real entry point
-   and deployment.
-   - A path exists and the impact (table above) matters there →
-     `vulnerability`, whatever the crash type; the bucket's Kind keeps
-     the crash type. That covers memory corruption, injection findings
-     and confirmed impact. An availability-only bug is a `vulnerability`
-     only where a DoS matters: a small input triggers it in a server or
-     shared service that parses untrusted input.
+5. **Attacker path:** using the threat model, name the real entry point.
+   - The threat model lets attacker data reach it, and the impact (table
+     above) matters under the threat model → `vulnerability` if it
+     passes "Before `vulnerability`" below, whatever the crash type; the
+     bucket's Kind keeps the crash type. That covers memory corruption,
+     injection findings and confirmed impact. An availability-only bug
+     is a `vulnerability` only where a DoS matters: a small input
+     triggers it in a server or shared service that parses untrusted
+     input.
    - Otherwise → `library_hardening` for memory errors, or the
      type-specific verdict.
 
@@ -99,12 +101,31 @@ line gives a similar first hint. Read the report, not only its title: a
    the macro turns on our fuzzing-only patches and the project's own
    `FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION` blocks. Then ask three
    devil's-advocate questions, and write down the answers:
-   - Would a real caller ever pass these values?
-   - Does a check before this entry point already reject them?
+   - Which caller passes attacker data here? Name it. A caller is code
+     that calls this entry point. It can be the deployment the threat
+     model names. For a library, that's how apps use it, e.g. "web
+     servers decode uploaded images with it". A caller can also be an
+     application, service or tool you found in the project or in
+     dependents' code. The threat model's assumptions don't count, and
+     neither does a binding on its own. The caller must run where the
+     impact matters, e.g. a server for a DoS. It must also do everything
+     the bug needs from it besides the data, such as options, other
+     arguments, a call order or what it does with the result. That the
+     API or the threat model's scope allows a choice doesn't show that a
+     caller makes it.
+   - Does a check before this entry point already reject these values?
    - Is the impact more than a crash of a process the attacker already
      controls?
+
+   If the reproducer check, or the second or third answer, goes against
+   `vulnerability`, take the "Otherwise" bullet above. If only the first
+   answer does, the verdict is `possible_vulnerability` when such a
+   caller could exist, e.g. one of a library's users or a deployer who
+   sets an option, and the "Otherwise" bullet when none can.
 6. **Unsure after this?** → State `needs investigation`, with the open
-   question; the verdict says what's known so far.
+   question; the verdict says what's known so far. A caller nobody found
+   isn't such a question: that's `possible_vulnerability`, with State
+   `open`.
 
 ## Special cases
 

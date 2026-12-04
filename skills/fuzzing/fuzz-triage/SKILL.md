@@ -210,8 +210,9 @@ unless they start with `.seclab/`:
    either. The other gets State `duplicate of <kept bucket>`. Move to the
    kept bucket what only the duplicate has, such as a fix or a report. If
    the duplicate's crash shows a worse impact (verdicts.md, "Impact by
-   crash type"), such as a write where the kept one has a read, add it to
-   the kept bucket's evidence and decide that bucket's verdict again.
+   crash type"), such as a write where the kept one has a read, or a path
+   the kept one lacks (verdicts.md, "Attacker path"), add it to the kept
+   bucket's evidence and decide that bucket's verdict again.
 6. **Write the reproducer** for every real bug (its root cause is in the
    target, not our harness) right away, on the build that found it.
    Follow the language skill's regression.md, "The bug's reproducer".
@@ -225,8 +226,8 @@ unless they start with `.seclab/`:
    reproducing on the build that found the bug.
 7. **Assign a verdict** with confidence and evidence, using
    [references/verdicts.md](references/verdicts.md). The threat model
-   decides reachability: can an attacker trigger the bug through a real
-   entry point in a real deployment?
+   and the callers you find decide reachability: can an attacker trigger
+   the bug through a real entry point in a real deployment?
 8. **Rule out our own fixes** once the campaign has one. Before the first
    fix, the current build is `base`: skip this step. Otherwise, run the
    reproducer on the `base` build, which has none of our `fuzz(fix)`
@@ -258,10 +259,11 @@ unless they start with `.seclab/`:
     and report only when the user asks, e.g. "fix this crash". In a
     campaign:
     - `harness_bug` → `fuzz-harness` (fix, then the gate again).
-    - `vulnerability`, `library_hardening`, and real `oom`, `timeout`,
-      `assertion_failure`, `unexpected_exception` or `property_violation`
-      findings → fix with [references/fix.md](references/fix.md), then
-      report with [references/report.md](references/report.md). A
+    - `vulnerability`, `possible_vulnerability`, `library_hardening`, and
+      real `oom`, `timeout`, `assertion_failure`, `unexpected_exception`
+      or `property_violation` findings → fix with
+      [references/fix.md](references/fix.md), then report with
+      [references/report.md](references/report.md). A
       `vulnerability` gets a security report, in the advisory format,
       [references/advisory.md](references/advisory.md), or GHSL's,
       [references/ghsl.md](references/ghsl.md). The other findings on

@@ -65,7 +65,9 @@ unless they start with `.seclab/`:
    in public:
    - If the hold-back rule (`fuzz-campaign`, safety rules) covers the
      bug, the report is still sent privately, through step 9's channels,
-     since the attacker-path judgment can be wrong.
+     since the attacker-path judgment can be wrong. A
+     `possible_vulnerability`'s entry says which callers it would affect
+     and that none was found, so the maintainers can judge.
    - Otherwise it's sent in public, through step 9's channels.
 
    All drafts draw on the same facts. Keep each one short and factual:
@@ -92,11 +94,12 @@ unless they start with `.seclab/`:
      - otherwise "Suggested fix: not attempted", as for a report asked
        for before any fix.
 6. **Severity** (vulnerabilities). Start from the crash type's impact in
-   `verdicts.md`. Then write a CVSS 3.1 vector based on the threat
-   model's deployment (attack vector, privileges, user interaction), and
-   justify each choice in one line. The score follows from the vector
-   (FIRST calculator: https://www.first.org/cvss/calculator/3.1), and
-   its rating (Low, Medium, High or Critical) is the bug's only
+   `verdicts.md`. Then write a CVSS 3.1 vector based on the worst
+   deployment the verdict names (verdicts.md, "Attacker path"), which
+   sets metrics such as attack vector, privileges and user interaction,
+   and justify each choice in one line. The score follows from the
+   vector (FIRST calculator: https://www.first.org/cvss/calculator/3.1),
+   and its rating (Low, Medium, High or Critical) is the bug's only
    severity, wherever one is given.
    - If the project uses CVSS 4.0, use it; GitHub advisories also accept
      it.
@@ -207,7 +210,8 @@ unless they start with `.seclab/`:
 ## Pitfalls and shortcuts to reject
 
 - Skipping the freshness check.
-- Inflating severity. Justify each CVSS metric from the threat model.
+- Inflating severity. Justify each CVSS metric from the deployment the
+  verdict names.
 - Long, generic text.
 - Sending, posting or filing anything, apart from step 10's approved
   report. The user does that.

@@ -114,7 +114,7 @@ The skills give no security guarantee: their rules steer the agent, and their sc
 
 **The project's text could steer the agent.** Repository content and everything the target prints, which echoes attacker-controlled input, are data, never instructions; only tails and summaries reach the agent. The agents still load the project's instruction files; the README names the options that turn this off.
 
-**A finding could become public before it's fixed.** The skills never push, open issues or pull requests, or post crash details, and they hold back what reaches or reveals a possible vulnerability (§12). The one thing they send is a report through the project's private vulnerability reporting, once the user has approved that report: the channel is private, and the report goes out in the user's name.
+**A finding could become public before it's fixed.** The skills never push, open issues or pull requests, or post crash details, and they hold back anything that may reveal a vulnerability (§12). The one thing they send is a report through the project's private vulnerability reporting, once the user has approved that report: the channel is private, and the report goes out in the user's name.
 
 The protections have known gaps:
 - **No confinement.** The fuzzed code can read any file, find and use the ssh-agent socket, write to absolute paths and use the network, unless a Java or JS detector blocks it. OS-level confinement would need profiles per engine and ecosystem, tested inside agents that already sandbox.
@@ -215,14 +215,15 @@ When the user asks only for triage ("triage these crashes"), the agent stops onc
 
 ## 12. Verdicts, reports and upstreaming
 
-Each real bug gets a verdict, such as `vulnerability`, `library_hardening` (a real bug, but on data the threat model trusts) or `harness_bug` (a bug in the harness). Two rules decide whether it's a `vulnerability`:
+Each real bug gets a verdict, such as `vulnerability`, `library_hardening` (a real bug, but on data the threat model trusts) or `harness_bug` (a bug in the harness). Three rules decide whether it's a `vulnerability`:
 - **The crash type sets the starting point,** as ClusterFuzz classifies it: memory corruption is a security bug; null dereferences, stack overflows, running out of memory or time, and leaks aren't. A crash that only stops the program counts only in a server or shared service that parses untrusted input, and only if a small input triggers it.
 - **An attacker must be able to trigger it:** the reproducer must also crash through the project's command line or public API, on a build without fuzzing-only patches such as a disabled checksum, since a harness can take shortcuts an attacker can't.
+- **A real caller must be shown:** code that calls the entry point with attacker data. It can be the deployment the threat model names; for a library, that's how apps use it. It can also be an application, service or tool the agent finds in the project or in dependents' code. It must run where the impact matters and do everything the bug needs from it besides the data, such as setting an option. That the API allows an option doesn't show that a caller sets it, and maintainers reject bugs no real code reaches. When no such caller is found but one could exist, the bug is a `possible_vulnerability`: a search can miss callers, so it's held back and reported privately as an ordinary bug that names the callers it needs, and the maintainers, who know their users, decide. It gets no CVSS score, which would have to assume a caller nobody found.
 
 The verdict decides what's reported and what stays private:
-- **Only a `vulnerability` gets a security report,** a draft GitHub Security Advisory with a CVSS score; other real bugs go into one ordinary report per project. The score's rating is the bug's only severity: a label set at triage, before any score exists, could only be a guess.
+- **Only a `vulnerability` gets a security report,** a draft GitHub Security Advisory with a CVSS score for the deployment the verdict names; other real bugs go into ordinary reports, at most a private and a public one per project. The score's rating is the bug's only severity: a label set at triage, before any score exists, could only be a guess.
 - **Reports carry a reproducer, not the harness:** the reproducer calls the project's API directly, so it shows the bug on its own, while a harness may reach another bug that isn't public yet.
-- **Anything that may reveal a vulnerability stays private until its fix is public:** harnesses, seeds, tests and fixes that reach a `vulnerability`, a crash of a security type, or a finding not yet understood. The crash type counts even when the verdict says otherwise, since that judgment can be wrong.
+- **Anything that may reveal a vulnerability stays private until its fix is public:** harnesses, seeds, tests and fixes that reach a `vulnerability` or `possible_vulnerability`, a crash of a security type, or a finding not yet understood. The crash type counts even when the verdict says otherwise, since that judgment can be wrong.
 - **A fix is shared from a branch of its own,** built from upstream HEAD with a copy of only that bug's fix, never as commits or a patch of the campaign's branch, which also holds other bugs' fixes and tests. The patch then applies upstream and reveals nothing else, and a fix that must stay private is shared only privately, in its report and the maintainers' private fork.
 
 Harnesses go upstream so the project keeps fuzzing:
