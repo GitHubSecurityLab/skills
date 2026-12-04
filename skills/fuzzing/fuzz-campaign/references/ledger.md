@@ -116,7 +116,7 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
 - State: the bucket file's (`fuzz-triage`'s verdicts.md).
 - Progress: `triaged` (verdict assigned), `queued` (its fix waits for
   the batch, `fuzz-triage`'s Route), `fixed-locally` (`fuzz-triage`'s
-  fix.md), `needs-decision` (no safe fix).
+  Route), `needs-decision` (no safe fix).
 - Report: `-`, or `drafted` (`fuzz-triage`'s report.md). Whether the
   user reported it is the bucket file's Disclosure.
 

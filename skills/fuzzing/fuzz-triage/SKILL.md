@@ -258,7 +258,14 @@ unless they start with `.seclab/`:
     here, with buckets, verdicts, minimized inputs and reproducers. Fix
     and report only when the user asks, e.g. "fix this crash". In a
     campaign:
-    - `harness_bug` → `fuzz-harness` (fix, then the gate again).
+    - `harness_bug` → `fuzz-harness`: fix the harness the bucket names.
+      Before the gate runs, the bucket's kept and minimized inputs replay
+      on the fixed build without the failure (step 2). If the harness's
+      input layout changed since they were saved, replay copies
+      converted to the new layout, with options that select the
+      configuration they failed in. Record the replay and the
+      `fuzz(harness)` commit in the bucket's Fix section; Progress
+      becomes `fixed-locally` once that commit exists.
     - `vulnerability`, `possible_vulnerability`, `library_hardening`, and
       real `oom`, `timeout`, `assertion_failure`, `unexpected_exception`
       or `property_violation` findings → fix with
