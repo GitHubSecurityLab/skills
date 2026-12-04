@@ -9,6 +9,7 @@ already have: GitHub Copilot CLI, Claude Code or OpenAI Codex.
 |---|---|
 | [Fuzzing](#fuzzing) | Run a whole fuzzing campaign on C/C++, Java or JavaScript/TypeScript source code, from choosing targets to reporting the bugs found. |
 | [Threat modeling](#threat-modeling) | Map where untrusted data enters a project and which dangerous operations it reaches. |
+| [Vulnerability report triage](#vulnerability-report-triage) | Check private vulnerability reports against the code, find duplicates and draft replies for maintainers. |
 
 ## Install
 
@@ -114,6 +115,16 @@ How the fuzzing skills work and why: [design document](docs/design/fuzzing-skill
 `security-threat-model` maps what's untrusted, where it enters and which
 dangerous operations it reaches, in `.seclab/threat-model.md`. The fuzzing
 skills use it to pick targets. Ask for "Threat model this repo".
+
+## Vulnerability report triage
+
+`pvr-triage` helps maintainers with GitHub private vulnerability reports:
+it checks each claim against the affected code, assesses severity and
+policy compliance, flags duplicates, ranks an inbox and drafts replies.
+Ask to "Assess GHSA-xxxx-xxxx-xxxx in owner/repo". It only reads from
+GitHub: you make the decisions and send the replies. Report text and code
+excerpts go to your agent's model, so use one approved for private
+reports. [Details](skills/pvr-triage/README.md).
 
 ## Safety
 
