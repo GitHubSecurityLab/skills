@@ -7,15 +7,20 @@ decisions, execute advisory state changes, and send replies.
 
 ## Requirements
 
-- GitHub Copilot with skill support, Python 3.10+, and GitHub CLI (`gh`) on PATH.
+- GitHub Copilot with skill support, Python 3.9+, and GitHub CLI (`gh`) on PATH.
 - GitHub.com access to the private advisory and source repository independently.
 - A Copilot session approved for restricted data. Advisory text, source excerpts,
   and tool results can enter model context and session logs.
 
 ## Install
 
+This skill is part of the `seclab-skills` plugin; install the plugin as shown in
+the [repository README](https://github.com/GitHubSecurityLab/skills#install).
+To add only this skill to Copilot CLI, run this from the root of a clone of this
+repository:
+
 ```bash
-copilot skill add ./skills/skills/pvr-triage
+copilot skill add ./skills/pvr-triage
 ```
 
 Alternatively, copy the complete `pvr-triage` directory to `~/.copilot/skills/`
@@ -39,7 +44,8 @@ the session. See the [official installation guide](https://docs.github.com/en/co
 ```text
 /pvr-triage triage owner/repo GHSA-xxxx-xxxx-xxxx
 ```
-We will only be using the singular advisory triage command for this workshop, though experimental support for batch, respond, and comparison commands are available.
+
+Batch ranking and response preparation are experimental:
 
 ```text
 /pvr-triage batch owner/repo
@@ -99,14 +105,13 @@ Use `--source-repo owner/code-repo` to override it; see [discovery details](./re
 
 ## Local data and safeguards
 
-- For the supplied workshop data, add `--data-dir ./workshop-results/advanced`
-  to your invocation from the workshop repository root.
+- Reports default to `~/.local/state/pvr-triage` (or
+  `$XDG_STATE_HOME/pvr-triage` when set). To choose another location outside
+  any repository checkout, add `--data-dir PATH` to your invocation or set
+  `PVR_REPORT_DIR`. The saved inbox can include other private reports; do not
+  commit or publish it.
 - Open the returned `triage.md`, `assessment.json`, and `response.md` paths.
   Results are grouped under the output root by repository and advisory ID.
-- For real private reports, use storage outside the checkout. Without an
-  override, reports default to `~/.local/state/pvr-triage` (or
-  `$XDG_STATE_HOME/pvr-triage` when set). The saved inbox can include other
-  private reports; do not commit or publish it.
 - Results and reply drafts are provisional. Preserve human edits on reruns;
   a maintainer must review decisions and send replies. Do not execute
   report-provided code as part of triage.

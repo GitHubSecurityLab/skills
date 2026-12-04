@@ -73,7 +73,7 @@ class SkillPackageTests(unittest.TestCase):
     def test_all_workflow_helper_examples_retain_the_selected_output_root(self):
         for name in ("SKILL.md", "references/source-discovery.md", "references/responses.md"):
             document = (SKILL_DIR / name).read_text(encoding="utf-8")
-            commands = re.findall(r'^\s*python "\$PVR_HELPER".*$', document, re.MULTILINE)
+            commands = re.findall(r'^\s*python3 "\$PVR_HELPER".*$', document, re.MULTILINE)
             self.assertTrue(commands, name)
             for command in commands:
                 with self.subTest(document=name, command=command):

@@ -48,7 +48,7 @@ explain or link documentation rather than suggesting a public issue.
    A maintainer may mark the local bundle reviewed by running the following
    in their own interactive terminal after inspecting all three files:
    ```bash
-   python "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" review "$GHSA"
+   python3 "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" review "$GHSA"
    ```
    The command requires an exact typed confirmation and refuses noninteractive
    input. Do not run it for the maintainer, pipe approval into it, or edit

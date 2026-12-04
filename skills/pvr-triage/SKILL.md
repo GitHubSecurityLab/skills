@@ -1,7 +1,7 @@
 ---
 name: pvr-triage
 description: >
-  Assess GitHub reports and advisories for maintainers: assess affected code, severity and policy compliance, identify duplicates, rank an inbox, and draft   evidence-based responses.
+  Assess GitHub reports and advisories for maintainers: assess affected code, severity and policy compliance, identify duplicates, rank an inbox, and draft evidence-based responses.
 license: MIT
 ---
 
@@ -45,7 +45,7 @@ repository. Verify access and evidence but never silently replace that choice.
 
 ## Prerequisites
 
-- Python 3.10+, GitHub CLI (`gh`), and permission to read the requested advisory
+- Python 3.9+, GitHub CLI (`gh`), and permission to read the requested advisory
    and the selected source repository independently. No local clone is required.
 - A Copilot session approved to process the repository's restricted content.
   Reports and source excerpts enter that session's model context.
@@ -87,9 +87,9 @@ still defaults to `--repo`; that default is not evidence of a source match.
 
 The helper uses existing `gh` authentication. Do not retrieve, print, or copy
 tokens. If authentication fails, report the permission problem; do not switch
-accounts, relax scopes, or read credentials on the user's behalf. The metadata
-labels above describe intended handling; they do not create a sandbox or enforce
-permissions. No tools are pre-approved by this skill.
+accounts, relax scopes, or read credentials on the user's behalf. These
+instructions do not create a sandbox or enforce permissions. No tools are
+pre-approved by this skill.
 
 See [installation and command usage](./README.md) when setup is needed.
 
@@ -114,7 +114,7 @@ See [installation and command usage](./README.md) when setup is needed.
    do not create a guessed source mapping or change an existing assessment.
    Once selected, save the mapping and policies:
    ```bash
-   python "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" fetch "$GHSA"
+   python3 "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" fetch "$GHSA"
    ```
    Read the returned `advisory.json`, `context.json`, and `policy.json`.
    `context.json` records `repo` and `source_repo` separately. The top-level
@@ -159,8 +159,8 @@ See [installation and command usage](./README.md) when setup is needed.
    issue matches require the same source repository; reporter history remains
    scoped to the reporting repository. Fetch that reporting repository's inbox:
    ```bash
-   python "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" inbox
-   python "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" compare
+   python3 "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" inbox
+   python3 "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" compare
    ```
    Read other descriptions from the returned inbox file when deciding semantic
    duplicates. Strong structural matches form clusters; moderate/weak matches
@@ -175,7 +175,7 @@ See [installation and command usage](./README.md) when setup is needed.
 
 4. **Apply the quality gate conservatively.**
    ```bash
-   python "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" score --severity high \
+   python3 "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" score --severity high \
      --signals "$BUNDLE/quality-signals.json"
    ```
    Replace severity with the reported value. Supply `--recommendation` from
@@ -194,8 +194,8 @@ See [installation and command usage](./README.md) when setup is needed.
    For `< 1.2.3`, do not inspect `1.2.3` as though it were affected. Resolve an
    exact version/tag or an explicitly identified ref:
    ```bash
-   python "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" resolve --version 1.2.2
-   python "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" source --ref "$AFFECTED_SHA" \
+   python3 "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" resolve --version 1.2.2
+   python3 "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" source --ref "$AFFECTED_SHA" \
      --path src/example.py --start 1 --length 150
    ```
    Substitute actual paths and SHAs. If paths are missing, use
@@ -265,7 +265,7 @@ See [installation and command usage](./README.md) when setup is needed.
    repository-qualified source citations in `evidence`.
    Then run:
    ```bash
-   python "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" record "$GHSA" \
+   python3 "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" --source-repo "$SOURCE_REPO" record "$GHSA" \
      --assessment "$BUNDLE/draft-assessment.json" \
      --report "$BUNDLE/draft-triage.md" --response "$BUNDLE/draft-response.md"
    ```
