@@ -3,6 +3,26 @@
 **Assert only what the spec or the documentation guarantees.** A wrong
 property produces `harness_bug` verdicts, not findings.
 
+**The engine's caps are checks too.** Every run fails an input that takes
+longer than `input_timeout_s`, more memory than `memory_mb` (runs.md,
+"Caps"), or more stack than the thread has. So every harness also asserts
+that the code bounds its time, memory and recursion, and the rule above
+applies:
+- Some docs say a configuration doesn't bound one of these, and tell
+  callers how to bound it for untrusted input: set the parser's limits,
+  or stop reading output after a budget. When the input selects such a
+  configuration, the harness bounds it that way: well below the cap,
+  since sanitizers add their own overhead, and above what the seeds need.
+  The bound switches nothing off: the configuration's code still runs.
+- With the bound set, an input that still exhausts a cap is a finding:
+  the bound didn't hold. Without it, an exhaustion the docs disclaim is a
+  `harness_bug`; any other crash there is still a finding.
+- Record the bound in the target file's configuration matrix, so the user
+  sees what isn't fuzzed.
+
+Where the docs say nothing about bounds, or offer none, the caps are a
+fair check, and an exhaustion is a finding.
+
 **A check must be able to fail:** it compares values computed
 independently, and its failure reaches the engine.
 

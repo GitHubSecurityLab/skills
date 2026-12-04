@@ -127,7 +127,10 @@ unless they start with `.seclab/`:
    (`targets/<id>.md`), before building.
    - Fuzz only what the attacker controls; hold the rest fixed. Let the
      input select modes, options, algorithms or call sequences only when
-     deployments use them or the attacker can choose them.
+     deployments use them or the attacker can choose them. A
+     configuration whose docs tell callers to bound it for untrusted input
+     runs with that bound (properties.md, "The engine's caps are checks
+     too").
    - Enter at the real trust boundary, not at an internal helper.
    - Call the smallest part of the program that keeps the real code path:
      one function when its inputs are fully attacker-controlled; several

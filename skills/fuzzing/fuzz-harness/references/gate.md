@@ -200,6 +200,8 @@ runs:
 - [ ] Checks match the target's candidate entry; properties are guaranteed
       by the spec or docs, and each one can fail and prints its
       `PROPERTY:` line (`properties.md`).
+- [ ] A configuration whose docs tell callers to bound it runs with that
+      bound (`properties.md`, "The engine's caps are checks too").
 - [ ] Input feeding and side effects follow
       `input-and-side-effects.md` (next to this file).
 

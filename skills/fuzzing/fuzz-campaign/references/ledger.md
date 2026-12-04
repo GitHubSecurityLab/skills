@@ -207,7 +207,7 @@ One block per harness (a specialist adds one):
 - Corpus: corpus/<harness>/ | .cifuzz-corpus/<...> · Dictionary: dict/<harness>.dict
 - Build variants: <...> · Tool versions: <compiler, engine, build tool>
 
-Configuration matrix: <harness: the configurations it covers>
+Configuration matrix: <harness: the configurations it covers, and the bounds it sets>
 
 ## Gate
 | Date | Harness | Result | Notes (failed check, core function reached by the seeds, speed, state-leak check) |
