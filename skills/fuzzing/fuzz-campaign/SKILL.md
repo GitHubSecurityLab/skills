@@ -406,6 +406,7 @@ actions isn't the end: it leads to long runs and their analysis.
   out through the project's private vulnerability reporting
   (`fuzz-triage`'s report.md, "Submit through private vulnerability
   reporting").
+- Never work around a denied command (`timeout`, `sh -c`, another tool).
 - **Hold back** anything that reaches or reveals a vulnerability, a
   crash of a security type or a finding not yet understood, until it's
   public and fixed upstream. When unsure, hold it back. Which findings
