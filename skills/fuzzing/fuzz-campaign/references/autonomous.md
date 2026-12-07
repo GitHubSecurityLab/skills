@@ -1,21 +1,23 @@
 # Autonomous mode
 
-For an unattended campaign, the user starts the agent with full
-permissions: a skill can't grant them. Explain this, and show the start
-command for the user's agent. Warn once that the fuzzed code, its build
-scripts and its tests will run without further confirmation.
+For an unattended campaign, the agent needs full permissions, which a
+skill can't grant. Before going on, tell the user:
+- how to grant them for their agent (table below). Where the agent
+  restarts, `--continue` keeps the conversation;
+- that the skills tell the agent never to push, open issues or pull
+  requests, or post anything, but an agent can ignore an instruction:
+  only an environment without push credentials makes sure. Recommend a
+  codespace or VM, never a machine with credentials that matter;
+- that the fuzzed code, its build scripts and its tests will run without
+  further confirmation.
 
-| Agent | Start command | Notes |
+Then go on without waiting.
+
+| Agent | Grant full permissions | Notes |
 |---|---|---|
-| GitHub Copilot CLI | `copilot --yolo --autopilot --max-autopilot-continues 1000` | `--yolo` allows all tools, paths and URLs. Autopilot continues on its own; some versions stop after 5 continuations by default, so set a high limit. |
-| Claude Code | `claude --dangerously-skip-permissions` | Skips permission prompts. |
-| OpenAI Codex | `codex --dangerously-bypass-approvals-and-sandbox` (alias `--yolo`) | Skips approvals and the sandbox. It doesn't trust the plugin's hooks: trust them in `/hooks` first (README). |
-
-Recommend running autonomous campaigns in a codespace or VM, never on a
-machine with credentials that matter. The skills tell the agent never to
-push, open issues or pull requests, or post anything, but an agent can
-ignore an instruction: only an environment without push credentials
-makes sure.
+| GitHub Copilot CLI | `/allow-all`, then `/autopilot` | Allows all tools, paths and URLs. When the agent stops early, autopilot continues on its own, at most 5 times; for more, restart with `copilot --continue --yolo --autopilot --max-autopilot-continues 1000`. |
+| Claude Code | Restart with `claude --continue --dangerously-skip-permissions` | Skips permission prompts. Auto mode isn't enough: its classifier blocks some of the skills' commands, such as `curl \| bash` and `rm -rf "$F/..."`, and stalls an unattended run after repeated blocks. |
+| OpenAI Codex | `/permissions`, then Full Access | Skips approvals and the sandbox, as starting with `codex --dangerously-bypass-approvals-and-sandbox` (alias `--yolo`) does. It doesn't trust the plugin's hooks: trust them in `/hooks` first (README). |
 
 ## Behaviour
 

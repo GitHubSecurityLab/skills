@@ -11,7 +11,7 @@ project's own tools don't see a second copy (long-runs.md, "Which tree"):
 
 Copilot CLI and Claude Code ask before every write outside the directory
 they started in; Codex's sandbox refuses such writes. Autonomous mode
-needs no extra command: its start command grants everything
+needs no extra command: full permissions cover these writes
 (autonomous.md).
 
 A skill can't grant access, so in interactive mode, show the user the
