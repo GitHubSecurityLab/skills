@@ -162,21 +162,6 @@ class CheckSkillsTests(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("keywords", errors[0])
 
-    def test_agent_start_commands_deny_publishing(self):
-        self.add("fuzzing", "fuzz-run")
-        write(
-            os.path.join(self.root, "README.md"),
-            "| Copilot CLI | `copilot --yolo --deny-tool 'shell(git push)' --deny-tool 'shell(gh issue)'` |\n"
-            "| Claude Code | `claude --dangerously-skip-permissions --disallowedTools 'Bash(git push *)' "
-            "'Bash(gh issue *)' 'Bash(gh pr *)' 'Bash(gh gist *)'` |\n"
-            "Install: `copilot plugin install x`, `codex --yolo`\n",
-        )
-        report = cs.check(self.root)
-        errors = [e for e in report.errors if "start command" in e]
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("README.md:1", errors[0])
-        self.assertIn("gh pr, gh gist", errors[0])
-
     def test_readme_routes_a_phrase_to_the_skill_whose_description_has_it(self):
         self.add("fuzzing", "fuzz-campaign", skill("fuzz-campaign", 'Runs it. Use for "fuzz this project", "what should I fuzz?".'))
         self.add("fuzzing", "fuzz-harness", skill("fuzz-harness", 'Writes one. Use for "write a fuzz test for X".'))

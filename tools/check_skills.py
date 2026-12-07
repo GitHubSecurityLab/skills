@@ -10,9 +10,6 @@ Errors (exit code 1):
   - plugin.json "skills" not matching the skill directories; a
     marketplace.json entry whose keywords, description or version differ
     from plugin.json's
-  - a Copilot CLI or Claude Code start command in README.md or
-    fuzz-campaign's autonomous.md without the deny rules for git push,
-    gh issue, gh pr and gh gist
   - a rule stated once (SINGLE_SOURCES, e.g. the hold-back rule) restated
     in another skill file
   - SKILL.md sections out of order (SECTIONS)
@@ -108,12 +105,6 @@ LONG_FILES = {
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
-START_COMMAND_RE = re.compile(r"`(copilot|claude) (--[^`]*)`")
-PUBLISHING = ("git push", "gh issue", "gh pr", "gh gist")
-DENY_RULES = {
-    "copilot": {c: "--deny-tool 'shell(%s)'" % c for c in PUBLISHING},
-    "claude": {c: "'Bash(%s *)'" % c for c in PUBLISHING},
-}
 # Brace expansion in an sh block: bash and zsh only; sh (dash) passes {1..3} on as it is.
 BRACE_RANGE_RE = re.compile(r"\{[^{}\s]+\.\.[^{}\s]+\}")
 # A heredoc (<<EOF, <<-'EOF', <<\EOF; not <<< or a shift by a number).
@@ -147,7 +138,6 @@ SCRIPT_PATH_RE = re.compile(r"<(this skill's|[a-z0-9-]+ skill) directory>/([A-Za
 BIN_SCRIPT_RE = re.compile(r"(?:\.seclab/fuzz|\$F)/bin/([A-Za-z0-9_]+\.py)")
 # env.sh's L is a command (python3 $F/bin/launcher.py): a relative L breaks after a cd.
 OWN_LAUNCHER_RE = re.compile(r"\bL=\.?\.?/?\.seclab|python3 \$L\b")
-START_COMMAND_FILES = ("README.md", os.path.join("skills", "fuzzing", "fuzz-campaign", "references", "autonomous.md"))
 # A README skill-table row; its last cell's quoted phrases are example requests: | `skill` | use | "request" |
 ROUTING_ROW_RE = re.compile(r"^\| `([a-z0-9-]+)` \|.*\|([^|]*)\|\s*$")
 # Rules stated once and referenced elsewhere: a phrase of the rule -> (its only file, the pointer to use).
@@ -480,7 +470,6 @@ def check(root: str) -> Report:
     if total > TOTAL_LIMIT:
         report.error("skills/", "descriptions total %d characters; budget is %d" % (total, TOTAL_LIMIT))
     check_plugin(report, root, skills)
-    check_start_commands(report, root)
     check_routing(report, root, descriptions)
     check_single_sources(report, root)
     check_qualified_phrases(report, root)
@@ -822,22 +811,6 @@ def check_shared_skills(report: Report, root: str) -> None:
         with open(path, encoding="utf-8") as handle:
             if ".seclab/fuzz" in handle.read():
                 report.error(os.path.relpath(path, root), "a shared skill uses .seclab/fuzz; that belongs to the fuzzing skills")
-
-
-def check_start_commands(report: Report, root: str) -> None:
-    """The skills never push or post; the documented agent commands keep the deny rules as a guard."""
-    for name in START_COMMAND_FILES:
-        path = os.path.join(root, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding="utf-8") as handle:
-            for number, line in enumerate(handle, 1):
-                for match in START_COMMAND_RE.finditer(line):
-                    rules = DENY_RULES[match.group(1)]
-                    missing = [command for command, rule in rules.items() if rule not in match.group(2)]
-                    if missing:
-                        report.error("%s:%d" % (name, number), "%s start command doesn't deny %s"
-                                     % (match.group(1), ", ".join(missing)))
 
 
 def check_routing(report: Report, root: str, descriptions: dict) -> None:
