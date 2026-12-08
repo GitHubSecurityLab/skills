@@ -4,7 +4,8 @@
 Errors (exit code 1):
   - missing or malformed frontmatter; keys other than name, description, license
   - name not matching the directory or the naming pattern/prefix
-  - description missing or over its limit; all descriptions over the budget
+  - description missing or over the Agent Skills spec's 1024 characters;
+    all descriptions together over the budget
   - license other than MIT
   - relative links that leave the skill directory or point nowhere
   - plugin.json "skills" not matching the skill directories; a
@@ -67,13 +68,6 @@ import sys
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 ALLOWED_KEYS = {"name", "description", "license"}
 PREFIXES = {"fuzzing": "fuzz-", "shared": "security-"}
-ENTRY_SKILLS = {
-    "fuzz-campaign",
-    "fuzz-harness",
-    "fuzz-coverage",
-    "fuzz-triage",
-    "security-threat-model",
-}
 LANGUAGE_SKILLS = {"fuzz-c-cpp", "fuzz-java", "fuzz-js"}
 # Every language skill has these references and a "Tested versions" section,
 # so the workflow skills can point to "the language skill's run.md" whatever the language.
@@ -82,8 +76,8 @@ LANGUAGE_REFERENCES = ("install.md", "harness.md", "build.md", "run.md", "covera
 STANDALONE_SKILLS = {"fuzz-harness", "fuzz-coverage", "fuzz-triage"}
 # The SKILL.md section order; a skill may leave one out or add its own between them.
 SECTIONS = ("When to use", "Start", "Reads", "Steps", "Done when", "Pitfalls and shortcuts to reject", "Writes", "Next")
-ENTRY_LIMIT = 350
-OTHER_LIMIT = 200
+DESCRIPTION_LIMIT = 1024  # the Agent Skills spec's: Copilot CLI doesn't load a skill past it, and Codex cuts there
+# Every skill's description is in the agent's context in every session: the budget keeps that cost down.
 TOTAL_LIMIT = 4000
 SKILL_LINES = 500
 LANGUAGE_LINES = 150
@@ -441,11 +435,11 @@ def check(root: str) -> Report:
             report.error(rel, "skills in %s/ must start with %r" % (bucket, prefix))
         description = meta.get("description", "")
         descriptions[dirname] = description
-        limit = ENTRY_LIMIT if name in ENTRY_SKILLS else OTHER_LIMIT
         if not description:
             report.error(rel, "missing description")
-        elif len(description) > limit:
-            report.error(rel, "description has %d characters; limit is %d" % (len(description), limit))
+        elif len(description) > DESCRIPTION_LIMIT:
+            report.error(rel, "description has %d characters; limit is %d, past which Copilot CLI doesn't load "
+                         "the skill" % (len(description), DESCRIPTION_LIMIT))
         total += len(description)
         if meta.get("license") != "MIT":
             report.error(rel, "license must be MIT")

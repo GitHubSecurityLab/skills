@@ -69,17 +69,17 @@ class CheckSkillsTests(unittest.TestCase):
         report = cs.check(self.root)
         self.assertTrue(any("must start with 'fuzz-'" in e for e in report.errors))
 
-    def test_description_limits(self):
-        self.add("fuzzing", "fuzz-run", skill("fuzz-run", "x" * 201))
-        self.add("fuzzing", "fuzz-campaign", skill("fuzz-campaign", "y" * 340))
+    def test_description_limit(self):
+        self.add("fuzzing", "fuzz-run", skill("fuzz-run", "x" * 1025))
+        self.add("fuzzing", "fuzz-other", skill("fuzz-other", "y" * 1024))
         report = cs.check(self.root)
-        self.assertTrue(any("fuzz-run" in e and "limit is 200" in e for e in report.errors))
-        self.assertFalse(any("fuzz-campaign" in e for e in report.errors))
+        self.assertTrue(any("fuzz-run" in e and "limit is 1024" in e for e in report.errors))
+        self.assertFalse(any("fuzz-other" in e for e in report.errors))
 
     def test_total_budget(self):
-        for index in range(25):
+        for index in range(5):
             name = "fuzz-s%d" % index
-            self.add("fuzzing", name, skill(name, "z" * 199))
+            self.add("fuzzing", name, skill(name, "z" * 900))
         report = cs.check(self.root)
         self.assertTrue(any("budget is 4000" in e for e in report.errors))
 
