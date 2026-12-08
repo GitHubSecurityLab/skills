@@ -256,8 +256,9 @@ What the steps in this file write or change. Paths are relative to
 - `targets/<id>.md`: Harness (workflow, corpus and dictionary paths), Gate,
   Sinks (uncheckable groups). The target file's layout:
   `fuzz-campaign`'s ledger.md, "`targets/<target>.md`".
-- `CAMPAIGN.md`: Harnesses table; In progress, and Next actions for lines
-  left over in it (`fuzz-campaign`'s ledger.md, "The In progress stack").
+- `CAMPAIGN.md`: Harnesses table; In progress, Next actions for lines
+  left over in it, and Settings' `autonomy` (`fuzz-campaign`'s ledger.md,
+  "The In progress stack").
 - A `fuzz(harness): ...` commit on the campaign branch.
 
 Write each result as soon as you have it, not at the end of the step

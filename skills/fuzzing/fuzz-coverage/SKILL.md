@@ -360,9 +360,9 @@ What the steps in this file write or change. Paths are relative to
 - `targets/<id>.md`: Coverage rounds, Scope files (corrections), Sinks
   (states), Notes; `targets/<id>.scope`. The target file's layout:
   `fuzz-campaign`'s ledger.md, "`targets/<target>.md`".
-- `CAMPAIGN.md`: Targets (status, scope branch coverage); In progress, and
-  Next actions for lines left over in it (`fuzz-campaign`'s ledger.md, "The
-  In progress stack").
+- `CAMPAIGN.md`: Targets (status, scope branch coverage); In progress,
+  Next actions for lines left over in it, and Settings' `autonomy`
+  (`fuzz-campaign`'s ledger.md, "The In progress stack").
 
 Write each result as soon as you have it, not at the end of the step
 (`fuzz-campaign`'s ledger.md).

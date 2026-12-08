@@ -178,6 +178,12 @@ The rules:
     the coverage work that led to it;
   - status `standalone` or `finished`: drop them, and tell the user what
     was unfinished. Their results are in the working files.
+- **The request's mode and budget:** when a user's request starts a
+  skill (not when a skill invokes it, and not after a compaction), set
+  Settings' `autonomy` from that request as you add the skill's line,
+  whatever the ledger says: `autonomous` only if the request asks for
+  it. For `fuzz-campaign`, also set `stop_rule`: the budget the request
+  gives, or its mode's default (`fuzz-campaign`, "The stopping rule").
 - **When the user ends the work,** empty the section.
 
 ## `targets/<target>.md`

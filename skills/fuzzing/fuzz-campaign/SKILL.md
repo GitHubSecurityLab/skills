@@ -274,11 +274,11 @@ below), so the budget goes to targets. Each develop pass gets the full
 budget. The first pass starts when Setup ends. A later pass starts when
 an analysis sends work back to develop, and every ranked candidate
 competes again.
-- **A time box** ends at a recorded UTC time. When a pass starts, read
-  the time with `date -u +'%Y-%m-%d %H:%M'`, add the box's hours, and
-  record the end in `stop_rule`, such as "8 h of develop per pass (this
-  pass ends 2026-11-26 21:30 UTC)". Before each pick, run the same
-  command and compare.
+- **A time box** ends at a recorded UTC time. When a pass starts, or a
+  request resumes one, read the time with `date -u +'%Y-%m-%d %H:%M'`,
+  add the box's hours, and record the end in `stop_rule`, such as "8 h of
+  develop per pass (this pass ends 2026-11-26 21:30 UTC)". Before each
+  pick, run the same command and compare.
 - **A number of targets** caps how many targets develop works on in a
   pass.
 - **When the budget is used up,** step 1 picks no other target, only
@@ -395,7 +395,7 @@ actions isn't the end: it leads to long runs and their analysis.
   time, e.g. "the gate (the harness checks)".
 - **Autonomous:** only when the user asks for it. Read
   [references/autonomous.md](references/autonomous.md) first and follow it
-  for the whole campaign: the agent needs full permissions.
+  until that request is done: the agent needs full permissions.
 
 ## Safety rules (every step)
 

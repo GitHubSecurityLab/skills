@@ -388,8 +388,9 @@ What the steps in this file write or change. Paths are relative to
   ledger.md, "`crashes/<bucket>.md`".
 - `crashes/<bucket>/`: kept inputs, minimized input, reproducer.
 - `leaks/<h>.supp`.
-- `CAMPAIGN.md`: Open crashes; In progress, and Next actions for lines
-  left over in it (`fuzz-campaign`'s ledger.md, "The In progress stack").
+- `CAMPAIGN.md`: Open crashes; In progress, Next actions for lines left
+  over in it, and Settings' `autonomy` (`fuzz-campaign`'s ledger.md, "The
+  In progress stack").
 
 Write each result as soon as you have it, not at the end of the step
 (`fuzz-campaign`'s ledger.md).
