@@ -307,8 +307,40 @@ class CopyEnvironmentTests(LauncherTestCase):
         self.assertTrue(os.path.exists(os.path.join(rdir, "copy-0", "log")))
 
     def test_long_runs_keep_scratch(self):
-        self.run_main("start", "--id", "h-long1", "--harness", "h", "--time", "60", "--", "sh", "-c", "exit 1")
-        self.assertTrue(os.path.isdir(os.path.join(self.rdir("h-long1"), "copy-0", "work")))
+        _, next_out, _ = self.run_main("next-id", "h-long")
+        self.assertEqual(next_out.strip(), "h-long-1")
+        for run_id in ("h-long1", next_out.strip()):
+            self.run_main("start", "--id", run_id, "--harness", "h", "--time", "60", "--", "sh", "-c", "exit 1")
+            self.assertTrue(os.path.isdir(os.path.join(self.rdir(run_id), "copy-0", "work")), run_id)
+        _, status_out, _ = self.run_main("status")
+        self.assertIn("| h-long1 | h |", status_out)
+        self.assertIn("| h-long-1 | h |", status_out)
+
+    def test_develop_runs_for_harnesses_ending_in_long_are_not_long_runs(self):
+        develop = [
+            ("cov-record-long-1", "record-long"),
+            ("gate-long-1", "long"),
+            ("r1-record-long1", "record-long1"),
+        ]
+        long_runs = [
+            ("record-long-long-1", "record-long"),
+            ("long-long-1", "long"),
+            ("record-long1-long-1", "record-long1"),
+        ]
+        for run_id, harness in develop:
+            self.run_main("start", "--id", run_id, "--harness", harness, "--timeout", "30", "--", "true")
+            self.assertFalse(os.path.exists(os.path.join(self.rdir(run_id), "copy-0", "work")), run_id)
+        for run_id, harness in long_runs:
+            self.run_main("start", "--id", run_id, "--harness", harness, "--time", "60", "--", "sh", "-c", "exit 1")
+            self.assertTrue(os.path.isdir(os.path.join(self.rdir(run_id), "copy-0", "work")), run_id)
+        _, status_out, _ = self.run_main("status")
+        for run_id, _ in develop:
+            self.assertNotIn("| %s |" % run_id, status_out)
+        for run_id, _ in long_runs:
+            self.assertIn("| %s |" % run_id, status_out)
+        self.assertTrue(lc.is_long_run("old-long3", "h"))
+        self.assertTrue(lc.is_long_run("h-long-1", ""))
+        self.assertFalse(lc.is_long_run("foo-long", "foo"))
 
     def test_spec_is_stored_unresolved_and_reproducible(self):
         self.run_main("start", "--id", "r1-h", "--harness", "h", "--timeout", "30", "--", "sh", "-c", 'echo {copy} > "{run}/out-{copy}"')

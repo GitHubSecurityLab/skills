@@ -41,7 +41,7 @@ begin with `. .seclab/fuzz/env.sh;`, which sets `F` (the absolute path of
     `oss-fuzz-<h>-<n>` (a replay on OSS-Fuzz's build), so grouping reads
     only local replays;
   - analysis merges: `merge-<h>-<n>`;
-  - long runs: `<h>-long<n>`.
+  - long runs: `<h>-long<n>` or `<h>-long-<n>` (`$L next-id <h>-long`).
 
   The launcher refuses an id that has already started. For an id that
   ends in `-<n>`, `$L next-id <prefix>` prints the next free one:

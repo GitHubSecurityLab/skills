@@ -68,7 +68,7 @@ NOT_FINDINGS = re.compile(r"^(README\.txt|slow-unit-.*|\..*)$")
 # stack frames ("#11 0x... in ..."), and AFL++'s.
 STATUS_LINE = re.compile(r"^(#\d+\s+(INITED|NEW|REDUCE|pulse|DONE|RELOAD)\b|#\d+: cov: |\[\*\]\s|\[\+\]\s|\[!\]\s)")
 ANSI_CODE = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-Z\\-_])")
-LONG_RUN_ID = re.compile(r"-long\d+$")
+LONG_RUN_ID = re.compile(r"-long-?\d+$")
 RUN_MARK = "SECLAB_RUN"  # in each copy's environment: <run id>/<copy>/<random>, see owned_member
 # A process identity that can't be read here (a sandbox): never taken for "exited".
 UNKNOWN = "unknown"
@@ -460,6 +460,18 @@ def next_run_id(workspace: str, prefix: str) -> str:
     pattern = re.compile(r"^%s-(\d+)(-|$)" % re.escape(prefix))
     numbers = [int(m.group(1)) for m in map(pattern.match, names) if m]
     return "%s-%d" % (prefix, max(numbers, default=0) + 1)
+
+
+def is_long_run(run_id: str, harness: str = "") -> bool:
+    """True for a long run (<h>-long<n> or <h>-long-<n>), without matching a
+    develop run whose harness name ends in -long or -long<n>."""
+    if harness:
+        escaped = re.escape(harness)
+        if re.match(r"^%s-long-?\d+$" % escaped, run_id):
+            return True
+        if re.search(r"(?:^|-)%s(?:-\d+)?$" % escaped, run_id):
+            return False
+    return bool(LONG_RUN_ID.search(run_id))
 
 
 def substitute(text: str, values: dict) -> str:
@@ -1102,7 +1114,7 @@ class Supervisor:
         self.meta["ended"] = now()
         self.save()
         self.sample()
-        if not LONG_RUN_ID.search(self.run_id):
+        if not is_long_run(self.run_id, self.spec["harness"]):
             for copy in self.meta["copies"]:
                 shutil.rmtree(copy_paths(self.rdir, copy["index"])["scratch"], ignore_errors=True)
         return self.result_code()
@@ -1575,7 +1587,7 @@ def cmd_status(args) -> int:
                 meta = live_view(rdir)
             except (OSError, ValueError):
                 continue
-            if not (args.all or is_running(meta) or LONG_RUN_ID.search(name)):
+            if not (args.all or is_running(meta) or is_long_run(name, meta.get("harness") or "")):
                 continue
             cores = sum(1 for c in meta.get("copies", []) if c.get("state", "").startswith(("running", "unverified")))
             row = [name, meta.get("harness", ""), meta["state"], elapsed(meta), cores, dir_size(rdir)]
