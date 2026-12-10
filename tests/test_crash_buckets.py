@@ -762,6 +762,70 @@ class PropertyTests(unittest.TestCase):
         empty = self.text("native", "property-1.log").replace("round-trip: json output differs", "")
         self.assertEqual(self.sig(empty)[1:], ("fail", "check", "LLVMFuzzerTestOneInput"))
 
+    def test_unsymbolized_native_property_splits_buckets_and_warns(self):
+        template = (
+            "PROPERTY: %s\n"
+            "==42==ERROR: AddressSanitizer: ABRT on unknown address 0x1 (pc 0x1 bp 0x2 sp 0x3 T0)\n"
+            "    #0 0x1  (/lib/x86_64-linux-gnu/libc.so.6+0x969fc) (BuildId: 1234)\n"
+            "    #1 0x2  (/work/%s+0x17f20e) (BuildId: abcd)\n"
+            "    #2 0x3  (/work/%s+0x17f100) (BuildId: abcd)\n"
+        )
+        first = template % ("round-trip: msgpack empty root", "ucl_emitter_fuzzer", "ucl_emitter_fuzzer")
+        second = template % ("round-trip: msgpack empty tail", "ucl_emitter_fuzzer", "ucl_emitter_fuzzer")
+        dotted = template % ("round-trip: json output differs", "json.sort_fuzzer", "json.sort_fuzzer")
+        self.assertEqual(self.sig(first), ("ABRT", "PROPERTY: round-trip: msgpack empty root"))
+        self.assertEqual(self.sig(second), ("ABRT", "PROPERTY: round-trip: msgpack empty tail"))
+        self.assertEqual(self.sig(dotted), ("ABRT", "PROPERTY: round-trip: json output differs"))
+        self.assertNotEqual(cb.bucket_id(self.sig(first)), cb.bucket_id(self.sig(second)))
+        # Even though PROPERTY replaces frames, Markdown output still warns to symbolize.
+        with tempfile.TemporaryDirectory() as tmp:
+            p1, p2 = os.path.join(tmp, "a.log"), os.path.join(tmp, "b.log")
+            with open(p1, "w") as handle:
+                handle.write(first)
+            with open(p2, "w") as handle:
+                handle.write(second)
+            _, out, _ = run(p1, p2)
+            self.assertIn("2 logs in 2 buckets", out)
+            self.assertIn("llvm-symbolizer", out)
+            # A second unsymbolized log joining a no-location PROPERTY bucket still triggers the warning.
+            sym_no_loc = (
+                "PROPERTY: round-trip: msgpack empty root\n"
+                "==42==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
+                "    #0 0x1 in LLVMFuzzerTestOneInput\n"
+            )
+            p_sym = os.path.join(tmp, "0-sym.log")
+            with open(p_sym, "w") as handle:
+                handle.write(sym_no_loc)
+            _, out, _ = run(p_sym, p1)
+            self.assertIn("2 logs in 1 buckets", out)
+            self.assertIn("llvm-symbolizer", out)
+            # A symbolized crash with an unsymbolized frame below --frames does not warn.
+            deep = (
+                "==42==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x1\n"
+                "READ of size 1 at 0x1 thread T0\n"
+                "    #0 0x1 in f0 /src/a.c:1:1\n"
+                "    #1 0x2 in f1 /src/a.c:2:1\n"
+                "    #2 0x3 in f2 /src/a.c:3:1\n"
+                "    #3 0x4  (/work/app+0x9999)\n"
+            )
+            p_deep = os.path.join(tmp, "deep.log")
+            with open(p_deep, "w") as handle:
+                handle.write(deep)
+            _, out, _ = run(p_deep)
+            self.assertNotIn("llvm-symbolizer", out)
+
+    def test_unsymbolized_non_abort_and_shared_library_ignore_property(self):
+        line = "PROPERTY: round-trip: msgpack empty root\n"
+        heap = line + self.text("linux", "unsymbolized-heap-1.log")
+        self.assertEqual(cb.analyze(heap)["property"], "")
+        for lib in ("/work/libfoo.so+0x1234", "/work/libfoo.so.1.2+0x1234", "/work/libfoo.dylib:arm64+0x1234"):
+            shared_abort = (
+                line + "==42==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
+                "    #0 0x1  (%s)\n"
+                "    #1 0x2  (/work/ucl_emitter_fuzzer+0x17f100)\n" % lib
+            )
+            self.assertEqual(cb.analyze(shared_abort)["property"], "", lib)
+
 
 class BucketTests(unittest.TestCase):
     def test_same_bug_different_lines_share_bucket(self):

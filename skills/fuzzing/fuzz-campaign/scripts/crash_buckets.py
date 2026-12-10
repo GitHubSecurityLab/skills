@@ -50,7 +50,9 @@ A check that fails in the harness leaves only harness frames, the same for
 every check behind one helper. If its message starts with "PROPERTY: <check>:
 <how it failed>" (fuzz-harness's properties.md), that text, normalized as
 kinds are (numbers, addresses and quoted text don't count), and the harness
-file it failed in replace the frames in the signature. Java and JS take it
+file it failed in replace the frames in the signature (also for unsymbolized
+native aborts/traps with no shared-library frames, which still warn to
+symbolize). Java and JS take it
 from the reported exception's message (its first line, without JUnit 5's
 " ==> " values); native harnesses and FuzzTest from the first line starting
 with it before the report. Project frames, timeouts and out-of-memory
@@ -100,6 +102,7 @@ NATIVE_SKIP_MODULES = re.compile(
 )
 ENGINE_FRAME = re.compile(r"^(fuzzer::|fuzztest::|centipede::)|(^|/)Fuzzer[A-Za-z]*\.cpp(:|$)")
 UNSYMBOLIZED = re.compile(r"\+0x[0-9a-fA-F]+$")
+SHARED_LIB_FRAME = re.compile(r"\.(?:so(?:\.[^/+:]+)*|dylib)(?::[^/+]+)?\+0x[0-9a-fA-F]+$")
 JAVA_SKIP = re.compile(
     r"^(com\.code_intelligence\.jazzer\.|java\.|javax\.|jdk\.|sun\.|kotlin\.|"
     r"org\.junit\.|junit\.|org\.opentest4j\.|org\.apache\.maven\.surefire\.|"
@@ -159,6 +162,7 @@ SIGNAL_ACCESS = re.compile(r"The signal is caused by a (READ|WRITE) memory acces
 ZERO_PAGE = re.compile(r"(?i)hint: (address|pc) points to the zero page")
 # How a failed check in the harness starts its message (fuzz-harness's properties.md).
 PROPERTY = "PROPERTY: "
+PROPERTY_UNSYMBOLIZED_KINDS = {"ABRT", "deadly signal", "ILL", "TRAP"}
 # The caps' findings, grouped by where the time or memory went, never by a check;
 # ASan reports its own memory caps as an allocation size or an RSS limit.
 CAP_KIND = re.compile(r"timeout|out[- ]of[- ]memory|OutOfMemory|requested allocation size|RSS limit")
@@ -578,16 +582,29 @@ def _first_location(frames: list) -> str:
     return next((frame[1] for frame in frames if frame[1]), "")
 
 
+def _is_unsymbolized_executable_frame(frame: tuple) -> bool:
+    function, location, _module = frame
+    return not location and bool(UNSYMBOLIZED.search(function)) and not SHARED_LIB_FRAME.search(function)
+
+
 def _property(result: dict, before: list) -> str:
     """The signature element of a failed check: its PROPERTY text and the file
     it failed in, or "" unless only harness frames are left (or it's a FuzzTest
-    property failure). Java and JS put the text in the exception's message;
-    native harnesses and FuzzTest print it on a line before the report, whose
-    lines after it are the engine's and may echo the input."""
+    property failure, or an unsymbolized native abort/trap with no
+    shared-library frames). Java and JS put the text in the exception's
+    message; native harnesses and FuzzTest print it on a line before the
+    report, whose lines after it are the engine's and may echo the input."""
     kind, top, engine = result["kind"], result["top"], result["engine"]
     if CAP_KIND.search(kind):
         return ""
-    if kind != "fuzztest failure" and not (top and all(is_harness_frame(f, engine) for f in top)):
+    harness_only = bool(top) and all(is_harness_frame(f, engine) for f in top)
+    unsymbolized_abort = (
+        engine in ("sanitizer", "libfuzzer")
+        and kind in PROPERTY_UNSYMBOLIZED_KINDS
+        and bool(top)
+        and all(is_harness_frame(f, engine) or _is_unsymbolized_executable_frame(f) for f in top)
+    )
+    if kind != "fuzztest failure" and not (harness_only or unsymbolized_abort):
         return ""
     if engine in ("jazzer", "jazzer.js"):
         text = result.get("message") or ""
@@ -769,6 +786,10 @@ def build_buckets(paths: list, depth: int, extra_skip, roots=()) -> tuple:
         entry["logs"].append(path)
         if location:
             entry["locations"][location] = entry["locations"].get(location, 0) + 1
+        if any(UNSYMBOLIZED.search(f) for f in sig[1:]) or (
+            result["property"] and any(UNSYMBOLIZED.search(f[0]) for f in result["top"])
+        ):
+            entry["unsymbolized"] = True
     ordered = sorted(
         buckets.values(),
         key=lambda b: (b["kind"] == "no crash detected", "fuzzer runtime" in b["kind"], -len(b["logs"]), b["kind"]),
@@ -850,7 +871,7 @@ def print_markdown(buckets: list, skipped: list, show: int) -> None:
             "(e.g. libFuzzer's RSS thread on macOS). Not a target bug; replay with "
             "-rss_limit_mb=0 to avoid it."
         )
-    if any(UNSYMBOLIZED.search(f) for b in buckets for f in b["frames"]):
+    if any(b.get("unsymbolized") or any(UNSYMBOLIZED.search(f) for f in b["frames"]) for b in buckets):
         notes.append(
             "Frames like `binary+0x1a2b` are unsymbolized (module and offset; stable only within one "
             "build): replay with llvm-symbolizer on PATH and symbolize=1 for names and locations."
