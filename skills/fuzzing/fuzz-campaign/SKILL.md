@@ -256,14 +256,18 @@ index (Long sessions, above).
    harness unlocks security-relevant code or tries a reached sink, or when
    a new target is worth more.
 4. **Combined coverage** of all harnesses, in `coverage/merged/<n>.lcov`:
-   the next target's ranking uses it. First replay every harness's
-   corpus on the current coverage build (the language skill's
-   coverage.md): snapshots from different builds can't be merged. Then
-   merge the snapshots with `coverage.py merge`. For Java, merge the
-   `.exec` files instead, then convert the result to lcov
-   (`fuzz-java`'s coverage.md, "Combining Java coverage"). Last, update
-   the combined scope coverage in the index: `coverage.py summary` with
-   every target's `--scope`.
+   run this after every target's inner loop; both the next target's
+   ranking and the index's combined coverage use it. First check that the
+   build used for coverage (`coverage/`, `jazzer/`, or `ts/`) is current,
+   and rebuild every harness in it if stale (`fuzz-harness`'s build.md,
+   "Before reusing builds") — not just the active target. Then replay
+   every harness's corpus on that build (the language skill's
+   coverage.md) and merge the snapshots with `coverage.py merge` (it
+   refuses snapshots from different builds). For Java, merge the `.exec`
+   files instead, then convert the result to lcov (`fuzz-java`'s
+   coverage.md, "Combining Java coverage"). Last, update the combined
+   scope coverage in the index: `coverage.py summary` with every target's
+   `--scope`.
 
 **The stopping rule** (Settings, `stop_rule`) is develop's budget. In
 autonomous mode, it's 8 hours of develop unless the user sets another,
