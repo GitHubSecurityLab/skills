@@ -7,7 +7,9 @@ crash inputs, one log per input. Recognized reports:
     reports as a WARNING), LeakSanitizer, and libFuzzer errors (timeout,
     out-of-memory, ...), including FuzzTest crashes, which use the same
     sanitizer reports; a SEGV's kind adds the access type, and "near null"
-    for an address in the zero page
+    for an address in the zero page; a C/C++ assertion failure adds its
+    expression to an ABRT or deadly signal kind so distinct asserts in one
+    function don't collide
   - Jazzer (Java): "== Java Exception: ..." with "at pkg.Class.method(...)",
     and in JUnit mode "FuzzTestFindingException" followed by "Caused by: ..."
   - FuzzTest: "=== BUG FOUND!", then the report of a signal (an abort) if
@@ -163,6 +165,15 @@ ZERO_PAGE = re.compile(r"(?i)hint: (address|pc) points to the zero page")
 # How a failed check in the harness starts its message (fuzz-harness's properties.md).
 PROPERTY = "PROPERTY: "
 PROPERTY_UNSYMBOLIZED_KINDS = {"ABRT", "deadly signal", "ILL", "TRAP"}
+# Standard C/C++ assertion failure messages printed before SIGABRT:
+# glibc/libstdc++, macOS/FreeBSD, musl, OpenBSD/NetBSD/Cygwin, and libc++ hardening.
+ASSERT_PATTERNS = (
+    re.compile(r":\s*Assertion\s+[`'](.+)'\s+failed\.$"),
+    re.compile(r"\bAssertion failed:\s*\((.+?)\),\s*(?:function\s+.+,\s*)?file\s+.+,\s*line\s+\d+\.$"),
+    re.compile(r"\bAssertion failed:\s*(.+)\s+\([^():]+:\s*.+?:\s*\d+\)$"),
+    re.compile(r'\bassertion\s+"(.+)"\s+failed:\s*file\s+"[^"]+",\s*line\s+\d+'),
+    re.compile(r":\d+:\s*(?:libc\+\+\s+Hardening\s+)?assertion\s+(.+?)\s+failed(?::|$)"),
+)
 # The caps' findings, grouped by where the time or memory went, never by a check;
 # ASan reports its own memory caps as an allocation size or an RSS limit.
 CAP_KIND = re.compile(r"timeout|out[- ]of[- ]memory|OutOfMemory|requested allocation size|RSS limit")
@@ -287,7 +298,12 @@ def analyze(text: str, extra_skip=None) -> dict:
     'property'}."""
     lines = text.splitlines()
     result, start = _first_report(lines, extra_skip)
-    result["property"] = _property(result, lines[:start])
+    before = lines[:start]
+    result["property"] = _property(result, before)
+    if not result["property"]:
+        expr = _assertion(result, before)
+        if expr:
+            result["kind"] = "%s: assert(%s)" % (result["kind"], expr)
     return result
 
 
@@ -585,6 +601,22 @@ def _first_location(frames: list) -> str:
 def _is_unsymbolized_executable_frame(frame: tuple) -> bool:
     function, location, _module = frame
     return not location and bool(UNSYMBOLIZED.search(function)) and not SHARED_LIB_FRAME.search(function)
+
+
+def _assertion(result: dict, before: list) -> str:
+    """A C/C++ assertion expression printed before an ABRT/deadly signal,
+    kept unnormalized because assert() prints the compile-time expression."""
+    if result["engine"] not in ("sanitizer", "libfuzzer") or result["kind"] not in ("ABRT", "deadly signal"):
+        return ""
+    for line in reversed(before[-120:]):
+        stripped = line.strip()
+        for pattern in ASSERT_PATTERNS:
+            match = pattern.search(stripped)
+            if match:
+                expr = re.sub(r"\s+", " ", match.group(1)).strip()
+                if expr:
+                    return expr
+    return ""
 
 
 def _property(result: dict, before: list) -> str:

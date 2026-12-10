@@ -635,7 +635,7 @@ class FuzzTestTests(unittest.TestCase):
 
     def test_an_abort_uses_the_report_after_the_banner(self):
         result = analyze_fixture("fuzztest", "abort.log")
-        self.assertEqual(result["kind"], "ABRT")
+        self.assertEqual(result["kind"], "ABRT: assert(len <= data.size() - 5)")
         self.assertEqual(cb.signature(result, 3)[1:], ("ParseRecord",))
         self.assertTrue(result["location"].endswith("src/record.cc:10:3"))
 
@@ -825,6 +825,89 @@ class PropertyTests(unittest.TestCase):
                 "    #1 0x2  (/work/ucl_emitter_fuzzer+0x17f100)\n" % lib
             )
             self.assertEqual(cb.analyze(shared_abort)["property"], "", lib)
+
+
+class AssertionTests(unittest.TestCase):
+    def abrt(self, before: str, func: str = "TranslateHetTable", line: int = 1495, kind: str = "ABRT") -> str:
+        header = (
+            "==10==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
+            if kind == "ABRT"
+            else "==10== ERROR: libFuzzer: deadly signal\n"
+        )
+        return (
+            before + "\n" + header
+            + "    #0 0x1 in __assert_fail (/lib/x86_64-linux-gnu/libc.so.6+0x39e95)\n"
+            + "    #1 0x2 in %s /src/SBaseFileTable.cpp:%d:5\n" % (func, line)
+            + "    #2 0x3 in LoadHetTable /src/SBaseFileTable.cpp:1600:9\n"
+            + "    #3 0x4 in LLVMFuzzerTestOneInput /src/fuzz/archive_fuzzer.cpp:20:5\n"
+        )
+
+    def test_distinct_asserts_in_one_function_get_different_buckets(self):
+        first = self.abrt(
+            "storm_archive_fuzzer: /src/SBaseFileTable.cpp:1495: TMPQHetTable *TranslateHetTable(TMPQExtHeader *): "
+            "Assertion `pHetHeader->dwVersion == 1' failed.",
+            line=1495,
+        )
+        second = self.abrt(
+            "storm_archive_fuzzer: /src/SBaseFileTable.cpp:1515: TMPQHetTable *TranslateHetTable(TMPQExtHeader *): "
+            "Assertion `pHetHeader->dwVersion == 2' failed.",
+            line=1515,
+        )
+        shifted = self.abrt(
+            "storm_archive_fuzzer: /src/SBaseFileTable.cpp:1503: TMPQHetTable *TranslateHetTable(TMPQExtHeader *): "
+            "Assertion `pHetHeader->dwVersion == 1' failed.",
+            line=1503,
+        )
+        s1 = cb.signature(cb.analyze(first), 3)
+        s2 = cb.signature(cb.analyze(second), 3)
+        s_shifted = cb.signature(cb.analyze(shifted), 3)
+        self.assertEqual(s1, ("ABRT: assert(pHetHeader->dwVersion == 1)", "TranslateHetTable", "LoadHetTable"))
+        self.assertEqual(s2, ("ABRT: assert(pHetHeader->dwVersion == 2)", "TranslateHetTable", "LoadHetTable"))
+        self.assertNotEqual(cb.bucket_id(s1), cb.bucket_id(s2))
+        self.assertEqual(s1, s_shifted)
+
+    def test_assertion_formats_across_toolchains(self):
+        cases = [
+            # glibc / libstdc++
+            ("prog: src/a.c:10: void f(): Assertion `x != 0' failed.", "x != 0", "ABRT"),
+            ("/usr/include/c++/13/bits/stl_vector.h:1125: std::vector<int>::reference "
+             "std::vector<int>::operator[](size_type): Assertion '__n < this->size()' failed.",
+             "__n < this->size()", "ABRT"),
+            # macOS / FreeBSD (with and without function)
+            ("Assertion failed: ((x & 1) == 0), function parse, file src/a.c, line 2.",
+             "(x & 1) == 0", "deadly signal"),
+            ("Assertion failed: (x > 0), file src/a.c, line 2.", "x > 0", "ABRT"),
+            # musl (including C++ operator() and parenthesized subexpressions)
+            ("Assertion failed: (a && (b ? 1 : 0)) (src/foo.cc: Foo::operator(): 42)",
+             "(a && (b ? 1 : 0))", "ABRT"),
+            # OpenBSD / NetBSD / Cygwin
+            ('assertion "len <= cap" failed: file "src/buf.c", line 99, function "grow"',
+             "len <= cap", "ABRT"),
+            # libc++ hardening (LLVM 18+ and legacy)
+            ("/opt/llvm/include/c++/v1/vector:414: libc++ Hardening assertion __n < size() failed: "
+             "vector[] index out of bounds", "__n < size()", "ABRT"),
+            ("/opt/llvm/include/c++/v1/vector:414: assertion __n < size() failed: out of bounds",
+             "__n < size()", "ABRT"),
+        ]
+        for line, expected, kind in cases:
+            result = cb.analyze(self.abrt(line, kind=kind))
+            self.assertEqual(result["kind"], "%s: assert(%s)" % (kind, expected), line)
+        # Assertion separated from ASan banner by a 60-line custom signal-handler backtrace.
+        backtrace = "\n".join("    @ 0x%x frame_%d()" % (i, i) for i in range(60))
+        far = self.abrt("prog: src/a.c:10: void f(): Assertion `n > 0' failed.\n" + backtrace)
+        self.assertEqual(cb.analyze(far)["kind"], "ABRT: assert(n > 0)")
+
+    def test_property_wins_over_assert_in_harness(self):
+        log = (
+            "PROPERTY: round-trip: json output differs\n"
+            "prop_fuzzer: prop_fuzzer.c:10: void fail(): Assertion `0' failed.\n"
+            "==10==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
+            "    #0 0x1 in __assert_fail (/lib/x86_64-linux-gnu/libc.so.6+0x39e95)\n"
+            "    #1 0x2 in fail /src/fuzz/prop_fuzzer.c:10:3\n"
+            "    #2 0x3 in LLVMFuzzerTestOneInput /src/fuzz/prop_fuzzer.c:28:3\n"
+        )
+        self.assertEqual(cb.signature(cb.analyze(log), 3),
+                         ("ABRT", "PROPERTY: round-trip: json output differs (prop_fuzzer.c)"))
 
 
 class BucketTests(unittest.TestCase):
