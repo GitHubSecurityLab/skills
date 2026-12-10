@@ -28,18 +28,18 @@ printed. Python 3.9+ standard library only.
 """
 
 import argparse
-import contextlib
 import filecmp
 import hashlib
 import importlib.util
-import io
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 
 EXIT_USAGE = 2
 EXIT_INVALID = 3
@@ -84,7 +84,8 @@ _LAUNCHER = []
 
 
 def launcher():
-    """launcher.py from the same directory, loaded once and run in-process."""
+    """launcher.py from the same directory, loaded once for next_run_id and
+    scrubbed_environ."""
     if not _LAUNCHER:
         path = os.path.join(HERE, "launcher.py")
         if not os.path.exists(path):
@@ -98,10 +99,58 @@ def launcher():
 
 
 def run_launcher(argv: list) -> tuple:
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = launcher().main(argv)
-    return code, out.getvalue(), err.getvalue()
+    """Run launcher.py in a scrubbed child process so replays' parent has no
+    caller secrets while this process keeps the caller's shell environment
+    for --export."""
+    mod = launcher()
+    proc = None
+    stopped = False
+
+    def stop_child() -> None:
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.send_signal(signal.SIGTERM)
+            except OSError:
+                pass
+
+    def forward(_signum, _frame) -> None:
+        nonlocal stopped
+        stopped = True
+        stop_child()
+
+    saved = {}
+    if threading.current_thread() is threading.main_thread():
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            if signal.getsignal(sig) != signal.SIG_IGN:
+                saved[sig] = signal.signal(sig, forward)
+    try:
+        if stopped:
+            return 1, "", "", True
+        proc = subprocess.Popen(
+            [sys.executable, mod.__file__] + list(argv),
+            env=mod.scrubbed_environ(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if stopped:
+            stop_child()
+        stdout, stderr = proc.communicate()
+    finally:
+        if proc is not None and proc.poll() is None:
+            stop_child()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.SubprocessError:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+                proc.wait()
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
+    return proc.returncode, stdout, stderr, stopped
 
 
 # --------------------------------------------------------------------------
@@ -281,7 +330,9 @@ class Searcher:
         for item in self.args.env or []:
             cmd += ["--env", fill(item, values)]
         cmd += ["--"] + argv
-        _code, stdout, stderr = run_launcher(cmd)
+        _code, stdout, stderr, stopped = run_launcher(cmd)
+        if stopped:
+            raise ReachError("step %s was stopped (Ctrl-C or launcher.py stop): the search ends here" % run_id)
         meta = read_meta(rdir)
         if not meta.get("copies"):
             # the launcher refused to start (usage error or CPU check)
@@ -469,6 +520,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    # The replays' parent is this process: keep only what the launcher keeps.
-    launcher().reexec_scrubbed(__file__, sys.argv[1:])
     sys.exit(main())
