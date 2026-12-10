@@ -815,7 +815,7 @@ def c_cmake(ctx: Context) -> None:
     llvm = llvm_bin()
     cflags, ldflags = c_flags(ctx, "libfuzzer")
     ctx.block("c-cmake-build", variant="libfuzzer", llvm_bin=llvm, compile_flags=cflags, link_flags=ldflags,
-              fuzzers_option="RECORD_BUILD_FUZZERS", harness="record_fuzzer")
+              fuzzers_option="RECORD_BUILD_FUZZERS", harnesses="record_fuzzer")
     # The toy sets CMAKE_BUILD_TYPE=Release when it's empty.
     ctx.block("c-build-check", variant="libfuzzer")
     ctx.say("   ok: the recipe keeps -O3 -DNDEBUG out of a forced Release build")
@@ -837,7 +837,7 @@ def c_cmake(ctx: Context) -> None:
     ctx.sh('git worktree add -q "%s" %s' % (launch, sha))
     prefix = fill(ctx.blocks["worktree-build"], dict(tree=launch))
     ctx.block("c-cmake-build", add=("cmake -S", prefix + "\n"), variant="libfuzzer", llvm_bin=llvm, compile_flags=cflags,
-              link_flags=ldflags, fuzzers_option="RECORD_BUILD_FUZZERS", harness="record_fuzzer")
+              link_flags=ldflags, fuzzers_option="RECORD_BUILD_FUZZERS", harnesses="record_fuzzer")
     with open(mine, "rb") as handle:
         unchanged = handle.read() == before
     built = os.path.exists(os.path.join(launch, ".seclab", "fuzz", "build", "libfuzzer", "fuzz", "record_fuzzer"))
@@ -958,7 +958,7 @@ def c_shared(ctx: Context) -> None:
     for variant in ("libfuzzer", "coverage"):
         cflags, ldflags = c_flags(ctx, variant)
         ctx.block("c-cmake-build", variant=variant, llvm_bin=llvm_bin(), compile_flags=cflags, link_flags=ldflags,
-                  fuzzers_option="RECORD_BUILD_FUZZERS", harness="record_fuzzer")
+                  fuzzers_option="RECORD_BUILD_FUZZERS", harnesses="record_fuzzer")
 
     def hooks(library: str) -> dict:
         out = ctx.block("c-hooks-check", library=library).stdout

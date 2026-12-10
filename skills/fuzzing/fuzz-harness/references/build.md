@@ -107,8 +107,11 @@ unless they start with `.seclab/`:
    commits on the campaign branch. Record the variants and their build
    commands in the target file (Harness, Build variants).
 
-   After each build, record the commit it came from, and whether the
-   checkout had uncommitted changes:
+   `built-from` applies to the whole `<variant>` directory, so build every
+   harness that uses `<variant>` (e.g. list every harness in `--target`)
+   before recording it; don't record `built-from` after rebuilding only a
+   subset of the variant's harnesses. Then record the commit it came from,
+   and whether the checkout had uncommitted changes:
    <!-- ci: build-record -->
    ```sh
    c=$(git rev-parse HEAD); [ -z "$(git status --porcelain)" ] || c="$c+uncommitted"
@@ -125,13 +128,18 @@ unless they start with `.seclab/`:
    `<sha>+uncommitted`, which step 9 always calls stale: by then the
    changes may have been reverted or deleted. Once they're committed, and
    nothing changed since the build, record it again (`SKILL.md`,
-   "Commit").
+   "Commit") — only if every harness in `<variant>` was built from that
+   code; otherwise rebuild the remaining harnesses in `<variant>` first.
 
    After a build change, including a fuzzing-only patch (step 7), each
    harness built with it goes through the gate before any other run
-   (gate.md next to this file).
-9. **Before reusing builds** (Resume, or after anything switched or reset
-   the checkout), rebuild every variant this check calls stale. A build is
+   (gate.md next to this file). Rebuilding untouched sibling harnesses in
+   the coverage build (`coverage/`, `jazzer/`, or `ts/`) after a library
+   fix solely to measure combined coverage isn't a build change and needs
+   no gate for those harnesses: their corpora are replayed, not fuzzed.
+9. **Before reusing builds** (Resume, combined-coverage replays, or after
+   code changes or anything that switched or reset the checkout), rebuild
+   every harness in every variant this check calls stale. A build is
    current only if it was recorded at the current commit with no
    uncommitted changes, and the checkout still has none. A directory
    without `built-from`, from a build that failed or wasn't recorded, is

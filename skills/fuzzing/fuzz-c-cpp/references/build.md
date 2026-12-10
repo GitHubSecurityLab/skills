@@ -97,7 +97,7 @@ cmake -S . -B "$F/build/<variant>" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
   -DCMAKE_BUILD_TYPE= -DCMAKE_C_FLAGS="<compile_flags> -fno-sanitize=function" -DCMAKE_CXX_FLAGS="<compile_flags>" \
   -DCMAKE_C_FLAGS_RELEASE= -DCMAKE_CXX_FLAGS_RELEASE= \
   -DBUILD_SHARED_LIBS=OFF -D<fuzzers_option>=ON -DFUZZING_ENGINE="<link_flags>"
-cmake --build "$F/build/<variant>" --target <harness>
+cmake --build "$F/build/<variant>" --target <harnesses>
 ```
 
 If a project sets `CMAKE_BUILD_TYPE=Release` when it's empty, the empty
