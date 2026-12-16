@@ -1,8 +1,8 @@
 # Maintainer Responses
 
 The helper and skill do not change GitHub data. `respond` and `respond-batch`
-prepare a reviewed handoff instead of reproducing the original write-back
-agent. There is intentionally no helper `accept`, `reject`, or `comment` command.
+prepare a reviewed handoff for the maintainer to act on. There is
+intentionally no helper `accept`, `reject`, or `comment` command.
 
 ## Recommended Disposition
 
@@ -26,7 +26,7 @@ explain or link documentation rather than suggesting a public issue.
 1. Confirm the advisory repository, GHSA, and action with the maintainer.
    An assessment request is not approval to accept or reject a report.
 2. Read the saved assessment, triage report, and response draft. Resolve missing
-   evidence and preserve human edits. A candidate or low-quality rating alone
+   evidence and preserve human edits. A low-quality rating alone
    does not justify rejection. For inconclusive reports, recommend a request
    for specific missing information without changing state. Use the security
    `verdict`, not `code_finding`, when preparing the decision. If an older verdict
@@ -40,19 +40,29 @@ explain or link documentation rather than suggesting a public issue.
    undermine that selection, return to triage instead of reusing its verdict.
    Run the helper's
    `status GHSA`. Require live state `triage` for an incoming
-   PVR accept/reject handoff and compare `updated_at` with `source_updated_at`.
-   If the report changed, re-assess it before preparing the command. Use
+   PVR accept/reject handoff, compare `updated_at` with `source_updated_at`,
+   and check `comments_changed_since_assessment`, which is true when comments
+   were posted, edited, or deleted since: comments don't change
+   `updated_at`. It's null when `status` couldn't read enough of the
+   discussion to tell, such as when listing the comments timed out. If the
+   report or its discussion changed, re-assess it before
+   preparing the command. If `status` warns that not every comment could be
+   read, or that it can't tell whether all were, tell the maintainer to read
+   the discussion before acting. Use
    `--source-repo` with the saved code repository for `resolve --ref HEAD` and
    any source reads. Refresh patch claims if that SHA differs from `head_sha`.
 4. Present the specific decision, evidence, response text, and exact effect.
    A maintainer may mark the local bundle reviewed by running the following
-   in their own interactive terminal after inspecting all three files:
+   in their own interactive terminal, inspecting all three files when it asks:
    ```bash
    python3 "$PVR_HELPER" --data-dir "$DATA_DIR" --repo "$REPO" review "$GHSA"
    ```
    The command requires an exact typed confirmation and refuses noninteractive
-   input. Do not run it for the maintainer, pipe approval into it, or edit
-   `review.json` to simulate approval. Local review is not GitHub acceptance.
+   input and AI agents' sessions. It also refuses a bundle that `record`
+   wouldn't save, such as one with a hand-edited verdict, and files that
+   change before the confirmation. Do not run it for the maintainer, feed
+   approval into it, work around those checks, or edit `review.json` to
+   simulate approval. Local review is not GitHub acceptance.
 5. Supply the appropriate command below, with the validated literal **advisory
    repository**, never the code repository, and GHSA substituted. The maintainer
    executes it themselves. Do not call the
@@ -82,18 +92,20 @@ After the maintainer reports completion, use `status` to verify the actual
 state. Refresh the cached advisory with `fetch` when appropriate so subsequent
 `pending` output reflects it, retaining the saved `--source-repo` selection.
 Never label a reply sent merely because state
-changed. There is no misleading `response_sent` marker in this port.
+changed. The helper does not record whether a reply was sent.
 
 ## Bulk Handoffs
 
 Run `pending` for the specified advisory repository only. Its entries include
 each assessment's source repository and reflect cached
-triage state and may be stale. Recheck live status and review each selected
-bundle independently; code HEAD may belong to a different source for each
-entry. Show a table of GHSA, source repository, verdict, reviewed/stale status,
-proposed action, and reply path. Skip already-transitioned advisories, unknown
-states, stale evidence, and unreviewed decisions. Do not generate an executable
-loop applying a uniform action to every pending report.
+triage state and may be stale. A saved triage it can't read is left out and
+named in `warnings`; show those to the maintainer. Recheck live status and
+review each selected bundle independently; code HEAD may belong to a different
+source for each entry. Show a table of GHSA, source repository, verdict,
+reviewed/stale status, proposed action, and reply path. Skip
+already-transitioned advisories, unknown states, stale evidence, and
+unreviewed decisions. Do not generate an executable loop applying a uniform
+action to every pending report.
 
 ## Response Drafts
 
@@ -124,11 +136,13 @@ violation]. [When appropriate and cleared for disclosure: Please submit this
 non-security bug or feature request as a public issue in the project's issue
 tracker instead.]"
 
-**Inconclusive / shortcut:** "Our source review [supports specific code behavior /
+**Inconclusive:** "Our source review [supports specific code behavior /
 remains incomplete]. We cannot establish [the reported security scenario] because
 [specific missing precondition, impact evidence, or access limitation]. Please
 provide [the exact information or controls needed to resolve that gap]."
 
-Do not call a reporter untrustworthy, accuse them of using AI, quote their
-reputation score, disclose another private report, or promise a fix or credit
-arrangement the maintainer has not approved.
+Do not call a reporter untrustworthy, accuse them of using AI, disclose
+another private report, or promise a fix or credit
+arrangement the maintainer has not approved. Don't quote or mention other
+people's comments on the advisory: some may be confidential, which the
+reporter can't see, and nothing marks which.

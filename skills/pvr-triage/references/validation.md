@@ -2,9 +2,9 @@
 
 Static source verification is the default. Runtime reproduction, SAST execution,
 building a project, and installing dependencies require separate, explicit
-maintainer authorization. `sandbox: codespace` is descriptive metadata, not an
-isolation control. A Codespace or ordinary Docker container can still expose
-credentials, writable files, and network services.
+maintainer authorization. A Codespace or ordinary Docker container is not an
+isolation control: it can still expose credentials, writable files, and
+network services.
 
 ## Procedure
 

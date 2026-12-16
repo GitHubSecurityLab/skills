@@ -6,6 +6,7 @@ Provisional AI assessment. Maintainer review required.
 **Source repository:** [code owner/repo; may differ from the advisory repository]
 **Advisory:** [private advisory URL]
 **Advisory updated:** [source_updated_at]
+**Comments read:** [number, and whether that's all of them; which couldn't be read and why, or that it couldn't be told]
 **Claimed severity:** [severity]
 **Vulnerability type:** [class]
 **Affected revision examined:** [full SHA, version, or unavailable]
@@ -28,8 +29,8 @@ is a clear match. Selecting a repository is not confirmation of a vulnerability.
 [State the security scenario assessed, its primary reason and degree of
 confidence. Separate missing evidence from disconfirming evidence. A confirmed
 code finding does not by itself establish a security violation. Static evidence
-can suffice; a PoC is not mandatory. Explicitly state if the shortcut policy
-skipped analysis. When evidence establishes a non-security issue, say "This is
+can suffice; a PoC is not mandatory. When
+evidence establishes a non-security issue, say "This is
 not a security vulnerability in the reported scenario" under the UNCONFIRMED
 security verdict, even if the code finding is CONFIRMED. Missing evidence remains
 INCONCLUSIVE, not proof of a non-security issue.]
@@ -39,7 +40,8 @@ INCONCLUSIVE, not proof of a non-security issue.]
 [Source repository, pinned paths/lines, entry point, attacker control,
 preconditions, propagation, dangerous operation, and existing checks. Both
 examined SHAs belong to the source repository. Cite evidence for and against
-the claim. No code inspected must be stated plainly.]
+the claim. If the reported behavior wasn't checked, say so plainly; code read
+only to identify the repository belongs under Source Selection.]
 
 ## Validation Results
 
@@ -75,11 +77,11 @@ and source-repository policies by their repository and path. Cite supported
 versions, scope, required evidence, exclusions, reporting channel, and any
 conflicts or unavailable policies.]
 
-## Report Quality And History
+## Report Quality
 
-[High / Medium / Low, with concrete accurate/missing/incorrect details.
-Known reporter login or unidentified; reviewed local sample size and label.
-Explain small-sample uncertainty. This is not a global reputation rating.
+[High / Medium / Low, with concrete accurate/missing/incorrect details,
+including those in the reporter's comments.
+Known reporter login or unidentified.
 Report quality measures evidence quality, not whether a vulnerability exists.]
 
 ## Recommendations

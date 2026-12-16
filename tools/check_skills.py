@@ -70,6 +70,7 @@ ENTRY_SKILLS = {
     "fuzz-coverage",
     "fuzz-triage",
     "security-threat-model",
+    "pvr-triage",
 }
 LANGUAGE_SKILLS = {"fuzz-c-cpp", "fuzz-java", "fuzz-js"}
 # Every language skill has these references and a "Tested versions" section,

@@ -8,13 +8,14 @@
     "candidates": []
   },
   "ghsa_id": "GHSA-xxxx-xxxx-xxxx",
+  "snapshot_id": "REPLACE_WITH_FETCH_SNAPSHOT_ID",
   "source_updated_at": "REPLACE_WITH_ADVISORY_UPDATED_AT",
   "reporter": null,
   "verdict": "INCONCLUSIVE",
   "code_finding": "INCONCLUSIVE",
   "quality": "Medium",
-  "vuln_type": "unclassified",
-  "affected_component": "unspecified",
+  "vuln_type": "unknown",
+  "affected_component": "unknown",
   "quality_signals": {
     "has_file_references": false,
     "has_poc": false,
