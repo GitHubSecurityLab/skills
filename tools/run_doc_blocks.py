@@ -394,7 +394,7 @@ def build_c_toy(ctx: Context, variants=("libfuzzer", "coverage"), harness="fuzz_
 @scenario(
     "c-libfuzzer",
     "c",
-    ["c-env", "c-ub", "c-develop", "c-replay-driver", "c-repro", "c-minimize", "triage-rebucket", "c-reproducer",
+    ["c-env", "c-ub", "c-develop", "c-seed-replay", "c-replay-driver", "c-repro", "c-minimize", "triage-rebucket", "c-reproducer",
      "c-long", "c-cov-replay", "c-cov-export",
      "upstreaming-held-back", "c-merge", "fix-branch", "build-record", "build-stale", "c-leak-check", "c-reach",
      "fresh-worktrees", "dict-literals", "base-worktree", "release-rebase", "gate-tree-before", "gate-tree-after",
@@ -555,6 +555,14 @@ def c_libfuzzer(ctx: Context) -> None:
 
     # A crashing input in the corpus (e.g. an outside seed): the replay continues past it.
     ctx.sh('cp "%s" "$F/corpus/$H/"' % finding)
+    # Seed replay on the sanitizer build: collects multiple crashing seeds in one pass, exits 0, leaves corpus alone.
+    ctx.sh('printf "REC1\\020seed-replay-2" > "$F/corpus/$H/bad-seed-2"')
+    before_replay = ctx.files(".seclab/fuzz/corpus/record")
+    ctx.block("c-seed-replay", n=1, timeout_s=120, **common)
+    ctx.expect_state("seeds-record-1", "finished")
+    ctx.expect(len(ctx.findings("seeds-record-1")) == 2 and ctx.files(".seclab/fuzz/corpus/record") == before_replay,
+               "the seed replay reports both crashing seeds in one pass without modifying the corpus")
+    ctx.sh('rm "$F/corpus/$H/bad-seed-2"')
     ctx.block("c-cov-replay", n=1, timeout_s=120, **common)
     ctx.expect_state("cov-record-1", "finished")
     ctx.expect(len(ctx.findings("cov-record-1")) == 1, "the replay records the crashing input as a finding")
@@ -1499,7 +1507,7 @@ def node_bin() -> str:
     "js",
     "js",
     ["js-toolchain-check", "js-env", "jest-fuzz-config", "jest-probe", "jest-own-run", "jest-develop", "jest-repro", "jest-cov-replay", "js-cov-export", "jest-reach",
-     "js-cli-develop", "js-cli-repro", "js-cli-minimize", "js-reproducer", "js-cli-cov-replay", "js-cli-long", "js-cli-merge",
+     "js-cli-develop", "js-cli-seed-replay", "js-cli-repro", "js-cli-minimize", "js-reproducer", "js-cli-cov-replay", "js-cli-long", "js-cli-merge",
      "js-cli-reach", "js-cli-leak-check", "js-check-run", "redos-check", "js-hang-profile",
      "js-pp-tripwire", "js-http", "js-feedback-check", "js-object-input", "js-shadowing", "upstreaming-workspace"],
 )
@@ -1622,6 +1630,14 @@ def js(ctx: Context) -> None:
     ctx.expect_state("cov-record-cli-1", "finished")
     ctx.block("js-cov-export", n=1, round=1)
     ctx.expect_covered("$F/coverage/$H/r1.lcov", "src/record.js")
+    # Seed replay on CLI targets: collects multiple crashing seeds in one pass, exits 0, leaves corpus alone.
+    ctx.sh('cp "%s" "$F/corpus/$H/bad-seed-1" && printf "REC1\\012seed,replay" > "$F/corpus/$H/bad-seed-2"' % finding)
+    before_replay = ctx.files(".seclab/fuzz/corpus/record-cli")
+    ctx.block("js-cli-seed-replay", n=1, timeout_s=300, **cli)
+    ctx.expect_state("seeds-record-cli-1", "finished")
+    ctx.expect(len(ctx.findings("seeds-record-cli-1")) == 2 and ctx.files(".seclab/fuzz/corpus/record-cli") == before_replay,
+               "the JS CLI seed replay reports both crashing seeds in one pass without modifying the corpus")
+    ctx.sh('rm "$F/corpus/$H/bad-seed-1" "$F/corpus/$H/bad-seed-2"')
     leak_check_crash(ctx, "js-cli-leak-check", "seeds/ok", finding, sample_size=8, timeout_s=120, **cli)
 
     # The JS CI template before the fix: the blocking replay passes on the seeds, the fuzz step

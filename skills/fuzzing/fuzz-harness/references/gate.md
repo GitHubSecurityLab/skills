@@ -107,9 +107,21 @@ python3 .seclab/fuzz/bin/coverage.py show .seclab/fuzz/coverage/<h>/r<round>.lco
 - If valid inputs stop at the entry point or in input validation, the
   harness feeds the input wrongly: the wrong argument, a truncation, the
   wrong mode or length. Fix the harness, even if fuzzing would later find
-  a way around the problem.
+  a way around the problem. If a crash cut Prepare's replay short before
+  valid inputs reached the core function, check the crash in step 3
+  ("Replay the seeds") first.
 
-## 3. The gate run
+## 3. Replay the seeds
+
+Replay the harness's corpus on the sanitizer or detector build as
+the language skill's run.md, "Seed replay", says. A replay that stops
+early says nothing about the remaining inputs.
+
+If either replay reports findings, stop before "The gate run" and follow
+"No crash in the gate" with the findings from both replays. Count a
+finding seen by both only once.
+
+## 4. The gate run
 
 Fuzz for `gate_seconds` (default 60) in a launcher develop run with the
 id from Prepare. Start it as runs.md next to this file says, with the
@@ -121,12 +133,12 @@ for the longer of `gate_seconds` and the first value of `round_minutes`,
 in seconds: its run is also the fixes' validation round. It isn't a
 coverage round, and doesn't count toward a plateau (`fuzz-coverage`).
 
-## 4. The target library is instrumented
+## 5. The target library is instrumented
 
 Check the instrumentation in the target library itself, not only in the
 fuzz binary: the language skill's build.md, "Instrumentation checks".
 
-## 5. No crash in the gate
+## 6. No crash in the gate
 
 A crash on the seeds or anywhere in the gate run fails the gate: write
 its row ("Record"), then hand the crash to `fuzz-triage`. In code that
@@ -134,7 +146,7 @@ was never fuzzed, shallow real bugs are common. A `harness_bug` is fixed
 here. A real bug in the target is **blocking**: handle it as
 `fuzz-triage`'s blocking-bug rule says. Then start the gate again.
 
-## 6. Fast enough
+## 7. Fast enough
 
 Record executions per second from the gate run's final statistics. Find
 the cause before long runs if the speed is:
@@ -147,7 +159,7 @@ the cause before long runs if the speed is:
 Neither case is a gate failure. Look for the cause among setup per input,
 logging, large inputs (a missing or raised input cap) and slow I/O.
 
-## 7. Fuzzing gets past the seeds
+## 8. Fuzzing gets past the seeds
 
 Replay the corpus in the coverage build again, into the next snapshot
 `r<next>`: the baseline that the inner loop's first round compares with
@@ -166,7 +178,7 @@ python3 .seclab/fuzz/bin/coverage.py summary .seclab/fuzz/coverage/<h>/r<next>.l
   Diagnose the cause (`fuzz-coverage`'s diagnosis.md), fix it, and run
   the gate again.
 
-## 8. No state leaking between inputs (a smoke check, not a proof)
+## 9. No state leaking between inputs (a smoke check, not a proof)
 
 Replay a sample of the corpus twice, all inputs in one process and each
 input in a fresh process, and compare their coverage. The state-leak check
@@ -193,11 +205,11 @@ runs:
   side's exit status and log): the check is **inconclusive**. Status 124
   means the kill limit ended it: run the block again with a longer one
   and the next `<n>`. Otherwise the log shows the cause; an input that
-  crashed or timed out is a crash in the gate (step 5).
+  crashed or timed out is a crash in the gate (step 6).
 - If `overlap` exits 1 (a side has no coverage): the check is
   **inconclusive**; the replay or the paths are broken. It isn't a pass.
 
-## 9. Respects the threat model (checklist review)
+## 10. Respects the threat model (checklist review)
 
 - [ ] The input carries only attacker-controlled data, and options the
       attacker or a deployment chooses (`SKILL.md`, "Design the harness").
@@ -214,7 +226,7 @@ runs:
 - [ ] Input feeding and side effects follow
       `input-and-side-effects.md` (next to this file).
 
-## 10. No stray files
+## 11. No stray files
 
 The fuzzed code must leave no files in the working tree. Compare the
 working tree with the one Prepare saved:

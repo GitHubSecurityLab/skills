@@ -97,6 +97,36 @@ $L start --prepare --id $H-long<n> --harness $H --copies <copies> --time <run_s>
 No `-fork` or `-jobs`: the jobs share one scratch directory and the same
 seed.
 
+## Seed replay
+
+Before the gate run (`fuzz-harness`'s gate.md, "Replay the seeds"):
+- **CLI targets:** Prepare's replay (`coverage.md`, "CLI targets")
+  already runs with every detector on. If it ended `finished` with no
+  findings, skip the replay. Otherwise read
+  `runs/cov-$H-<n>/copy-0/log` first: if the harness failed to load or
+  threw a wiring error before calling the target, fix the harness before
+  replaying. If an input hit a finding (exit 77, 70, or a native crash or
+  OOM), replay `$F/corpus/$H` with `-merge=1` into `{scratch}/out` to
+  collect every crashing input in one pass (drop `--sync` for an async
+  target; if Prepare lost coverage before `fuzz-harness`'s gate.md,
+  "Reaches the target", run this replay first):
+  <!-- ci: js-cli-seed-replay -->
+  ```sh
+  $L start --id seeds-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_PATH" -- \
+    "$P/node_modules/.bin/jazzer" "$P/<target_file>" "{scratch}/out" "$F/corpus/$H" \
+    --timeout=<input_timeout_ms> --sync -- -merge=1 -rss_limit_mb=<memory_mb> \
+    -artifact_prefix="{run}/artifacts/copy-{copy}/"
+  ```
+  The replay exits 0 (`finished`) even after crashes without changing
+  `$F/corpus/$H`: check the result line's findings (a non-zero exit
+  means startup or configuration failed).
+- **Jest fuzz tests:** no separate replay. Prepare's replay (`jest.md`,
+  "Coverage") already runs every input as its own test in one Jest run
+  and continues past throwing inputs (`jest.md` forbids `-merge=1`).
+  Failing inputs appear in the replay log (`✕ <name>`, not
+  `{run}/artifacts/`); see `jest.md`, "Coverage", for prototype
+  pollution and synchronous hangs.
+
 ## Merging a run's corpus back (analysis, `fuzz-campaign`)
 
 Merge with `-merge=1` on the **current** build, into the merge run's own

@@ -97,6 +97,19 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
 - If the target is a classic `fuzzerTestOneInput` class: leave out
   `--target_method`.
 
+## Seed replay
+
+No separate replay (`fuzz-harness`'s gate.md, "Replay the seeds"):
+Prepare's replay (`coverage.md`, "Replay and export") already runs
+Jazzer with `--keep_going=0 -runs=0` in one JVM with every detector on,
+continuing past throwing inputs and recording each distinct finding in
+`runs/cov-<h>-<n>/artifacts/copy-0/`.
+- Never run one JVM per seed: JVM start-up dominates the cost.
+- If Prepare ended `exited 70` (a timeout, which kills the JVM and
+  leaves `.exec` empty), follow `coverage.md`, "Replay and export":
+  triage the timeout as blocking, or replay a copy without that input in
+  one JVM to collect the remaining findings and coverage.
+
 ## Long runs
 
 A long run is N copies of the develop command (`--copies`). List the

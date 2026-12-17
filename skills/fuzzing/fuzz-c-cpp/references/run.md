@@ -78,6 +78,31 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
   `stat::average_exec_per_sec`, `stat::new_units_added` and
   `stat::peak_rss_mb`.
 
+## Seed replay
+
+Before the gate run (`fuzz-harness`'s gate.md, "Replay the seeds"),
+replay `$F/corpus/$H` on the `libfuzzer` ASan+UBSan build:
+
+<!-- ci: c-seed-replay -->
+```sh
+$L start --id seeds-$H-<n> --harness $H --timeout <timeout_s> \
+  --env ASAN_OPTIONS="$ASAN_OPTIONS" --env UBSAN_OPTIONS="$UBSAN_OPTIONS" --env PATH="$RUN_PATH" -- \
+  "$F/build/libfuzzer/<binary>" -merge=1 -rss_limit_mb=<memory_mb> -max_len=<max_len> \
+  -timeout=<input_timeout_s> -artifact_prefix="{run}/artifacts/copy-{copy}/" \
+  "{scratch}/out" "$F/corpus/$H"
+```
+
+- `-merge=1` into the empty `{scratch}/out` replays `$F/corpus/$H`
+  without changing it. It spawns one child when clean and continues past
+  ASan, UBSan, abort, OOM and timeout crashes, writing each crashing
+  input as a finding.
+- The replay exits 0 (`finished`) even after crashes: check the result
+  line's findings. A non-zero exit means startup or configuration failed.
+- LeakSanitizer runs only at child exit (writing no `leak-*` artifact),
+  so seed leaks appear in the log or in the gate run.
+- FuzzTest harnesses: see `fuzztest.md`, "Seed replay", next to this
+  file.
+
 ## Long runs
 
 The engine depends on the system and the harness:

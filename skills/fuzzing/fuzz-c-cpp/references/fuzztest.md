@@ -194,6 +194,24 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
   lose its only input. So llvm-cov's branch count may drop a little after
   a merge: 2 of 100 branches on a test. That's accepted.
 
+## Seed replay
+
+Before the gate run (`fuzz-harness`'s gate.md, "Replay the seeds"):
+- If `$F/corpus/$H` is missing or empty (`.WithSeeds` only), skip the
+  replay and go to "The gate run".
+- Otherwise, replay `$F/corpus/$H` in one process on the `fuzztest`
+  build with Triage's "Reproduce" command below, passing
+  `--id seeds-$H-<n>`, `"$F/corpus/$H"` as `<finding>` and `$F/build` as
+  `<build>`. Judge by exit status: `finished` means clean; non-zero means
+  a crash or leak (that command writes no artifact file).
+- On a non-zero exit: for a small seed set or a LeakSanitizer report,
+  run Triage's "A leak has no reproducer" replay on `$F/corpus/$H` and
+  check both `{run}/artifacts/copy-0/` and `failed: <file>` lines in the
+  log. On a large corpus (hundreds of inputs after develop rounds) with
+  a non-leak crash, use the one-process replay's last `[.] Replaying`
+  line (or replay a copy without that input) instead of running one
+  process per file.
+
 ## Coverage
 
 Replay the flat corpus directory on the `coverage` variant (Build, above):

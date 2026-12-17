@@ -147,7 +147,7 @@ Every harness change is built and must pass the gate before it fuzzes. The gate 
 - **the target library is instrumented,** not just the harness, since otherwise the engine fuzzes blind;
 - **the seeds reach the target's code before any fuzzing,** since a harness that feeds input wrongly still reaches the entry point and a few functions after a minute of fuzzing;
 - **fuzzing gets past the seeds** in a new harness's first run, since no progress means mutations don't get past an early check;
-- **the seeds don't crash it,** since such a bug blocks fuzzing (§11);
+- **the seeds don't crash it,** since such a bug blocks fuzzing (§11). The gate checks the seeds on the sanitizer or detector build because a coverage build alone may miss failures;
 - **no state leaks between inputs,** since a crash that depends on earlier inputs doesn't reproduce;
 - **it respects the threat model,** checked with a checklist.
 
