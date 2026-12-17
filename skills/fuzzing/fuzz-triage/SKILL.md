@@ -123,7 +123,8 @@ unless they start with `.seclab/`:
      required it (`fuzz-harness`, "Design the harness"); if it didn't,
      convert it, so the other seeds mean what they say again.
 3. **Group** this pass's replays, `<first>` to `<last>`, into buckets of
-   likely duplicates (earlier passes' buckets are already in `crashes/`):
+   likely duplicates (earlier passes' buckets are already in `crashes/`).
+   Always run `crash_buckets.py`, even for a single crash log:
    ```sh
    python3 .seclab/fuzz/bin/crash_buckets.py $(seq -f '.seclab/fuzz/runs/repro-<h>-%g/copy-0/log' <first> <last>) --root . [--root <worktree>]
    ```
@@ -136,12 +137,24 @@ unless they start with `.seclab/`:
    `PROPERTY:` line and the harness file instead (`fuzz-harness`'s
    properties.md, "The PROPERTY line").
 
-   Match this pass's buckets against the known ones in `crashes/`. Keep
-   at most 10 inputs per bucket in `crashes/<bucket>/inputs/`, starting
-   with one per crash location; later replays use these. Buckets are
-   provisional: a bucket listing several crash locations may hold
-   distinct bugs, or one bug from builds whose lines shifted. Compare its
-   locations in step 5.
+   **Bucket IDs.** Use the 8-character hex ID from `crash_buckets.py`'s
+   `Bucket` column as `<bucket>`: never invent a descriptive slug, and
+   never rename a bucket once created (commit subjects
+   `fuzz(fix): <bucket> ...` and fix branches `seclab/fix-<bucket>` match
+   on it). Whenever a distinct bug or separate bucket shares an `<hex>`
+   already in `crashes/` — from a split in step 5, a new bug hitting the
+   same signature on a fixed build (fix.md, "Validate"), or another
+   `no crash detected` bucket below — keep `<hex>` for the existing
+   bucket and take the next unused `<hex>-2`, `<hex>-3`, ...
+
+   Match this pass's buckets against the known ones in `crashes/`: check
+   `crashes/<hex>.md` and any suffixed buckets `crashes/<hex>-*.md` by
+   crash location, or by the full crash report and deeper stack when
+   locations match or are `-`. Keep at most 10 inputs per bucket in
+   `crashes/<bucket>/inputs/`, starting with one per crash location;
+   later replays use these. Buckets are provisional: a bucket listing
+   several crash locations may hold distinct bugs, or one bug from builds
+   whose lines shifted. Compare its locations in step 5.
    - A leak whose allocation stacks show frames of the fuzzing engine,
      but none of the project or the harness, is an engine leak, not a
      target bug. `crash_buckets.py` lists it as
@@ -153,8 +166,8 @@ unless they start with `.seclab/`:
      with State `non-reproducible`; note what might make the bug flaky,
      such as threads, time or state from earlier inputs. An OSS-Fuzz
      testcase that step 2 gives `needs investigation` gets a bucket of its
-     own, and an input that crashed in another attempt belongs to that
-     crash's bucket.
+     own (suffixed if the `no crash detected` ID is taken), and an input
+     that crashed in another attempt belongs to that crash's bucket.
 
    Write each new bucket's file, `crashes/<bucket>.md`, now, with what
    grouping knows: the harness, kind, top frames, inputs, reproduction
@@ -175,7 +188,10 @@ unless they start with `.seclab/`:
      minimizer stops at its time limit, or with an async JS target. Keep
      the original input as `minimized`, and note that `minimized` is the
      original because the minimizer's output didn't reproduce.
-   - Otherwise, one bucket: keep `minimized`.
+   - Otherwise, one bucket: keep `minimized`. For a suffixed bucket
+     (`<hex>-<k>`), also check that the minimized replay kept its crash
+     location (or its full report and deeper stack when locations match
+     or are `-`), not a sibling's; otherwise treat it as a slip below.
    - Two buckets: the minimizer slipped to another crash. Any minimizer
      can; `dedup_token_length=3` only makes libFuzzer's slips rarer. The
      minimizer's output is an input of that other crash: match the other
@@ -205,14 +221,23 @@ unless they start with `.seclab/`:
    checksum or signature: reproduce with a fixed-up input before
    assigning a verdict.
 
-   Two buckets with the same root cause become one. A bucket from an
-   earlier pass keeps its State over one from this pass; otherwise keep
-   either. The other gets State `duplicate of <kept bucket>`. Move to the
-   kept bucket what only the duplicate has, such as a fix or a report. If
-   the duplicate's crash shows a worse impact (verdicts.md, "Impact by
-   crash type"), such as a write where the kept one has a read, or a path
-   the kept one lacks (verdicts.md, "Attacker path"), add it to the kept
-   bucket's evidence and decide that bucket's verdict again.
+   **Splitting and merging buckets:**
+   - **One bucket, distinct bugs:** if a provisional bucket's inputs hit
+     distinct bugs, keep the bucket's current ID (`<bucket>`) for
+     whichever bug `crashes/<bucket>/minimized` already reproduces (else
+     the first). For each additional bug, assign the next unused
+     `<hex>-2`, `<hex>-3`, ..., move its inputs to
+     `crashes/<new bucket>/inputs/`, write `crashes/<new bucket>.md`
+     (step 3), and run steps 4–10 on it.
+   - **Two buckets, same root cause:** they become one. A bucket from an
+     earlier pass keeps its State over one from this pass; otherwise keep
+     either. The other gets State `duplicate of <kept bucket>`. Move to
+     the kept bucket what only the duplicate has, such as a fix or a
+     report. If the duplicate's crash shows a worse impact (verdicts.md,
+     "Impact by crash type"), such as a write where the kept one has a
+     read, or a path the kept one lacks (verdicts.md, "Attacker path"),
+     add it to the kept bucket's evidence and decide that bucket's
+     verdict again.
 6. **Write the reproducer** for every real bug (its root cause is in the
    target, not our harness) right away, on the build that found it.
    Follow the language skill's regression.md, "The bug's reproducer".
@@ -288,9 +313,14 @@ unless they start with `.seclab/`:
         tries' (`fuzz-campaign`'s analyze.md), are fixed and reported in
         that analysis instead.
     - State `non-reproducible` or `duplicate of <bucket>`, or Fixed
-      upstream (and not held back) → recorded only. A blocking bug that's
-      Fixed upstream still gets upstream's fix, so its harness can fuzz
-      (fix.md, "Check the precondition, then freshness").
+      upstream (and not held back) → recorded only. Two exceptions:
+      - a blocking bug that's Fixed upstream still gets upstream's fix,
+        so its harness can fuzz (fix.md, "Check the precondition, then
+        freshness");
+      - if a blocking crash is `duplicate of <bucket>` and that kept
+        bucket isn't `fixed-locally` (`queued`, `triaged`, or
+        `needs-decision`), handle the kept bucket under "Blocking bugs"
+        below.
     - State `introduced by our fix for <bucket>` → correct the fix of
       the bucket it names, right away if this bug is blocking, otherwise
       queued, as above. Follow fix.md from step 2, with this bucket's

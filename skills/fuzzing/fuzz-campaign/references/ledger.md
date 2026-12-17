@@ -113,7 +113,11 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
 ## Open crashes
 | Bucket | Harness | Kind | Verdict | State | Progress | Report | File |
 |---|---|---|---|---|---|---|---|
+| 4a1f9c20 | png_read | heap-buffer-overflow READ | possible_vulnerability | open | fixed-locally | drafted | crashes/4a1f9c20.md |
 
+- Bucket: `crash_buckets.py`'s 8-char hex ID (with a `-2`, `-3`, ...
+  suffix on splits or collisions); never renamed (`fuzz-triage`,
+  "Group").
 - State: the bucket file's (`fuzz-triage`'s verdicts.md).
 - Progress: `triaged` (verdict assigned), `queued` (its fix waits for
   the batch, `fuzz-triage`'s Route), `fixed-locally` (`fuzz-triage`'s
@@ -230,8 +234,10 @@ Configuration matrix: <harness: the configurations it covers, and the bounds it 
 
 ## `crashes/<bucket>.md`
 
+`<bucket>` is the stable ID (`fuzz-triage`, "Group").
+
 ```markdown
-# Crash bucket: <bucket id>
+# Crash bucket: <bucket>
 
 - **Harness:** <h> · **Kind:** <crash type> · **Top frames:** <a > b > c>
 - **Inputs:** <n> (kept: crashes/<bucket>/inputs/; minimized: crashes/<bucket>/minimized)
