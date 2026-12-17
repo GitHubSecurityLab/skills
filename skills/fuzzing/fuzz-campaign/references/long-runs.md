@@ -5,10 +5,9 @@
 At the "long-run commands" checkpoint, prepare one command per harness,
 with `$L` from `.seclab/fuzz/env.sh`, as for develop runs
 (`fuzz-harness`'s runs.md). Never start them yourself unless the user
-asks. First, each harness's latest gate row in `targets/<id>.md`, not
-counting upstreaming rows, must be a pass: a harness without one passes
-the full gate, and a light pass runs the two checks it left out
-(`fuzz-harness`'s gate.md, "After a light gate").
+asks. Commit everything first. Each harness needs a full pass for the
+launch commit (`fuzz-harness`'s gate.md, "Reusing a gate result").
+If a fix changes that commit, check all the results against the new one.
 
 1. **Cores and memory.** Use all the machine's cores when develop is
    finished, and all but one or two when it continues. Subtract the cores
@@ -30,8 +29,8 @@ the full gate, and a light pass runs the two checks it left out
 
    Disk use has no cap: sizing the copies by memory and checking free disk
    space (step 4) are the only protection.
-2. **The tree.** Commit everything first. The run uses a worktree of the
-   launch commit at `<checkout>/../<repo>.seclab-worktrees/<sha>/`, with
+2. **The tree.** The run uses a worktree of the launch commit at
+   `<checkout>/../<repo>.seclab-worktrees/<sha>/`, with
    the builds the run needs ("Which tree", below; `fuzz-harness`'s
    build.md). Pass the worktree with `--tree`. The option is repeatable:
    list every tree the binaries come from, including the tree of the

@@ -96,11 +96,9 @@ it's short, and every rule in it applies. Then:
 - Exit 2, no ledger yet: run **Setup**. Its setup card decides the branch
   and base commit, and `init.py` then writes the ledger.
 - Status `standalone`, left by skills used on their own: run **Setup**,
-  and reuse the harnesses, corpora and crashes that are there. Before a
-  harness's first round, its latest gate row, not counting upstreaming
-  rows, must be a pass: a harness without one passes the full gate, and
-  a light pass runs the two checks it left out (`fuzz-harness`'s
-  gate.md, "After a light gate").
+  and reuse the harnesses, corpora and crashes that are there. Before
+  adopting a harness for its first campaign round, follow
+  `fuzz-harness`'s gate.md, "Reusing a gate result".
 - Status `finished`: offer a new campaign on a new release
   ([references/new-release.md](references/new-release.md)).
 - Status `running`: **Resume** (below). If long runs have ended without

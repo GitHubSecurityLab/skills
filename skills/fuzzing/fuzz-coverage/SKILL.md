@@ -102,9 +102,6 @@ before the steps that need it:
   OSS-Fuzz's or a CI artifact: copy only that corpus into `corpus/<h>/`
   (Jest: the test's directory in `.cifuzz-corpus/`), so the replay
   measures it.
-- No gate result for the harness in the target file: run the light gate
-  (`fuzz-harness`'s gate.md, "Light gate") before the first round. Step 4
-  needs its executions per second.
 
 A missing sink list needs nothing supplied: step 7 then skips `sites` and
 only reads the gaps' code.
@@ -112,6 +109,8 @@ only reads the gaps' code.
 1. **Run a round.** Each round is one develop run, as `fuzz-harness`'s
    runs.md describes, with the command and environment from the language
    skill's run.md. It resumes from the harness's corpus.
+   - Before the round, check that the harness has a current pass
+     (`fuzz-harness`'s gate.md, "Reusing a gate result").
    - It lasts the next value of the `round_minutes` schedule (1, 2, 4, 8
      minutes by default). Rounds are short; the hours go into long
      runs.
@@ -272,7 +271,7 @@ only reads the gaps' code.
      [references/corpus.md](references/corpus.md), "Sink tries";
    - structure-aware escalation → `fuzz-harness`;
    - harness change for a variant it never selects, a stateful sequence,
-     speed or determinism → `fuzz-harness`, then rebuild and gate; the
+     speed or determinism → `fuzz-harness`, which rebuilds and gates; the
      gate's corpus replay is the new baseline (step 9);
    - build patch for a checksum, a signature or randomness →
      `fuzz-harness`'s build.md, then the gate, whose corpus replay is the

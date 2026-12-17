@@ -3,41 +3,8 @@
 The gate shows that a harness works before it fuzzes for long: the
 target is instrumented and reached, the seeds don't crash it, no state
 leaks between inputs, it's fast enough, it respects the threat model,
-and it leaves no stray files. Run every step below, in order, after
-each harness, build or code change, before any other run, unless the
-light gate applies.
-
-**Light gate:** every step except "No state leaking between inputs" and
-"Respects the threat model", which examine the harness. It's for:
-- a skill used on its own: `fuzz-harness`, `fuzz-coverage` on a harness
-  without a gate result, or `fuzz-triage` fixing a crash;
-- in a campaign, the gate that validates fixes (`fuzz-triage`'s fix.md,
-  "Validate"), when the harness's latest gate row, not counting
-  upstreaming rows, is a pass, light or full, and the fixes don't change
-  the harness (below).
-
-Every other gate is full. The two checks a light gate leaves out run
-before the harness goes into a campaign or a long run ("After a light
-gate").
-
-A fix changes the harness if it changes any of these:
-- its source, helpers or custom hooks;
-- its engine or test-runner configuration (e.g. `.jazzerjsrc.json`,
-  `junit-platform.properties`, `jest.fuzz.config.js`, the `jest` key of
-  `package.json`);
-- the flags or dependencies of the fuzz variants' build, in the
-  project's build files or a `.seclab/fuzz/build/` script, which git
-  doesn't list. A regression test added to the project's tests doesn't
-  count;
-- a type a Jazzer typed fuzz test takes as a parameter: Jazzer fuzzes
-  its new fields.
-
-A fix's files are in `git status` before it's committed, and in
-`git show --name-only <sha>` after, with the commit from its bucket's Fix
-section. Every change to a harness, its build or the code goes through a
-gate before it fuzzes, so the harness's latest row checked the harness as
-it is now. A state leak a fix adds to the code shows up in the two checks
-before the next long run.
+and it leaves no stray files. Run the checks in order. If Prepare saved
+the working tree, finish "No stray files" even on an early failure.
 
 Commands here are language-neutral; the language skill gives the exact
 engine and coverage commands. `<h>` is the harness id and `<id>` the
@@ -45,6 +12,47 @@ target id.
 
 A **new harness** is one written from scratch, not an existing one being
 extended, until it first passes the gate.
+
+## Reusing a gate result
+
+Read the harness's latest Gate row in `targets/<id>.md`, ignoring
+upstreaming rows. After a shared fix, check each affected harness when
+it's next needed.
+
+A pass is **current** only if the code and build the harness uses are
+unchanged. Unrelated edits don't count. Check both:
+- **Project files:** for a clean recorded commit `<sha>`, check
+  `git diff --no-renames --name-only <sha>..HEAD` and `git status --short`.
+  A missing or unresolvable commit isn't usable. Reuse a `+uncommitted`
+  row only in the same standalone request, with the same `HEAD` and
+  exactly the edits that passed.
+- **Local build scripts:** compare their paths and hashes with those
+  recorded in the row ("Record"), including added or removed scripts.
+
+Reuse a current `pass`. For a current `pass (light)`, follow "After a
+light gate". Never carry deferred checks over to changed code.
+
+If there's no current pass or you're unsure, rebuild and run the gate.
+Run it in full when adopting a standalone harness or preparing a long run.
+
+**Light gate:** every step except "No state leaking between inputs" and
+"Respects the threat model", which examine the harness. It's for:
+- a skill used on its own: `fuzz-harness`, `fuzz-coverage` on a harness
+  without a gate result, or `fuzz-triage` fixing a crash;
+- in a campaign, validating fixes (`fuzz-triage`'s fix.md, "Validate")
+  or resuming develop rounds after a shared code change, if the latest
+  row is `pass`, `pass (light)` or `fail (light)` and the comparison
+  above confirms that the harness itself hasn't changed.
+
+Every other gate is full. The harness itself includes:
+- its source, helpers or custom hooks;
+- its engine or test-runner configuration (e.g. `.jazzerjsrc.json`,
+  `junit-platform.properties`, `jest.fuzz.config.js`, the `jest` key of
+  `package.json`);
+- the flags and dependencies of the fuzz variants' build. Adding a
+  regression test to the project's tests doesn't count;
+- a type a Jazzer typed fuzz test takes as a parameter: Jazzer fuzzes
+  its new fields.
 
 ## 1. Prepare
 
@@ -233,25 +241,34 @@ project already ignores aren't visible here.
 
 Write one row into the target file's Gate table as soon as the gate
 ends, also when a check fails, and before a crash goes to `fuzz-triage`.
-The harness's latest row then always tells whether the harness as it is
-now passed. The row holds the date, the harness, the result, the failed
-check, the core function the seeds reach, executions per second and the
-state-leak check's result:
+The harness's latest row then always tells what the harness passed and
+at which commit. The row holds the date, the harness, the result, the
+commit, the failed check, the core function the seeds reach, executions
+per second and the state-leak check's result:
 - **Result:** `pass` or `fail`, with `(light)` for the light gate and
   `(upstreaming)` for a gate in an upstreaming worktree (`fuzz-campaign`'s
   upstreaming.md). That gate checks upstream's code, not the campaign's,
   so a harness's latest row never means an upstreaming one.
+- **Commit:** record the revision checked (`git rev-parse HEAD`), with
+  `+uncommitted` for a dirty tree. If the exact tree that passed is
+  committed immediately afterwards, update the row and `built-from`
+  (build.md, "Commit and record") instead of repeating the gate.
+- **Local build scripts:** for each `.seclab/fuzz/build/<variant>.sh`
+  used, record its path and `git hash-object <path>` in Notes.
 - **Speed:** a gate stopped before "Fast enough" records none.
 
 ## After a light gate
 
-A harness whose latest gate row is a light pass skipped "No state leaking
-between inputs" and "Respects the threat model". Run those two checks
-before its next long run (`fuzz-campaign`'s long-runs.md) or its first
-round in a campaign, then write their row ("Record", without a speed):
-`pass` with the state-leak check's result, or `fail` with the failed
-check. A `pass` makes the harness's latest row a full pass. After a
-`fail`, the cause decides:
+A **current** light pass suffices for standalone develop rounds. If the
+harness already has a full pass in this campaign, resume develop rounds
+immediately. Don't run the two deferred checks between rounds.
+
+Complete a current light pass once, before the next long run. For a
+standalone harness joining a campaign without a full pass, do this
+before its first campaign round instead.
+Run only "No state leaking between inputs" and "Respects the threat model".
+Write one row ("Record", without a speed): `pass` if both checks pass,
+or `fail` naming the failed check. After a `fail`, the cause decides:
 - a defect in the harness: fix the harness, then run the full gate;
 - a state leak that one of our fixes added: correct that fix by redoing
   `fuzz-triage`'s fix.md, "Write the fix", and the steps after it, with

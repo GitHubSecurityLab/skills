@@ -220,7 +220,7 @@ One block per harness (a specialist adds one):
 Configuration matrix: <harness: the configurations it covers, and the bounds it sets>
 
 ## Gate
-| Date | Harness | Result | Notes (failed check, core function reached by the seeds, speed, state-leak check) |
+| Date | Harness | Result | Notes (commit, local build script hashes, failed check, core function reached by the seeds, speed, state-leak check) |
 
 ## Coverage rounds
 | Round | Harness | Duration | Executions | Scope branches | Change | Action before this round (its aim) | Kept |
