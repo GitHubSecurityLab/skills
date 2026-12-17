@@ -203,7 +203,8 @@ only reads the gaps' code.
    Read each top gap in scope in context and classify why it's uncovered,
    using [references/diagnosis.md](references/diagnosis.md). The reason
    decides the action (step 8). Write each gap's reason into the
-   target's Notes as you classify it.
+   target's Notes as you classify it. Keep incidental issues out of the
+   list of coverage actions (`fuzz-campaign`, "Crash path").
 7. **Check the sinks.** A sink group's state, and for a reached group its
    tries, say whether the group still needs inputs. Run `sites`:
    ```sh

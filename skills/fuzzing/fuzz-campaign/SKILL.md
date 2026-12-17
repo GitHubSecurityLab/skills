@@ -133,6 +133,7 @@ What the steps in this file read. Paths are relative to `.seclab/fuzz/`
 unless they start with `.seclab/`:
 - `CAMPAIGN.md`: all sections.
 - `.seclab/threat-model.md`.
+- `targets/<id>.md`: Notes, for handovers and summaries.
 
 ## Setup
 
@@ -361,6 +362,12 @@ After every run, hand its new findings to `fuzz-triage`; for long runs,
 do this at their analysis. Triage's route says what happens to each
 bucket, and when (`fuzz-triage`, "Route").
 
+If you notice a possible bug in passing, record it as `incidental` in
+the target's Notes and continue the current task. Don't interrupt
+fuzzing to investigate it or start a fix from a note alone. In handovers
+and summaries to the user, list these observations separately and leave
+them out of the fuzzing totals.
+
 ## Finishing
 
 The campaign is `finished` when the user says so, or when the user agrees
@@ -486,6 +493,7 @@ fork. Harnesses are shared only through upstreaming
 What the steps in this file write or change. Paths are relative to
 `.seclab/fuzz/` unless they start with `.seclab/`:
 - `CAMPAIGN.md`: all sections. `decisions.md`: every decision.
+- `targets/<id>.md`: Notes (incidental observations).
 
 ## Next
 

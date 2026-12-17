@@ -9,19 +9,21 @@ below).
 
 What the steps in this file read. Paths are relative to `.seclab/fuzz/`
 unless they start with `.seclab/`:
-- `crashes/<bucket>.md`: Root cause, Reproduce, inputs in
+- `crashes/<bucket>.md`: Root cause, Verdict, Reproduce, inputs in
   `crashes/<bucket>/`, reproduction logs in `runs/repro-<h>-<n>/`.
 - `targets/<id>.md`: Harness, build variants.
-- `CAMPAIGN.md`: base commit, for the fix's branch.
+- `CAMPAIGN.md`: Open crashes; base commit, for the fix's branch.
 - The language skill: regression test style and sanitizer builds.
 
 ## Steps
 
-1. **Check the precondition, then freshness.** The precondition: the
-   bucket has a root cause and a real-bug verdict. If it lacks either,
-   triage it first (`fuzz-triage`'s steps). Then check freshness: make
-   sure upstream hasn't fixed the bug already. Run the bug's reproducer
-   on upstream's HEAD and on its latest release.
+1. **Check the precondition, then freshness.** Before fixing a project
+   bug, make sure Open crashes lists its bucket and the bucket file
+   records a root cause and a real-bug verdict. If the crash hasn't
+   been triaged, follow `fuzz-triage`'s steps first.
+
+   Then check whether upstream has already fixed the bug. Run the
+   bug's reproducer on upstream's HEAD and on its latest release.
    - **Find the latest release** (`<release_tag>`) in the release
      metadata: `gh release list --limit 5 --json tagName,publishedAt`,
      which covers every branch. If that doesn't identify the latest
