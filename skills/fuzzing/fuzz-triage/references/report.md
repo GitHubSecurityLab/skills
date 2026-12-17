@@ -74,12 +74,10 @@ unless they start with `.seclab/`:
    All drafts draw on the same facts. Keep each one short and factual:
    what, where, how to reproduce, impact, fix. No long generated prose.
    Include the removable disclosure line, e.g. "Found with AI-assisted
-   fuzzing; reproduced and reviewed by <name>." The draft's fix:
-   - A fix of ours comes from its branch (fix.md, "The fix's branch"):
-     the draft's patch is `git format-patch` of the branch's commits, and
-     its tested commit is the upstream commit the branch starts at. Until
-     the user has reviewed the patch as it is now, it's labeled
-     "mechanically validated; semantic review pending".
+   fuzzing; reproduced and reviewed by <name>."
+
+   Choose the fix for each bug from its bucket's Fixed upstream and Fix
+   entries, in this order:
    - If the bucket is Fixed upstream, the fix is upstream's commit, not a
      patch of ours, and gets no review label. Give that commit where the
      draft has the fix (advisory.md: Suggested fix; ghsl.md:
@@ -88,12 +86,17 @@ unless they start with `.seclab/`:
      fix as the patched version, or "none yet". If no release has the
      fix, ask the maintainers to release it. In a security report, ask
      them to publish an advisory.
-   - If the bug has no fix of ours and isn't Fixed upstream, the draft's
-     fix is one of these:
-     - "Suggested fix: none" and the reason, when fix.md found no safe
-       fix;
-     - otherwise "Suggested fix: not attempted", as for a report asked
-       for before any fix.
+   - If there's no safe fix, or the local fix can't be safely adapted
+     to upstream's HEAD, give "Suggested fix: none" and the recorded
+     reason.
+   - For a local fix, build or update its branch now (fix.md, "The
+     fix's branch"). Include the checked patch inline. A grouped draft
+     may refer to `crashes/<bucket>/fix.patch` for each fix during
+     review. The tested commit is the branch's upstream base. Until the
+     user has reviewed this version of the patch, label it
+     "mechanically validated; semantic review pending".
+   - Use "Suggested fix: not attempted" only if the user asked for a
+     report alone and no fix was attempted.
 6. **Severity** (vulnerabilities). Start from the crash type's impact in
    `verdicts.md`. Then write a CVSS 3.1 vector based on the worst
    deployment the verdict names (verdicts.md, "Attacker path"), which
@@ -105,13 +108,36 @@ unless they start with `.seclab/`:
    - If the project uses CVSS 4.0, use it; GitHub advisories also accept
      it.
 7. **Reproducer package** in `crashes/<bucket>/`, referenced from the
-   draft. It holds:
-   - the harness-independent reproducer and its output. A maintainer can
-     build and run the reproducer against the tested commit without our
-     harness. For C/C++, it comes with a short build script that builds
-     the library and the reproducer with the campaign's sanitizer flags
-     (`fuzz-c-cpp`'s regression.md);
-   - the tested commit.
+   draft, runnable on a clean checkout of the tested commit with no
+   harness, no `.seclab/` files and no hardcoded local paths. Record
+   the tested commit's SHA in the draft and bucket Evidence: upstream's
+   HEAD for an open bug, the latest release if still affected by a bug
+   fixed upstream, or the affected base if the release has the fix.
+   The package holds:
+   - the harness-independent reproducer (`repro.c`/`repro.cc`,
+     `<Repro>.java`, or `repro.js`; for JS, document
+     `PKG="$PWD" node repro.js` in the draft's PoC so `require()`
+     resolves against the checkout);
+   - `repro.out`, the captured failing output from running the
+     reproducer against the tested commit;
+   - for C/C++, a standalone runnable `repro.sh` taking the repository
+     path (defaulting to `.`) and building out-of-tree into a temporary
+     directory (`mktemp -d`, or an optional `BUILD_DIR` env var,
+     removing it on exit only when `BUILD_DIR` was unset; for
+     in-tree-only builds, build in a temporary copy or clean up). Build
+     with the campaign's sanitizer flags (`fuzz-c-cpp`'s regression.md,
+     "Sanitizer build for the tests") and run the reproducer with any
+     `ASAN_OPTIONS` (such as `max_allocation_size_mb`,
+     `allocator_may_return_null=0` and `detect_leaks=1`),
+     `UBSAN_OPTIONS` (`print_stacktrace=1:halt_on_error=1`) or timeout
+     the bug needs.
+
+   Test each `repro.sh` against the tested commit to verify it builds
+   and reproduces the bug. When several C/C++ bugs in one project share
+   the same script template on the same tested commit, each bucket keeps
+   its own self-contained `repro.sh`: run the first from a fresh build
+   directory outside the checkout, and later verification runs may reuse
+   that `BUILD_DIR` (remove it once the batch finishes).
 
    It holds no harness and no crashing input: the reproducer shows the
    bug on its own, and a harness may reach another bug that isn't public
@@ -137,7 +163,9 @@ unless they start with `.seclab/`:
      handover lists the draft (`fuzz-campaign`'s autonomous.md).
    - If the draft's fix is "not attempted": offer the fix ("fix this
      crash", fix.md), then update the draft.
-9. **Next steps for the user** (in the summary, not in the draft). For a
+9. **Next steps for the user** (in the summary, not in the draft).
+   Before sharing a report, replace local patch paths with the patches
+   themselves, or offer them on request if they don't fit. For a
    vulnerability, or another bug sent privately (step 5):
    - For maintainers of the project: create a draft repository security
      advisory
@@ -209,11 +237,15 @@ unless they start with `.seclab/`:
 ## Done when
 
 - Freshness, known-bug search and ownership are checked and recorded.
-- The draft exists, with reproducer package and fix. The fix is one of
-  these: ours, upstream's commit, "Suggested fix: not attempted", or
-  "Suggested fix: none" and the reason.
+- The draft gives each bug's tested commit (also in Evidence) and the
+  fix required by step 5. For each local fix still needed upstream,
+  verify both the checked `seclab/fix-<bucket>` branch and its exported
+  patch, unless the bucket records why adaptation is unsafe.
+- `crashes/<bucket>/` holds the reproducer, captured failing
+  `repro.out`, and for C/C++ a tested `repro.sh`.
 - A vulnerability's draft is in the chosen format, with severity.
-- The user has the next steps.
+- The user has the next steps. Each draft awaiting review has one
+  `report checkpoint` line in Next actions (step 8).
 
 ## Pitfalls and shortcuts to reject
 
@@ -231,8 +263,11 @@ unless they start with `.seclab/`:
 
 What the steps in this file write or change. Paths are relative to
 `.seclab/fuzz/` unless they start with `.seclab/`:
-- `reports/<id>.md`, the reproducer package in `crashes/<bucket>/`;
-  with step 10, `reports/<id>.json` and the report on GitHub.
+- `reports/<id>.md`, the reproducer package in `crashes/<bucket>/`
+  (`repro.out`, C/C++ `repro.sh`, and `fix.patch` when saved for a
+  grouped draft); with step 10, `reports/<id>.json` and the report on
+  GitHub.
 - The fix's branch, `seclab/fix-<bucket>` (fix.md).
-- `crashes/<bucket>.md`: Report, Disclosure. `CAMPAIGN.md`: Open crashes
-  (Report `drafted`), Next actions (step 8).
+- `crashes/<bucket>.md`: Evidence, Report, Disclosure.
+- `CAMPAIGN.md`: Open crashes (Report `drafted` only once the draft
+  and its files are complete for that bucket), Next actions (step 8).
