@@ -134,9 +134,13 @@ unless they start with `.seclab/`:
      and wrap-around?
    - Do valid inputs behave as before: the same outputs, or the same
      coverage of the core function, on the harness's valid seeds?
-6. **Commit** the fix with its regression test as one commit on the
-   campaign's branch: `fuzz(fix): <bucket> <one-line summary>`. Never
-   push it. Record the commit in the bucket's Fix section right away.
+6. **Commit** the fix and its regression test together on the campaign's
+   branch: `fuzz(fix): <bucket> <one-line summary>`. Use the exact bucket
+   id: "The fix's branch" selects commits by it. Keep each commit to
+   **one bucket**, even in a batch or when fixes touch the same file.
+   This includes fixes taken from upstream. Corrections use the original
+   fix's id. Record the commit in the bucket's Fix section right away.
+   Never push it.
 7. **Mark it fixed:** set the bucket's Progress to `fixed-locally`. For a
    queued bug, Progress stays `queued` until the batch's checks (step 4)
    pass. The fix counts as mechanically validated until the user reviews
@@ -176,61 +180,96 @@ the check that fires, raising a limit, or disabling a sanitizer.
 
 ## The fix's branch
 
-A fix stays on the campaign's branch, which the campaign's builds need.
-Whenever it's shared outside the campaign, it's shared from a branch of
-its own, `seclab/fix-<bucket>`. The skills share a fix in three places:
-as the patch in a report draft (report.md), in the advisory's private
-fork, and in an upstreaming pull request. That branch starts at
-upstream's HEAD and gets a copy of this bug's `fuzz(fix)` commits,
-cherry-picked from the campaign's branch and adapted where they don't
-apply cleanly, so its patch applies upstream and carries nothing else
-from the campaign, such as another bug's fix or test. A bug without a fix of ours, Fixed upstream or
-without a safe fix, has no such branch.
+The campaign's builds need all the fixes. Share each one separately,
+from `seclab/fix-<bucket>`: upstream's HEAD plus only that bug's fix
+and test. This applies to report drafts (one branch per fix even in a
+grouped draft), the advisory's private fork and upstreaming pull
+requests. Bugs already fixed upstream or without a safe fix need no
+branch.
 
-- **Build it** when the fix is first shared, in a worktree, so the
-  checkout stays on the campaign's branch. It takes the bug's commits
-  since the ledger's base commit, squashed into one, so the patch shows
-  only their result:
+- **Build it** when the fix is first shared. On retry, resume any
+  interrupted work in its worktree. For a completed branch, follow
+  "Keep it current" below. If the branch contains changes you can't
+  account for, leave it alone and flag the conflict. Never reset an
+  existing branch to start over.
+
+  For a new branch, use upstream's HEAD from the freshness check
+  (step 1). Record that SHA in Evidence; if it moved, repeat the
+  check first. From the campaign checkout, copy the bucket's commits
+  into a worktree and squash them into one:
   <!-- ci: fix-branch -->
   ```sh
   R=origin; git remote get-url upstream > /dev/null 2>&1 && R=upstream
-  git fetch "$R" && git remote set-head "$R" -a > /dev/null
   W="<checkout>/../<repo>.seclab-worktrees/fix-<bucket>"
-  c=$(git rev-list --reverse --no-merges --grep="^fuzz(fix): <bucket> " <base_commit>..HEAD)
-  git worktree add -b seclab/fix-<bucket> "$W" "$R/HEAD" && git -C "$W" cherry-pick $c &&
-    git -C "$W" reset -q --soft "$R/HEAD" && git -C "$W" commit -q -C "$(echo "$c" | head -n 1)"
+  start=$(git rev-parse --verify "$R/HEAD") &&
+  c=$(git rev-list --reverse --no-merges \
+    --grep="^fuzz(fix): <bucket> " <base_commit>..HEAD) &&
+  [ -n "$c" ] && git worktree add -b seclab/fix-<bucket> "$W" "$start" &&
+    git -C "$W" cherry-pick $(printf '%s\n' "$c") &&
+    git -C "$W" reset -q --soft "$start" &&
+    git -C "$W" commit -q -C "$(printf '%s\n' "$c" | head -n 1)"
   ```
-  Below, `<worktree>` and `<remote>` are the block's `W` and `R`. If a
-  commit conflicts, adapt it in `<worktree>` and go on with
-  `git cherry-pick --continue` there. Then squash there, with
-  `git reset -q --soft <remote>/HEAD` and `git commit -q -C <commit>`,
-  where `<commit>` is the first of the bug's commits. Review the
-  adaptation as step 5 says.
-- **Check it:** build and run the regression test in the worktree, as
-  step 2 says. It must pass there. If it fails with another bug's
-  report, the reproducer and its test reach more than this bug: change
-  both until they don't, and commit the new test as a new
-  `fuzz(fix): <bucket>` commit. Then remove the worktree, delete the
-  branch and build it again, so no commit on it holds the old test.
-  Once the test passes, remove the worktree (`fuzz-campaign`'s
-  long-runs.md, "Cleanup"); the branch stays.
-- **Keep it current,** each time in a worktree of the branch
-  (`git worktree add <worktree> seclab/fix-<bucket>`), and check it
-  again afterwards:
-  - When the fix changes, by a correction (`SKILL.md`, "Route") or after
-    the user's review, cherry-pick the new commit onto the branch.
+  Below, `<worktree>` and `<remote>` are the block's `W` and `R`.
+  If `c` is empty, compare the bucket's Fix section with `git log`:
+  the id may be misspelled. If a commit conflicts, adapt it in the
+  worktree, run `git cherry-pick --continue` there and review the
+  adaptation as step 5 says. Finish the squash with the original
+  `start` from Evidence, even if a later fetch moved upstream's HEAD.
+  Bring the branch up to date separately ("Keep it current" below).
+
+  **For several bugs**, reuse the clean worktree after checking each
+  branch. Keep the same `R` and `W`. For each new bucket, repeat from
+  `start=` in the campaign checkout, replacing `git worktree add ...` with
+  `git -C "$W" switch -c seclab/fix-<bucket> "$start"`. Keep the build
+  cache alongside the worktree, but rebuild each branch's test.
+- **If the fix can't be safely adapted,** abort the operation in
+  progress (`git cherry-pick --abort` or `git rebase --abort`). Keep
+  Progress `fixed-locally`: the campaign still uses the fix. Record why
+  it can't go upstream in the bucket's Fix section and raise it at the
+  report checkpoint. Don't export a patch.
+- **Check it:** compare the diff against upstream's HEAD with the
+  bucket's fix and test. Nothing else belongs on the branch. Build and
+  run that test in the worktree as step 2 says. It must pass there.
+  If it fails with another bug's report, the reproducer and its test
+  reach more than this bug: change both until they don't, and commit
+  the new test as a new `fuzz(fix): <bucket>` commit. Clean up the
+  failed attempt and rebuild so no commit holds the old test. For a
+  pre-existing branch, check the replacement under a temporary name
+  and get the user's approval before replacing their work.
+
+  Export only the checked patch with
+  `git format-patch --stdout <remote>/HEAD..seclab/fix-<bucket>`.
+- **Keep it current** in the branch's worktree. If it has none, use
+  `git worktree add <worktree> seclab/fix-<bucket>`. Check it again
+  after any change:
+  - For a correction (`SKILL.md`, "Route") or a change after the
+    user's review, cherry-pick the new commit. Squash as above, keeping
+    the original fix's message and using the branch's own base
+    (`git merge-base <remote>/HEAD HEAD` in the worktree) as `start`,
+    not the possibly newer upstream HEAD.
   - Before handing the branch or its patch to the user again, such as
     for the advisory's private fork or at upstreaming, fetch upstream. If
     it moved, run the freshness check (step 1) again. If the bug is still
-    open, rebase the branch onto `<remote>/HEAD`, adapting as above. If
-    upstream fixed it, remove the worktree and delete the branch: the
-    report gives upstream's commit instead (report.md).
+    open, rebase the branch onto `<remote>/HEAD`. After resolving any
+    conflicts, run `git rebase --continue` and review the adaptation
+    (step 5). If upstream fixed it, stop using the branch and give
+    upstream's commit in the report instead (report.md).
+- **Clean up** the worktree and build directory you created after the
+  last bug or before rebuilding a failed branch (`fuzz-campaign`'s
+  long-runs.md, "Cleanup"). Delete a failed branch only if you created
+  it in this attempt. Keep the checked branches.
 
 ## Done when
 
-- Either the fix commit exists, every validation check passed and is
-  recorded, and the review's questions are answered; or the no-fix path
-  was taken and recorded.
+- One of these holds and is recorded:
+  - **Our fix:** the fix commit exists, every validation check passed,
+    and the review's questions are answered.
+  - **Fixed upstream (step 1):** for a non-blocking bug, upstream's
+    commit is recorded as Fixed upstream and Progress is `triaged`; for
+    a blocking bug, upstream's commit is applied and validated (with
+    step 5's review if it had to be adapted).
+  - **No safe fix:** the no-fix path was taken with its reason, and
+    Progress is `needs-decision`.
 
 ## Pitfalls and shortcuts to reject
 
