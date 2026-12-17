@@ -54,9 +54,9 @@ unless they start with `.seclab/`:
      branches.
    - **harnesses that check nothing:** they call a transformer, such as a
      serializer, normalizer, diff or minifier, without checking its
-     output, or never call its inverse. A round-trip or differential
-     property there is a cheap extension (`fuzz-harness`'s
-     properties.md).
+     output or calling its inverse, or call a validator without checking
+     its verdict. A round-trip, validator or differential property there
+     is a cheap extension (`fuzz-harness`'s properties.md).
 3. **List candidates** from:
    - the threat model's sources;
    - public APIs that receive attacker-controlled data of any type:
@@ -76,6 +76,7 @@ unless they start with `.seclab/`:
      - an encode/decode or parse/serialize pair (round-trip);
      - two implementations or modes of one operation (differential);
      - normalizers (idempotence);
+     - validators (postconditions or differential);
      - those the project's property-based tests cover (the Property tests
        column of the threat model's Sources);
    - setup and prior state it needs;

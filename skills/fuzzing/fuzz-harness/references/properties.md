@@ -45,8 +45,11 @@ The check's stack holds only harness frames, the same for every check
 behind one helper, so `crash_buckets.py` groups the failures by this line
 instead (`fuzz-triage`, "Group"). Write it so that inputs that fail the
 same way print the same line:
-- name the check, the mode the input selected if it runs other code (an
-  output format), and how it failed, e.g. the library's error;
+- always include `: <how it failed>`, the mode the input selected if it
+  runs other code (an output format), and the library's error where there
+  is one: omitting them (e.g. a generic
+  `PROPERTY: emitted output is parseable`) collapses distinct bugs into
+  one bucket;
 - numbers and quoted text don't count, so name a mode in words
   (`msgpack`, not `emitter 4`);
 - give each check in the harness's file its own text;
@@ -90,6 +93,26 @@ check reports noise:
   parser that reads only the first value;
 - a side is meant to reject more, e.g. a strict mode against a lenient
   one: skip only the inputs that side rejects.
+
+**Validators.** A validator (`validate(rules, input)`) has no inverse to
+round-trip, so sanitizers alone miss wrong accepts (validation bypasses)
+and wrong rejects. Check the verdict itself:
+- **Independent postconditions:** when `validate` accepts `input`
+  against a fixed or harness-constructed rule set (e.g. a JSON Schema,
+  format or policy check), independently verify on the parsed input what
+  those rules guarantee (required fields, types, bounds, enum membership,
+  disallowed characters). On parsed or fuzzed rules, check only
+  constraints you confirm apply unconditionally (matching input type, no
+  disjunctive or override keywords such as `$ref`, no annotation-only
+  mode and no coercion). On fixed or unconditional rules, you can also
+  mutate an accepted input to violate one guaranteed rule and assert
+  `validate` rejects it.
+- **Differential:** compare accept/reject outcomes against another mode
+  of the same validator (compiled vs. interpreted, fast path vs.
+  reference, or strict vs. lenient on inputs strict accepts, as in
+  Differential above) or an existing or standard-library spec-compliant
+  validator, excluding dialect differences, regex flavor, optional format
+  assertions and resource or depth limits as preconditions.
 
 **Invariants that hold for all inputs:**
 - idempotence: `normalize(normalize(x)) == normalize(x)`;
