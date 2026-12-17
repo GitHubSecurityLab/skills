@@ -209,18 +209,17 @@ unless they start with `.seclab/`:
    [references/build.md](references/build.md) says.
 5. **Seeds and dictionary,** as
    [references/seeds.md](references/seeds.md) says, before the gate.
-6. **Gate.** Run all checks in [references/gate.md](references/gate.md),
-   or its light gate where gate.md, "Light gate", says, before any other
-   run. Only the gate shows that the target is instrumented and reached.
-   If a check fails, fix the harness or the build and run the gate again.
-   Each gate run's row goes into the target file's Gate table as soon as
-   it ends (gate.md, "Record").
-   - If the gate finds a crash, the crash goes to `fuzz-triage` first
-     (gate.md, "No crash in the gate").
-7. **Commit** the harness as `fuzz(harness): <target>`, and record that
-   commit in the `built-from` of each variant step 4 built (build.md,
-   "Commit and record"). Then add the harness to `CAMPAIGN.md`'s
-   Harnesses table.
+6. **Gate.** Follow [references/gate.md](references/gate.md), including
+   "No crash in the gate" for crashes. For other failures, correct the
+   cause and repeat the gate.
+
+   If only target bugs block the gate, commit any pending harness edits
+   as in step 7 before starting the fixes. That keeps the harness out of
+   the fixes' commits.
+7. **Commit** any remaining harness edits as `fuzz(harness): <target>`.
+   When you commit, update `built-from` (build.md, "Commit and record").
+   If the gate already passed, follow gate.md, "Record", for its row.
+   Only after a pass, add or update the Harnesses row in `CAMPAIGN.md`.
 
 ## Done when
 

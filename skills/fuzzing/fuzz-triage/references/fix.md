@@ -57,7 +57,7 @@ unless they start with `.seclab/`:
      Fixed upstream (verdicts.md, "State and Fixed upstream"). Then:
      - If the bug is blocking, use upstream's commit as our fix. Do step
        2, then apply the commit with `git cherry-pick -n <sha>` in place
-       of step 3, and go on with steps 4, 6, 7 and 8; step 5's review is
+       of step 3, and go on with steps 4 and 6–9; step 5's review is
        upstream's. Step 6's commit names the upstream commit.
        - If the commit doesn't apply, as can happen on a base far
          behind, adapt it, and review the adaptation (step 5).
@@ -87,14 +87,8 @@ unless they start with `.seclab/`:
      cause.
    - If no safe fix is possible, follow "When no safe fix is possible"
      below.
-4. **Validate.** All of the checks below must hold; write each result
-   into the bucket's Fix section as it comes in. For a queued bug's
-   fix (`SKILL.md`, Route), run the reproducer, its regression test and
-   the replay checks now. Run the other two checks once for the whole
-   batch, with the gate of every harness that has a bug in it and whose
-   target wasn't set aside; if the batch fails, check its fixes one at a
-   time.
-   The checks:
+4. **Check the fix.** Run these checks for this fix before committing,
+   and write each result into the bucket's Fix section:
    - The reproducer, and the regression test made from it, now pass.
      This check decides.
    - If the harness is unchanged since the inputs were found: on the
@@ -106,20 +100,6 @@ unless they start with `.seclab/`:
      - Another bucket that stops crashing is a duplicate candidate.
        Confirm it by root cause, with its reproducer passing with the fix
        and failing without it (a fix can also mask a bug).
-   - The project's own tests pass. They're project code, so the
-     first-build notice applies to them too.
-   - The harness's gate passes again (`fuzz-harness`'s gate.md): the
-     light gate where its "Light gate" allows it, the full gate
-     otherwise. Its run is also the fix's validation round, at least as
-     long as the schedule's first round (`fuzz-harness`'s gate.md, "The
-     gate run"), and it must run its full time without a crash.
-     - If it hits the bug again, go back to step 3.
-     - If another bug cuts it short, that bug is blocking (`SKILL.md`,
-       "Blocking bugs"): skip or fix it, then run the gate again. Only
-       when it can be neither skipped nor fixed (the harness's target is
-       set aside, or the user of a standalone request doesn't want it
-       fixed now), record "cut short at <bucket> after <n> s" with the
-       gate's `fail` row.
 5. **Review what the patch means.** Passing checks don't make a fix right.
    Answer each question below in the bucket's Fix section, and go back to
    step 3 on any no. Write n/a where a question doesn't apply (e.g. the
@@ -141,11 +121,39 @@ unless they start with `.seclab/`:
    This includes fixes taken from upstream. Corrections use the original
    fix's id. Record the commit in the bucket's Fix section right away.
    Never push it.
-7. **Mark it fixed:** set the bucket's Progress to `fixed-locally`. For a
-   queued bug, Progress stays `queued` until the batch's checks (step 4)
-   pass. The fix counts as mechanically validated until the user reviews
-   the patch (report.md, "Report checkpoint").
-8. **Clean up after the fix:**
+7. **Validate.** For a queued batch or several blocking bugs from one
+   run, finish steps 1–6 for each bug first. Run the shared checks once
+   on the committed code. Record each result in the relevant buckets'
+   Fix sections as it comes in:
+   - Rebuild the fuzz and coverage variants from the committed code and
+     record `built-from` (`fuzz-harness`'s build.md, "Commit and
+     record").
+   - The project's own tests must pass. The first-build notice applies
+     to them too.
+   - Each harness with a bug in this set whose target wasn't set aside
+     must pass its validation gate. The gate is also the validation
+     round: it must run its full time without a crash (`fuzz-harness`'s
+     gate.md, "Light gate" and "The gate run").
+
+   If all checks pass, go to step 8. On failure:
+   - If the tests fail or the same bug recurs, identify the responsible
+     fix and repeat steps 3–6 for that bucket.
+   - Hand new findings to `fuzz-triage`, including "Rule out our own
+     fixes" and "Route". Add any corrections and new blocking fixes to
+     this set through step 6 rather than starting a separate validation.
+   - If a blocker can't be skipped or fixed, record "cut short at
+     <bucket> after <n> s" on the failed row and leave validation
+     incomplete.
+
+   After a repair, retry the shared checks here. Don't repeat a gate
+   that passed during the repair if the result is current and the gate
+   met the required checks and duration (`fuzz-harness`'s gate.md,
+   "Reusing a gate result").
+8. **Mark it fixed:** keep Progress `triaged` or `queued` until step 7
+   passes. Then set Progress to `fixed-locally` for each validated
+   bucket. The fix counts as mechanically validated until the user
+   reviews the patch (report.md, "Report checkpoint").
+9. **Clean up after the fix** (for each validated bucket):
    - If the bucket's original input is missing from the harness's
      persistent corpus (a merge or a sink try left it out while it
      crashed), copy it back. It now runs code the fuzzer couldn't pass

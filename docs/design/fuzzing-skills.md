@@ -213,6 +213,7 @@ A fix is a proposal for the maintainers, so it's kept small and checked:
 - **Minimal, at the root cause, in the project's style,** one commit each, and never a workaround that only hides the crash.
 - **The regression test is the reproducer,** turned into a test in the project's framework, and it must fail before the fix.
 - **Passing the tests isn't enough.** A fix must pass its reproducer, the project's tests and the gate, but many wrong patches do, so every fix also gets a review, and one the user hasn't reviewed is reported as unreviewed.
+- **Commit before the shared gate.** Each fix is committed once its reproducer, regression test, kept-inputs replay and review pass (and a harness blocked only by real target bugs is committed before fixing them), while its bug stays unfixed in the ledger until the project's tests and gate pass. That keeps multiple fixes and harness edits from piling up uncommitted across repeated failures, and lets `base` checks rule out fix-introduced crashes directly.
 
 When the user asks only for triage ("triage these crashes"), the agent stops once the crashes are understood: grouped, each with a verdict and a reproducer. It fixes or reports only when asked.
 

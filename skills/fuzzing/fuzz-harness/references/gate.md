@@ -140,11 +140,14 @@ fuzz binary: the language skill's build.md, "Instrumentation checks".
 
 ## 6. No crash in the gate
 
-A crash on the seeds or anywhere in the gate run fails the gate: write
-its row ("Record"), then hand the crash to `fuzz-triage`. In code that
-was never fuzzed, shallow real bugs are common. A `harness_bug` is fixed
-here. A real bug in the target is **blocking**: handle it as
-`fuzz-triage`'s blocking-bug rule says. Then start the gate again.
+A crash during any check fails the gate. Record the failure before
+handing over the findings together:
+- During fix validation, return them to `fuzz-triage`'s fix.md,
+  "Validate". That step handles the failure and any retry.
+- Otherwise, hand them to `fuzz-triage`. Correct any `harness_bug`
+  before starting target fixes (`SKILL.md`, "Gate"). A fix's validation
+  gate is the retry. Use its result on return. If no validation ran,
+  retry only after the blocker has been addressed.
 
 ## 7. Fast enough
 
