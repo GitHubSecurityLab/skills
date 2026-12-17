@@ -269,20 +269,19 @@ index (Long sessions, above).
    scope coverage in the index: `coverage.py summary` with every target's
    `--scope`.
 
-**The stopping rule** (Settings, `stop_rule`) is develop's budget. In
-autonomous mode, it's 8 hours of develop unless the user sets another,
-such as "3 targets" or "4 hours". Interactive mode has none unless the
-user sets one: the user ends develop at step 1's question. The fixes
-that can wait and the reports come after develop ("Fix and report",
-below), so the budget goes to targets. Each develop pass gets the full
-budget. The first pass starts when Setup ends. A later pass starts when
-an analysis sends work back to develop, and every ranked candidate
-competes again.
+**The stopping rule** (Settings, `stop_rule`) limits when develop can
+pick new targets, not when the session ends. In autonomous mode, it's
+8 hours of develop unless the user sets another budget, such as
+"3 targets" or "4 hours". Interactive mode has none unless the user
+sets one: the user ends develop at step 1's question. Each develop pass
+gets the full budget. The first starts when Setup ends. A later pass
+starts when an analysis sends work back to develop, and every ranked
+candidate competes again.
 - **A time box** ends at a recorded UTC time. When a pass starts, or a
   request resumes one, read the time with `date -u +'%Y-%m-%d %H:%M'`,
   add the box's hours, and record the end in `stop_rule`, such as "8 h of
-  develop per pass (this pass ends 2026-11-26 21:30 UTC)". Before each
-  pick, run the same command and compare.
+  develop per pass (no new targets after 2026-11-26 21:30 UTC)". Before
+  each pick, run the same command and compare.
 - **A number of targets** caps how many targets develop works on in a
   pass.
 - **When the budget is used up,** step 1 picks no other target, only
@@ -311,35 +310,38 @@ with step 1's question, or when develop is done. "Fix and report"
 
 ## Fix and report (after develop)
 
-The fixes that can wait and the reports of develop's bugs come here
-(`fuzz-triage`, "Route"), so develop's budget goes to targets. The step
-comes before every long-run commands checkpoint, so long runs start
-from the fixed build.
+After develop, finish the fixes, reports and preparation for long runs
+even if develop's budget is spent. In autonomous mode, reread
+[references/autonomous.md](references/autonomous.md) and record the
+time develop ended.
 
 1. **Fix** every queued bug with `fuzz-triage`'s fix.md, whose checks
    run once for the whole batch ("Validate"). Triage and route what they
    find, like any finding. Go on once no bug is queued and every batch
    passed its checks.
-2. **Report** every bucket that `fuzz-triage`'s Route sends to report.md
-   and that has no draft yet (Report `-` in Open crashes). That includes
-   the blocking bugs fixed during develop.
-3. **Long-run commands** (below).
+2. **Report** every bucket that `fuzz-triage`'s Route sends to report.md,
+   including blocking bugs fixed during develop. Write missing drafts
+   and finish incomplete ones (`fuzz-triage`'s report.md, "Done when").
+3. **Prepare the long-run commands** (below) for the fixed build.
 
-Before long runs that the user starts while develop continues
-(interactive mode), do step 1 only. The reports wait for the end of
-develop. With a time box, the fixes' time counts toward it.
+If the user wants long-run commands while interactive develop continues,
+do step 1 before preparing them. Those fixes count toward develop's
+time box. Reports still wait until develop ends.
 
 ## Long runs (the user)
 
-At the **long-run commands** checkpoint, prepare one command per harness
-for the user to run in a terminal.
-[references/long-runs.md](references/long-runs.md) says which commit,
-worktree, cores and duration each command uses, and how to record it.
-The agent never starts or monitors the runs unless asked. Add
+At the **long-run commands** checkpoint, prepare and record one command
+per ready harness for the user to run in a terminal
+([references/long-runs.md](references/long-runs.md)). Never start or
+monitor the runs unless asked. For the commands you prepare, add
 "fuzz-campaign: analyze — <run ids>, when they end" to Next actions.
-Once the commands are handed over and nothing else is left to do, the
-campaign waits for the user: take this skill's line off the In progress
-stack.
+
+In autonomous mode, defer long-runs.md's "Hand over" until after
+"Record" and the audit. Reread and follow
+[references/autonomous.md](references/autonomous.md), "Pre-stop audit"
+and "Handover message", even if no harness is ready.
+Once the handover is complete and nothing else is left to do, take this
+skill's line off the In progress stack.
 
 ## Analyze (when the user asks; any session)
 

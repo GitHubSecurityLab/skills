@@ -24,42 +24,56 @@ Then go on without waiting.
 - Take the top candidate at every choice and log it in `decisions.md`.
 - The stopping rule comes from the request: "autonomously, 3 targets"
   means the top 3, and "for 4 hours" means 4 hours of develop. If the
-  request gives none, develop gets the default 8 hours (`SKILL.md`, the
-  stopping rule). Record the rule in Settings (`stop_rule`).
+  request gives none, develop gets the default 8 hours (`SKILL.md`, "The
+  stopping rule"). Record the rule in Settings (`stop_rule`).
 - At the start, the first-build notice becomes a warning that also
   states the stopping rule.
-- Before stopping, check every picked target against the Done when
-  sections of `fuzz-harness` and `fuzz-coverage`, and the target's
-  findings against `fuzz-triage`'s Done when. For a missing item, do the
-  step behind it, or record why it can't be done. Then take
-  fuzz-campaign's line off `CAMPAIGN.md`'s In progress stack.
+- Record in `decisions.md` the UTC time (`date -u +'%Y-%m-%d %H:%M'`)
+  when each develop pass starts and ends, and when "Fix and report"
+  ends, before preparing the long-run commands.
 - The safety rules (`SKILL.md`) still apply.
 - Never wait for input. When a decision truly needs the user (for example,
   no safe fix exists), record it as `needs-decision` and move on.
-- Long runs: when develop is done, do `SKILL.md`'s "Fix and report",
-  then give the long-run commands and stop. The status stays `running`:
-  only the user ends a campaign. Never poll or sleep for the runs; the
-  user runs them and asks for the analysis.
-- Record in `decisions.md` the UTC time (`date -u +'%Y-%m-%d %H:%M'`)
-  when each develop pass starts and ends, and when "Fix and report"
-  ends. The handover message (below) says how long each took, since
-  "Fix and report" runs past develop's budget.
-- The message that hands over the long-run commands starts with the
-  base and what it means for the results:
-  - the base, how far it's behind and the latest release, as recorded in
-    `decisions.md` at Setup;
-  - how many findings upstream had already fixed (Fixed upstream in
-    their bucket files);
-  - the targets set aside because upstream's fix couldn't be adapted to
-    the base;
-  - if the base isn't the latest release, how to fuzz that instead: a new
-    campaign on it, which only the user starts (new-release.md).
-- The handover message also lists what waits for the user:
-  - each report draft that waits at its checkpoint (`fuzz-triage`'s
-    report.md, "Report checkpoint"), with its open points, such as
-    severity choices or a fix upstream but unreleased;
-  - how to review them: ask to review the report drafts;
-  - the findings in Progress `needs-decision` or State
-    `needs investigation`.
 - Keep tool output short (tails, summaries) to save context, except
   `init.py`'s, which is read in full.
+
+## Pre-stop audit
+
+Before handing over, check the ledger against the files:
+
+- **Targets:** each picked target's Status matches `CAMPAIGN.md` and
+  is no longer `develop`. Check the Done when sections of `fuzz-harness`
+  and `fuzz-coverage`, or the recorded reason for a `set-aside` target.
+- **Findings:** check `fuzz-triage`, "Done when", for every finding.
+  Follow `fuzz-triage`, "Route", to check the applicable Done when
+  sections of `fuzz-triage`'s fix.md and `fuzz-triage`'s report.md for
+  each bucket, not just those with drafts. None stays `queued`.
+- **Long runs:** check the gate record and prepared command for each
+  ready harness (long-runs.md, "Long-run commands"). If repairs changed
+  the launch commit, prepare and record fresh commands in `CAMPAIGN.md`
+  before handing them over.
+
+Do the step behind any missing item. If blocked, record why and tell
+the user what remains. Log the result in one line in `decisions.md`.
+
+## Handover message
+
+Start with the base and what it means for the results:
+
+- **Base:** give the exact commit SHA, branch or tag, lag behind the
+  default branch and latest release from Setup. Count the findings
+  already fixed upstream and name any targets set aside because the
+  fix couldn't be adapted to the base. If the base isn't the latest
+  release, tell the user to ask for a new campaign on that release
+  (new-release.md) to try it instead.
+- **Time:** give separate durations for develop and "Fix and report"
+  from `decisions.md`.
+- **Review:** list each draft waiting at its checkpoint with its open
+  points, such as an unreleased fix or a missing reporting channel.
+  Tell the user to ask to review the report drafts. List findings in
+  Progress `needs-decision` or State `needs investigation`.
+- **Commands:** include each prepared command and the operating notes
+  in long-runs.md, "Hand over".
+
+Stop after handover. The status stays `running`: only the user ends
+the campaign. Don't wait for the runs; the user asks for the analysis.
