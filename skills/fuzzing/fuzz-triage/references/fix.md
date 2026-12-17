@@ -74,12 +74,25 @@ unless they start with `.seclab/`:
 2. **The regression test is the bug's reproducer** from
    `crashes/<bucket>/` (`SKILL.md`, "Write the reproducer"). Run it as
    the language skill's regression.md, "The bug's reproducer", says: it
-   must fail on the current code. Turn it into a test in the project's
-   own framework and style, named after the bug.
-   - If the project is C/C++, its tests build with sanitizers
-     (`fuzz-c-cpp`'s regression.md, "Sanitizer build for the tests").
-     Memory bugs often don't fail without sanitizers; the test's comment
-     says so.
+   must fail on the current code.
+
+   Before editing, check once per batch that the project's existing
+   tests build in the configuration you'll use. Reuse a current build
+   if available. Follow `fuzz-harness`'s build.md for the first-build
+   notice, installs and changes to build files.
+
+   For C/C++, build the tests with sanitizers (`fuzz-c-cpp`'s
+   regression.md, "Sanitizer build for the tests"). Memory bugs often
+   don't fail without sanitizers; the test's comment says so.
+
+   Turn the reproducer into a test in the project's own framework and
+   style, named after the bug. Include it in the normal test build and
+   use the project's test runner even when running just this test.
+
+   If the environment blocks the test build or run at any step, record
+   the command and reason in each affected bucket's Fix section. Tell
+   the user why validation is incomplete. Report standalone checks
+   separately: they don't show that the project builds and runs the test.
 3. **Write the fix.** Keep it minimal and at the root cause: the missing
    or wrong check, the incorrect size computation, the unsafe API use.
    Fixing only the line that crashed isn't enough. Follow the project's
@@ -130,16 +143,18 @@ unless they start with `.seclab/`:
    - Rebuild the fuzz and coverage variants from the committed code and
      record `built-from` (`fuzz-harness`'s build.md, "Commit and
      record").
-   - The project's own tests must pass. The first-build notice applies
-     to them too.
+   - Run the project's full test suite. Confirm that it passed and
+     ran every new regression test.
    - Each harness with a bug in this set whose target wasn't set aside
      must pass its validation gate. The gate is also the validation
      round: it must run its full time without a crash (`fuzz-harness`'s
      gate.md, "Light gate" and "The gate run").
 
    If all checks pass, go to step 8. On failure:
-   - If the tests fail or the same bug recurs, identify the responsible
-     fix and repeat steps 3–6 for that bucket.
+   - If the suite missed a new regression test, correct its integration
+     and repeat steps 4–6 for that bucket.
+   - If the changes broke the build or tests, or the same bug recurs,
+     identify the responsible fix and repeat steps 3–6 for that bucket.
    - Hand new findings to `fuzz-triage`, including "Rule out our own
      fixes" and "Route". Add any corrections and new blocking fixes to
      this set through step 6 rather than starting a separate validation.
