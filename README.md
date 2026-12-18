@@ -9,6 +9,7 @@ already have: GitHub Copilot CLI, Claude Code or OpenAI Codex.
 |---|---|
 | [Fuzzing](#fuzzing) | Run a whole fuzzing campaign on C/C++, Java or JavaScript/TypeScript source code, from choosing targets to reporting the bugs found. |
 | [Threat modeling](#threat-modeling) | Map where untrusted data enters a project and which dangerous operations it reaches. |
+| [Vulnerability report triage](#vulnerability-report-triage) | Check private vulnerability reports against the code, find duplicates and draft replies for maintainers. |
 
 ## Install
 
@@ -114,6 +115,42 @@ How the fuzzing skills work and why: [design document](docs/design/fuzzing-skill
 `security-threat-model` maps what's untrusted, where it enters and which
 dangerous operations it reaches, in `.seclab/threat-model.md`. The fuzzing
 skills use it to pick targets. Ask for "Threat model this repo".
+
+## Vulnerability report triage
+
+`pvr-triage` helps maintainers with GitHub private vulnerability reports:
+it checks each claim against the affected code, assesses severity and
+policy compliance, flags duplicates, ranks an inbox and drafts replies.
+Ask to "assess GHSA-xxxx-xxxx-xxxx in owner/repo", "triage our
+vulnerability reports in owner/repo" or "draft a reply to this report".
+It needs Python 3.9+ and the GitHub CLI (`gh`), signed in with access to
+the reports and the code. GitHub shows all of a repository's reports only
+to its admins and security managers, and only to a classic token with the
+`repo` scope or a fine-grained token with "Repository security advisories"
+read access. In a codespace, `gh` uses the codespace's own `GITHUB_TOKEN`
+by default, which can't read them. GitHub leaves out reports you can't see
+without an error, so the agent tells you when the list may be incomplete.
+When reports arrive in a separate repository from the code, it finds the
+code repository from the report and asks if that's unclear; to choose it
+yourself, add `--source-repo owner/code` to the request.
+
+It only reads from GitHub: you make the decisions and send the replies.
+Assessments, triage reports and reply drafts go to
+`~/.local/state/pvr-triage` (or `$XDG_STATE_HOME/pvr-triage`); to keep
+them elsewhere, outside any repository checkout, set `PVR_REPORT_DIR`.
+The helper refuses to write where other users could read the drafts or
+replace the directory; if it does, it names the directory to fix
+(`chmod 700`, or `chmod go-w` on one above), or you can choose another.
+On Windows it writes only inside your user profile.
+Report text and code excerpts go to your agent's model, so use one
+approved for private reports.
+
+To mark an assessment reviewed, run the `review` command the agent gives
+you in a terminal you opened yourself, and check the three files it names
+before you confirm; if they change before you do, it refuses. When you
+ask for replies to several reports at once, the agent uses only reports
+you've reviewed. The command refuses to run in an AI agent's session, so
+the agent can't approve its own drafts.
 
 ## Safety
 

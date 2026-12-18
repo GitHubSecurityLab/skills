@@ -1,7 +1,7 @@
 {
   "name": "seclab-skills",
   "version": "0.1.0",
-  "description": "Security research and vulnerability discovery skills from GitHub Security Lab. First topic: fuzzing campaigns for C/C++, Java and JavaScript/TypeScript.",
+  "description": "Security research and vulnerability discovery skills from GitHub Security Lab. Topics: fuzzing campaigns for C/C++, Java and JavaScript/TypeScript; threat modeling; triage of private vulnerability reports.",
   "author": {
     "name": "GitHub Security Lab",
     "url": "https://securitylab.github.com"
@@ -28,6 +28,7 @@
     "./skills/fuzzing/fuzz-harness",
     "./skills/fuzzing/fuzz-java",
     "./skills/fuzzing/fuzz-js",
-    "./skills/fuzzing/fuzz-triage"
+    "./skills/fuzzing/fuzz-triage",
+    "./skills/pvr-triage"
   ]
 }
