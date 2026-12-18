@@ -26,11 +26,14 @@ Then go on without waiting.
   means the top 3, and "for 4 hours" means 4 hours of develop. If the
   request gives none, develop gets the default 8 hours (`SKILL.md`, "The
   stopping rule"). Record the rule in Settings (`stop_rule`).
-- At the start, the first-build notice becomes a warning that also
-  states the stopping rule.
-- Record in `decisions.md` the UTC time (`date -u +'%Y-%m-%d %H:%M'`)
-  when each develop pass starts and ends, and when "Fix and report"
-  ends, before preparing the long-run commands.
+- At the start, the first-build notice becomes a warning. State the
+  develop budget and where the request ends: normally you prepare
+  commands for the user and stop. Don't promise hours the host can't
+  provide or make up a shortfall with long runs.
+- In `decisions.md`, record the UTC time (`date -u +'%Y-%m-%d %H:%M'`)
+  when entering and leaving develop and "Fix and report". Close the
+  interval on interruption, with the reason, and open a new one on
+  return. Setup isn't develop. Compaction alone isn't a phase change.
 - The safety rules (`SKILL.md`) still apply.
 - Never wait for input. When a decision truly needs the user (for example,
   no safe fix exists), record it as `needs-decision` and move on.
@@ -41,6 +44,7 @@ Then go on without waiting.
 
 Before handing over, check the ledger against the files:
 
+- **Request:** check Settings' `request` and the reason develop ended.
 - **Targets:** each picked target's Status matches `CAMPAIGN.md` and
   is no longer `develop`. Check the Done when sections of `fuzz-harness`
   and `fuzz-coverage`, or the recorded reason for a `set-aside` target.
@@ -49,12 +53,13 @@ Before handing over, check the ledger against the files:
   sections of `fuzz-triage`'s fix.md and `fuzz-triage`'s report.md for
   each bucket, not just those with drafts. None stays `queued`.
 - **Long runs:** check the gate record and prepared command for each
-  ready harness (long-runs.md, "Long-run commands"). If repairs changed
-  the launch commit, prepare and record fresh commands in `CAMPAIGN.md`
-  before handing them over.
+  ready harness (long-runs.md, "Long-run commands"). A prepared run has
+  `spec.json` but no `meta.json`. Never start it to check it. If repairs
+  changed the launch commit, prepare and record fresh commands.
 
-Do the step behind any missing item. If blocked, record why and tell
-the user what remains. Log the result in one line in `decisions.md`.
+Do the step behind any missing item within the request. If blocked,
+record why and tell the user what remains. Log the result in one line
+in `decisions.md`.
 
 ## Handover message
 
@@ -66,8 +71,10 @@ Start with the base and what it means for the results:
   fix couldn't be adapted to the base. If the base isn't the latest
   release, tell the user to ask for a new campaign on that release
   (new-release.md) to try it instead.
-- **Time:** give separate durations for develop and "Fix and report"
-  from `decisions.md`.
+- **Time:** say why develop ended and how much budget was left at the
+  cutoff or early stop. Sum the recorded intervals for develop and
+  "Fix and report" separately. Report missing times as unknown. Don't
+  count time since the prompt or time spent on long runs as develop.
 - **Review:** list each draft waiting at its checkpoint with its open
   points, such as an unreleased fix or a missing reporting channel.
   Tell the user to ask to review the report drafts. List findings in
@@ -75,5 +82,5 @@ Start with the base and what it means for the results:
 - **Commands:** include each prepared command and the operating notes
   in long-runs.md, "Hand over".
 
-Stop after handover. The status stays `running`: only the user ends
-the campaign. Don't wait for the runs; the user asks for the analysis.
+End the request after handover, even on Autopilot. The campaign stays
+`running` for the user's next request.

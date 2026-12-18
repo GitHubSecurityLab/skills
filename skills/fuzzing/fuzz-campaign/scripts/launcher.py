@@ -1370,11 +1370,30 @@ def refuse_live(run_id: str, rdir: str, workspace: str) -> None:
         raise LauncherError("run %s is still running (%s); pick a new id" % (run_id, meta.get("state", "")))
 
 
+def check_long_run_start(workspace: str, run_id: str, detach: bool) -> None:
+    """Catch accidental launches during autonomous handover, not authenticate the caller."""
+    if not detach and sys.stdin is not None and sys.stdin.isatty():
+        return
+    try:
+        with open(os.path.join(workspace, "CAMPAIGN.md"), encoding="utf-8") as ledger:
+            modes = re.findall(r"^\s*\|\s*autonomy\s*\|([^|\n]*)\|", ledger.read(), re.M)
+    except FileNotFoundError:
+        return  # Standalone launcher, no campaign.
+    if len(modes) != 1 or modes[0].strip() != "interactive":
+        raise LauncherError(
+            "long run %s requires the user's foreground terminal; "
+            "hand over the prepared command and stop, don't retry" % run_id
+        )
+
+
 def cmd_start(args) -> int:
     workspace = os.path.abspath(args.workspace or default_workspace())
+    original_id = ""
     if args.spec:
         spec = read_json(args.spec)
         if args.id and isinstance(spec, dict):
+            if isinstance(spec.get("id"), str):
+                original_id = spec["id"]
             spec["id"] = args.id
         check_spec(spec)
     else:
@@ -1386,21 +1405,25 @@ def cmd_start(args) -> int:
     rdir = run_dir(workspace, spec["id"])
     check_rerun_paths(spec, rdir)
     refuse_live(spec["id"], rdir, workspace)
+    if os.path.exists(os.path.join(rdir, "meta.json")):
+        raise LauncherError("run %s has already started (%s); pick a new id" % (spec["id"], rdir))
+    # Self-ending jobs such as merge-h-long1 can include the source run's id.
+    long_run = spec.get("timeout") is None and any(
+        is_long_run(name, spec["harness"]) for name in (original_id, spec["id"])
+    )
+    if getattr(args, "prepare", False):
+        os.makedirs(rdir, exist_ok=True)
+        write_json(os.path.join(rdir, "spec.json"), spec)
+        say("prepared %s; %s:" % (spec["id"], "hand this command to the user" if long_run else "start it with"))
+        say("  " + shlex.join(["python3", os.path.abspath(__file__), "--workspace", workspace, "start", "--spec", os.path.join(rdir, "spec.json")]))
+        return 0
+    if long_run:
+        check_long_run_start(workspace, spec["id"], args.detach)
     if args.detach and process_identity(os.getpid()) in (None, UNKNOWN):
         raise LauncherError(
             "process identities can't be read here (a sandbox?): status, wait and stop couldn't tell a detached "
             "run from a reused PID. Run it in the foreground, without --detach"
         )
-    if getattr(args, "prepare", False):
-        if os.path.exists(os.path.join(rdir, "meta.json")):
-            raise LauncherError("run %s has already started (%s); pick a new id" % (spec["id"], rdir))
-        os.makedirs(rdir, exist_ok=True)
-        write_json(os.path.join(rdir, "spec.json"), spec)
-        say("prepared %s; start it with:" % spec["id"])
-        say("  " + shlex.join(["python3", os.path.abspath(__file__), "--workspace", workspace, "start", "--spec", os.path.join(rdir, "spec.json")]))
-        return 0
-    if os.path.exists(os.path.join(rdir, "meta.json")):
-        raise LauncherError("run %s has already started (%s); pick a new id" % (spec["id"], rdir))
     wanted = len(spec["copies"])
     meta = {
         "id": spec["id"],
@@ -1789,6 +1812,8 @@ a JVM), unless the caller ignores INT or HUP (nohup). Stopping, and the end
 of a copy, signal the copy's process group: a process that leaves it
 (setsid, a daemon) isn't stopped.
 Run ids are never reused: a retry takes the next number, which next-id prints.
+In an autonomous campaign, prepare long runs for the user. Starting one
+requires a foreground terminal, not --detach or redirected input.
 
 exit status:
   a single-copy self-ending run returns its command's status (124 if it

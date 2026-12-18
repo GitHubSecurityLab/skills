@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "skills", "fuzzing", "fuzz-campaign", "scripts", "launcher.py")
@@ -519,6 +520,59 @@ class IdAndCpuTests(LauncherTestCase):
         self.assertIn(os.path.join(rdir, "spec.json"), out.replace("'", ""))
         code, out, _ = self.run_main("start", "--spec", os.path.join(rdir, "spec.json"))
         self.assertIn("h-long2: failed", out)
+
+    def test_autonomous_long_run_stops_at_handover(self):
+        with open(os.path.join(self.ws, "CAMPAIGN.md"), "w") as handle:
+            handle.write("## Settings\n| autonomy | autonomous |\n| stop_rule | 16 h of develop |\n")
+        run_id = "h-long1"
+        code, out, err = self.run_main(
+            "start", "--prepare", "--id", run_id, "--harness", "h", "--time", "60", "--", "touch", "{run}/started",
+        )
+        self.assertEqual(code, 0, err)
+        rdir = self.rdir(run_id)
+        start = shlex.split(out.splitlines()[-1])
+        self.assertNotIn(run_id, self.cli("status", "--all", check=True).stdout)
+        for extra in (["--detach"], [], ["--id", "retry"]):
+            with self.subTest(extra=extra):
+                result = subprocess.run(start + extra, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, lc.EXIT_USAGE, result)
+                self.assertIn("hand over", result.stderr)
+                self.assertEqual(os.listdir(rdir), ["spec.json"])
+                self.assertFalse(os.path.exists(self.rdir("retry")))
+
+        with mock.patch.object(sys, "stdin") as terminal:
+            terminal.isatty.return_value = True
+            code, _, err = self.run_main("start", "--spec", os.path.join(rdir, "spec.json"))
+        self.assertEqual(code, 0, err)
+        self.assertTrue(os.path.isfile(os.path.join(rdir, "started")))
+
+    def test_autonomous_guard_does_not_confuse_replays_with_long_runs(self):
+        with open(os.path.join(self.ws, "CAMPAIGN.md"), "w") as handle:
+            handle.write("## Settings\n| autonomy | autonomous |\n")
+        with mock.patch.object(sys, "stdin") as terminal:
+            terminal.isatty.return_value = True
+            code, _, err = self.run_main("start", "--detach", "--id", "h-long-2", "--harness", "h", "--", "true")
+        self.assertEqual(code, lc.EXIT_USAGE, err)
+        self.assertFalse(os.path.exists(self.rdir("h-long-2")))
+        for run_id, limit in (("cov-h-long1", "--timeout"), ("r1-h", "--time")):
+            code, _, err = self.run_main("start", "--id", run_id, "--harness", "h", limit, "10", "--", "true")
+            self.assertEqual(code, 0, err)
+            self.assertIsNotNone(self.meta(run_id)["ended"])
+
+    def test_unattended_long_start_requires_unambiguous_interactive_mode(self):
+        ledger = os.path.join(self.ws, "CAMPAIGN.md")
+        args = ("start", "--id", "h-long1", "--harness", "h", "--time", "60", "--", "true")
+        for rows in ("", "| autonomy | interactive |\n| autonomy | autonomous |"):
+            with open(ledger, "w") as handle:
+                handle.write("## Settings\n" + rows + "\n")
+            result = self.cli(*args, stdin=subprocess.DEVNULL)
+            self.assertEqual(result.returncode, lc.EXIT_USAGE, result)
+            self.assertFalse(os.path.exists(self.rdir("h-long1")))
+        with open(ledger, "w") as handle:
+            handle.write("## Settings\n|autonomy|interactive|\n")
+        result = self.cli(*args, stdin=subprocess.DEVNULL)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNotNone(self.meta("h-long1")["started"])
 
     def test_rerun_modes_are_refused_in_a_path_with_a_space(self):
         # The test workspace has a space ("my repo").

@@ -102,8 +102,8 @@ Ask in plain language:
 If the agent picks another skill, name the one you want, e.g. "Use
 fuzz-triage on these crashes."
 
-For long runs, the agent hands you a command to run in a terminal; when
-it ends, ask the agent to analyze it. The work goes to `.seclab/` in the
+For long runs, the agent hands you a command to run in a foreground
+terminal; when it ends, ask the agent to analyze it. The work goes to `.seclab/` in the
 project (kept out of git) and to commits on a local `seclab/fuzz-<date>`
 branch, so a later session can resume it. When the agent compacts a long
 conversation, the plugin's hooks make it load the skills it was working
@@ -114,10 +114,12 @@ To run unattended, ask to "fuzz this project autonomously", optionally
 with a limit, such as "3 targets" or "for 4 hours". The agent then
 tells you how to give it full permissions: in the session, or by a
 restart in Claude Code. Do this only in a codespace or VM without push
-credentials. Without a limit, the agent takes on new targets for 8
-hours. The limit covers the work on targets; the agent then fixes the
-remaining bugs and drafts the reports, so the session runs longer. The
-drafts wait for your review: ask to review the report drafts.
+credentials. The agent stops taking on new targets when it reaches
+the limit (8 hours by default). If it stops earlier, it explains why.
+The agent then fixes the remaining bugs and drafts reports for your
+review. This work can take the session past the limit.
+The campaign limit doesn't set the duration of long runs or give
+the agent permission to start them.
 
 How the fuzzing skills work and why: [design document](docs/design/fuzzing-skills.md).
 

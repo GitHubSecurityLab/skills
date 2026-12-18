@@ -303,9 +303,10 @@ def message(state, left, ledger_text):
                          "loaded%s;" % (name, path, part))
         else:
             lines.append("- load the skill %s, with the skill tool or by reading %s in full%s;" % (name, path, part))
-    lines.append("Then re-read the working file named in the last line of CAMPAIGN.md's In progress section, "
-                 "the references of that step and the language skill's files it uses, and continue that step. "
-                 "If the user ended this work, empty that section instead.")
+    lines.append("Check the user's latest request and restrictions against CAMPAIGN.md's In progress section. "
+                 "If the user ended this work, empty that section instead of resuming it. "
+                 "Otherwise re-read the working file, references and language skill files for the last step "
+                 "and continue only if the request still covers it.")
     if not state["rules_sent"]:
         state["rules_sent"] = True
         lines.append("\nThe safety rules, which apply at every step:\n" + safety_rules())

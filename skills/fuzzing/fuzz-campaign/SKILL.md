@@ -15,31 +15,28 @@ This skill runs the campaign: it decides the order of steps, keeps the
 ledger, and asks the user at the points where a wrong call is expensive.
 
 **Run every step** this skill gives for the request; skip one only when the user asks. Later steps rely on what earlier ones measured and recorded, so a skipped step makes later results wrong, not the work faster.
-A step that names a skill runs by invoking it: that skill holds the
-step's method and commands. The request's limits (targets, time,
-autonomous mode) decide when develop stops, not which steps run.
+A full campaign request ends at handover. "Develop only" ends before
+"Fix and report". A status question asks for an answer, not more work.
 
-- **Invoking a skill** loads its instructions with the agent's skill
-  mechanism; it isn't a new agent. Name the one step you need (e.g.
-  `fuzz-coverage`, measure only). The skill does that step, writes its
-  evidence and returns here; continue with this skill's next step.
+- **Invoke each skill a step names.** This loads its instructions, not
+  a new agent. Name the step you need (e.g. `fuzz-coverage`, measure
+  only). The skill records its evidence and returns here.
 - **Long sessions:** a compaction drops the files you read and the
   detail of what you did, and agents keep few or none of the skills you
   invoked. After one, run `init.py` again for its safety rules, reread
   `CAMPAIGN.md`, invoke again the skills its In progress stack names
   whose instructions are gone or cut short, reread the working file and
-  the references of the innermost step, and continue that step, without
-  Start or resume's routing. Where the plugin's hooks run, they ask for
-  this before any other tool call. A new session starts at Start or
-  resume, below.
+  the references of the innermost step, and continue that step within
+  the recorded request. A checkpoint or automatic continuation can't
+  extend it. Only a new session goes through Start or resume again.
 
 ```
 Setup:      setup card (notice, branch, base, install plan) -> baseline replays started -> threat model
             -> recon, ranking on the finished baseline -> targets
 Develop:    per target: harness + gate -> inner loop (fuzz-coverage) -> ready for a long run
 Fix+report: after develop: queued fixes as one batch -> reports
-Long runs:  the agent prepares commands; the user runs them (fire and forget)
-Analyze:    phase 1 on the run's builds (check, triage) -> phase 2 on the current build
+Handover:   the agent prepares commands and stops; the user runs them
+Analyze:    on request: phase 1 on the run's builds (check, triage) -> phase 2 on the current build
             (fix, report, merge, measure, sort) -> develop again or long runs again
 Crash path: any time: triage -> harness_bug: fix harness | blocking bug: fix | the rest waits (Route)
 End:        when the user says so: upstreaming and summary
@@ -101,8 +98,8 @@ it's short, and every rule in it applies. Then:
   `fuzz-harness`'s gate.md, "Reusing a gate result".
 - Status `finished`: offer a new campaign on a new release
   ([references/new-release.md](references/new-release.md)).
-- Status `running`: **Resume** (below). If long runs have ended without
-  analysis, offer to analyze them.
+- Status `running`: **Resume** (below) for the requested work only.
+  Offer to analyze ended runs; don't assume consent.
 
 The ledger format is in [references/ledger.md](references/ledger.md).
 Write each result into the ledger as soon as you have it, not at the end
@@ -111,12 +108,12 @@ stack" says. This skill's own line:
 - **goes in** once `CAMPAIGN.md` exists. For a new campaign on a new
   release, it goes into the new ledger new-release.md writes, not the
   `finished` one;
-- **comes out** when the long-run commands are handed over, at
-  Finishing, or when a single-step request is done.
+- **comes out** when the request ends, even if the campaign stays `running`.
 
 ## Resume
 
-1. Read only the index, `CAMPAIGN.md`.
+1. Read the index, `CAMPAIGN.md`. For a status question, check only
+   the requested state, answer and stop. Don't resume work.
 2. Check the state:
    - Branch and base commit: `init.py` refuses a checkout that isn't on
      the ledger's branch, or whose history doesn't contain the ledger's
@@ -125,7 +122,7 @@ stack" says. This skill's own line:
      Long runs table.
    - Rebuild stale or missing builds (`fuzz-harness`'s build.md, "Before
      reusing builds").
-3. Continue from **Next actions**.
+3. Take only the **Next actions** the user requested. If none apply, stop.
 
 ## Reads
 
@@ -233,9 +230,8 @@ unless they start with `.seclab/`:
 
 ## Develop
 
-Repeat until the stopping rule (below) or the user ends develop, or
-step 1 has nothing left to pick. Start each iteration by re-reading the
-index (Long sessions, above).
+Reread the index at each iteration. A plateau concerns one harness.
+Return to step 1 to decide whether develop is over.
 
 1. **Pick the next target.** The first is the ranking's top
    ([references/targets.md](references/targets.md), "Rank all
@@ -244,11 +240,16 @@ index (Long sessions, above).
    - the best remaining action on the current harness;
    - the top new targets the stopping rule (below) allows.
 
-   Interactive mode shows the choice. Without a budget, it asks before
-   each new target instead, except right after the targets checkpoint:
-   "Next: <target>, because <reason>. Or end develop?" If the user ends
-   develop, it ends as with a used-up budget (below), then "Fix and
-   report" and the long-run commands follow.
+   **Before ending early** for lack of work, check the whole ranking and
+   the target notes. If useful work remains within the request, don't
+   end develop. Otherwise record why in `decisions.md`, including why
+   you ruled out the best remaining option, if any. Distinguish blocked,
+   out-of-scope and unassessed work from work done.
+
+   Interactive mode shows the choice. Without a budget, ask before each
+   new target except right after the targets checkpoint: "Next: <target>,
+   because <reason>. Or end develop?" A user ending develop has the same
+   effect as a used-up budget (below).
 2. **Harness.** Invoke `fuzz-harness` to write or extend the harness and
    pass the gate.
 3. **Inner loop.** Invoke `fuzz-coverage`. It returns when no action on the
@@ -276,21 +277,20 @@ sets one: the user ends develop at step 1's question. Each develop pass
 gets the full budget. The first starts when Setup ends. A later pass
 starts when an analysis sends work back to develop, and every ranked
 candidate competes again.
-- **A time box** ends at a recorded UTC time. When a pass starts, or a
-  request resumes one, read the time with `date -u +'%Y-%m-%d %H:%M'`,
-  add the box's hours, and record the end in `stop_rule`, such as "8 h of
-  develop per pass (no new targets after 2026-11-26 21:30 UTC)". Before
-  each pick, run the same command and compare.
+- **A time box** ends at a recorded UTC time. At the start of develop,
+  read `date -u +'%Y-%m-%d %H:%M'`, add the budget and record the cutoff
+  in `stop_rule`. Check the clock before each pick. Keep the cutoff
+  through compaction and interruptions unless the user changes it.
 - **A number of targets** caps how many targets develop works on in a
   pass.
 - **When the budget is used up,** step 1 picks no other target, only
   the current harness's remaining actions. Develop ends when none is
   left.
 
-A harness that finishes develop is ready for a long run. Offer the
-long-run commands for the harnesses that are ready, whenever it fits:
-with step 1's question, or when develop is done. "Fix and report"
-(below) comes first.
+Record why develop ended. For **develop only**, leave outstanding work
+in Next actions, report any blockers and unused budget, and stop.
+Otherwise follow "Fix and report". In interactive mode, offer commands
+for ready harnesses with step 1's question if useful.
 
 - **Launch worktrees are read-only:** never change a worktree a run
   lists. Long runs use their own worktree, so develop changes the
@@ -309,10 +309,9 @@ with step 1's question, or when develop is done. "Fix and report"
 
 ## Fix and report (after develop)
 
-After develop, finish the fixes, reports and preparation for long runs
-even if develop's budget is spent. In autonomous mode, reread
-[references/autonomous.md](references/autonomous.md) and record the
-time develop ended.
+For a full campaign request, finish this step even if develop's budget
+is spent. In autonomous mode, reread
+[references/autonomous.md](references/autonomous.md).
 
 1. **Fix** every queued bug with `fuzz-triage`'s fix.md, whose checks
    run once for the whole batch ("Validate"). Triage and route what they
@@ -331,16 +330,13 @@ time box. Reports still wait until develop ends.
 
 At the **long-run commands** checkpoint, prepare and record one command
 per ready harness for the user to run in a terminal
-([references/long-runs.md](references/long-runs.md)). Never start or
-monitor the runs unless asked. For the commands you prepare, add
-"fuzz-campaign: analyze — <run ids>, when they end" to Next actions.
+([references/long-runs.md](references/long-runs.md)). Add to Next actions:
+"fuzz-campaign: analyze — <run ids>, after they end and the user asks".
 
-In autonomous mode, defer long-runs.md's "Hand over" until after
-"Record" and the audit. Reread and follow
+In autonomous mode, audit before "Hand over". Reread and follow
 [references/autonomous.md](references/autonomous.md), "Pre-stop audit"
 and "Handover message", even if no harness is ready.
-Once the handover is complete and nothing else is left to do, take this
-skill's line off the In progress stack.
+Handover completes the autonomous request. Don't wait for the runs.
 
 ## Analyze (when the user asks; any session)
 
@@ -371,8 +367,8 @@ them out of the fuzzing totals.
 ## Finishing
 
 The campaign is `finished` when the user says so, or when the user agrees
-after an analysis that finds no further work. Develop running out of
-actions isn't the end: it leads to long runs and their analysis.
+after an analysis that finds no further work. Handover isn't the end of
+the campaign.
 
 1. Upstreaming: [references/upstreaming.md](references/upstreaming.md).
    It can also run earlier, on request.
@@ -425,12 +421,13 @@ actions isn't the end: it leads to long runs and their analysis.
   "The hold-back rule".
 - Keep the caps in Settings: memory and per-input timeout.
 - No `sudo` or system settings changes outside a disposable environment.
-- Never stop or restart a long run the user started, unless they ask.
+- Long runs belong to the user. Starting, restarting, monitoring or
+  analyzing one needs a separate explicit request, not just autonomy
+  or a budget. Never stop a user-started run unless asked.
 - Run anything that executes fuzzed input only through `launcher.py`,
   with the command from the language skill's run.md or triage.md. That
-  includes fuzzing however briefly, replays, reproductions, merges and
-  fix checks. Builds, installs and the project's own tests run outside
-  the launcher.
+  includes brief runs, replays, reproductions, merges and fix checks.
+  Builds, installs and the project's own tests run outside the launcher.
 - If you start a sub-agent, put these rules first in its prompt.
 
 ### The hold-back rule
@@ -472,9 +469,10 @@ fork. Harnesses are shared only through upstreaming
 
 ## Done when
 
-- The user ended the campaign, upstreaming ran, the worktrees kept for
-  reuse are removed, the summary is in the index and shown to the user,
-  and the In progress stack is empty.
+- **Request:** the work is handed over or a blocker reported.
+- **Campaign:** the user ended it, upstreaming ran, the worktrees kept
+  for reuse are removed, the summary is in the index and shown to the
+  user, and the In progress stack is empty.
 
 ## Pitfalls and shortcuts to reject
 

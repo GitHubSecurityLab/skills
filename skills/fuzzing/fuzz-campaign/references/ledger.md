@@ -59,7 +59,7 @@ Rules:
 # Fuzzing campaign: <project>
 
 Resume in a new session: invoke `fuzz-campaign`, which runs `init.py`.
-Then do the first Next action; each reads `skill: step — target or detail`.
+Next actions are pending work, not permission to do it.
 
 - **Status:** standalone | running | finished
 - **Base commit:** <sha> (<branch or tag>), chosen <date>
@@ -76,6 +76,7 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
 ## Settings
 | Setting | Value |
 |---|---|
+| request | none |
 | autonomy | interactive |
 | report_format | advisory |
 | stop_rule | none: ask before each new target |
@@ -130,7 +131,7 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
 |---|---|---|---|---|---|---|---|---|
 | png_read-long1 | png_read | `python3 .../launcher.py start --spec ...` | worktree 3f2a9c1 | 14 | 24 h | finished | 2 | phase 1 |
 
-- State: from `launcher.py status`.
+- State: `prepared` until started, then from `launcher.py status`.
 - Analysis: `no`, `phase 1` or `done` (`fuzz-campaign`'s analyze.md).
 
 ## Next actions
@@ -177,17 +178,22 @@ The rules:
   lines, from a session that stopped mid-step or a request the user
   changed, deal with them before adding the skill's line:
   - status `running`: move them to the top of Next actions, marked
-    unfinished, innermost first. Resume then continues each from the
-    stage or step its line names, so an interrupted fix finishes before
-    the coverage work that led to it;
+    unfinished, innermost first. When the user resumes that work,
+    finish an interrupted step before the one that called it;
   - status `standalone` or `finished`: drop them, and tell the user what
     was unfinished. Their results are in the working files.
-- **The request's mode and budget:** when a user's request starts a
-  skill (not when a skill invokes it, and not after a compaction), set
-  Settings' `autonomy` from that request as you add the skill's line,
-  whatever the ledger says: `autonomous` only if the request asks for
-  it. For `fuzz-campaign`, also set `stop_rule`: the budget the request
-  gives, or its mode's default (`fuzz-campaign`, "The stopping rule").
+- **The user's request:** when adding the outermost skill, record the
+  requested work, where to stop and any restrictions in Settings'
+  `request` (e.g. "develop only; stop before Fix and report"). Update it
+  immediately on a correction. A status question doesn't replace it.
+  After compaction, restore it, not an older plan. Mark it complete or
+  blocked when that request ends.
+- **Mode and budget:** set `autonomy` from the new request, not the
+  previous one: `autonomous` only if the user asks. For `fuzz-campaign`,
+  set `stop_rule` for a new pass to the requested budget or the mode's
+  default (`fuzz-campaign`, "The stopping rule"). A campaign budget
+  never sets `long_run_hours`. A nested skill or compaction changes
+  none of these.
 - **When the user ends the work,** empty the section.
 
 ## `targets/<target>.md`

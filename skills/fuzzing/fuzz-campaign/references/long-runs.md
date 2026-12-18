@@ -4,8 +4,8 @@
 
 At the "long-run commands" checkpoint, prepare one command per harness,
 with `$L` from `.seclab/fuzz/env.sh`, as for develop runs
-(`fuzz-harness`'s runs.md). Never start them yourself unless the user
-asks. Commit everything first. Each harness needs a full pass for the
+(`fuzz-harness`'s runs.md). Preparation ends with handover, not execution.
+Commit everything first. Each harness needs a full pass for the
 launch commit (`fuzz-harness`'s gate.md, "Reusing a gate result").
 If a fix changes that commit, check all the results against the new one.
 
@@ -28,7 +28,7 @@ If a fix changes that commit, check all the results against the new one.
    - A JVM's memory beyond its heap (`-Xmx`) isn't capped.
 
    Disk use has no cap: sizing the copies by memory and checking free disk
-   space (step 4) are the only protection.
+   space (step 5) are the only protection.
 2. **The tree.** The run uses a worktree of the launch commit at
    `<checkout>/../<repo>.seclab-worktrees/<sha>/`, with
    the builds the run needs ("Which tree", below; `fuzz-harness`'s
@@ -47,7 +47,9 @@ If a fix changes that commit, check all the results against the new one.
    suppressions in the run directory (`{run}/<h>.dict`). Make the copies
    once prepare has created the run directory, so edits during develop
    don't affect the run.
-4. **Hand over** the printed command. Tell the user:
+4. **Record** each command in `CAMPAIGN.md` → Long runs (run id, harness,
+   command, tree, cores, duration, state `prepared`, analysis `no`).
+5. **Hand over** the printed command. Tell the user:
    - The command runs in the foreground and prints a progress line every
      5 minutes. Ctrl-C or closing the terminal stops all copies
      (`stopped`), so over SSH it runs inside `tmux` or `screen`.
@@ -65,19 +67,27 @@ If a fix changes that commit, check all the results against the new one.
      containers).
    - In a codespace, the progress lines keep the codespace from idling
      out, but its 12-hour lifetime ends any run still going (`died`).
-     Choose a duration within that lifetime.
-5. **Record** each command in `CAMPAIGN.md` → Long runs (run id, harness,
-   command, tree, cores, duration, analysis `no`).
-6. **If the user asks you to start it:** add `--detach`, and warn that in
-   Claude Code and Codex a run the agent starts may end with the session.
-   In Codex's sandbox, give the user the command instead: on Linux, a
-   detached run ends there with the command that started it.
-
-The agent doesn't monitor long runs. A run that died (reboot, stopped
-machine) isn't resumed. Its corpus joins the persistent corpus when the
-run is analyzed, and the next run starts from there.
+     Flag a duration that won't fit; don't split it into more runs.
 
 Done when each command is handed over and listed in Long runs.
+
+## Separate request to start a long run
+
+This is not a handover step. A status question or automatic continuation
+doesn't authorize a start. In autonomous mode the launcher refuses
+`--detach` and non-terminal input for long runs. If you started one
+by mistake, stop only the runs you launched without permission, preserve
+their results and tell the user.
+
+If the user separately asks you to start a specific run in interactive
+mode, add `--detach`. Warn that in Claude Code and Codex a run the
+agent starts may end with the session.
+In Codex's sandbox, give the user the command instead: on Linux, a
+detached run ends there with the command that started it.
+
+A run that died (reboot, stopped machine) isn't resumed. Its corpus
+joins the persistent corpus when the run is analyzed, and the next run
+starts from there.
 
 ## Which tree
 
