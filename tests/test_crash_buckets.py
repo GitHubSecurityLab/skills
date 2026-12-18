@@ -53,6 +53,16 @@ js/esm-dependency the same way, an ES module target in fuzz/ whose
 dependency throws; js/timeout and js/timeout-jest, a hang (the ReDoS toy
 fuzz/trim.js) as a CLI target and as a Jest fuzz test in fuzzing mode;
 linux/timeout-1 and -2, two loops under one caller.
+Real output captured on 2026-12-04 (macOS arm64) of toys whose two checks
+fail through one helper, each starting its message with a PROPERTY line:
+native/property-1 and -2 (libFuzzer, Homebrew LLVM 23; ASan leaves abort()
+to libFuzzer's "deadly signal" on macOS) and native/property-abrt-1 (the
+same with ASan's handle_abort=1: "ABRT", as on Linux); js/property-1 and -2
+(a Jazzer.js 4.0.0 CLI target on Node 26) and js/property-jest-1 and -2 (a
+Jest 29.7 fuzz test in regression mode), the directory's prefix replaced
+with /work/toy; java/property-1 and -2 (an AssertionError) and
+java/property-junit-assert (JUnit 5's assertEquals with a message), each one
+finding's excerpt of a Jazzer 0.30.0 JUnit run under Maven on Zulu JDK 21.
 """
 
 import contextlib
@@ -625,7 +635,7 @@ class FuzzTestTests(unittest.TestCase):
 
     def test_an_abort_uses_the_report_after_the_banner(self):
         result = analyze_fixture("fuzztest", "abort.log")
-        self.assertEqual(result["kind"], "ABRT")
+        self.assertEqual(result["kind"], "ABRT: assert(len <= data.size() - 5)")
         self.assertEqual(cb.signature(result, 3)[1:], ("ParseRecord",))
         self.assertTrue(result["location"].endswith("src/record.cc:10:3"))
 
@@ -641,6 +651,263 @@ class FuzzTestTests(unittest.TestCase):
         result = analyze_fixture("fuzztest", "rss-limit.log")
         self.assertEqual(result["kind"], "out-of-memory (rss)")
         self.assertEqual(names(result), ["RecordTest.HoardsOnH@record_fuzz_test.cc"])
+
+
+class PropertyTests(unittest.TestCase):
+    """A check that fails in the harness groups by its PROPERTY line, not by the
+    harness's frames, which every check behind one helper shares."""
+
+    def text(self, *parts):
+        with open(os.path.join(FIX, *parts), encoding="utf-8") as handle:
+            return handle.read()
+
+    def sig(self, text):
+        return cb.signature(cb.analyze(text), 3)
+
+    def test_each_engine_puts_two_checks_behind_one_helper_into_two_buckets(self):
+        json_differs = "PROPERTY: round-trip: json output differs (%s)"
+        yaml_fails = "PROPERTY: round-trip: yaml output does not parse (%s)"
+        for parts, kind, expected in (
+            (("native", "property-1.log"), "deadly signal", json_differs % "prop_fuzzer.c"),
+            (("native", "property-2.log"), "deadly signal", yaml_fails % "prop_fuzzer.c"),
+            (("native", "property-abrt-1.log"), "ABRT", json_differs % "prop_fuzzer.c"),
+            (("js", "property-1.log"), "Error", json_differs % "prop.js"),
+            (("js", "property-2.log"), "Error", yaml_fails % "prop.js"),
+            (("js", "property-jest-1.log"), "Error", json_differs % "prop.fuzz.js"),
+            (("js", "property-jest-2.log"), "Error", yaml_fails % "prop.fuzz.js"),
+            (("java", "property-1.log"), "java.lang.AssertionError", json_differs % "PropFuzzTest.java"),
+            (("java", "property-2.log"), "java.lang.AssertionError", yaml_fails % "PropFuzzTest.java"),
+        ):
+            self.assertEqual(self.sig(self.text(*parts)), (kind, expected), parts)
+
+    def test_standalone_jazzer_reports_the_message(self):
+        text = (
+            "== Java Exception: java.lang.AssertionError: PROPERTY: round-trip: json output differs\n"
+            "length 2\n"
+            "\tat toy.PropFuzzer.fail(PropFuzzer.java:10)\n"
+            "\tat toy.PropFuzzer.fuzzerTestOneInput(PropFuzzer.java:16)\n"
+            "DEDUP_TOKEN: 0123456789abcdef\n"
+        )
+        self.assertEqual(self.sig(text),
+                         ("java.lang.AssertionError", "PROPERTY: round-trip: json output differs (PropFuzzer.java)"))
+        # A frame without a line number names no file.
+        bare = text.replace("\tat toy.PropFuzzer.fail(PropFuzzer.java:10)\n", "").replace("PropFuzzer.java:16", "Unknown Source")
+        self.assertEqual(self.sig(bare), ("java.lang.AssertionError", "PROPERTY: round-trip: json output differs"))
+
+    def test_java_and_js_read_only_the_exception_message(self):
+        for parts in (("js", "property-1.log"), ("java", "property-1.log")):
+            text = self.text(*parts).replace("PROPERTY: round-trip: json output differs", "round-trip failed")
+            result = cb.analyze("PROPERTY: round-trip: json output differs\n" + text)
+            self.assertEqual(result["property"], "", parts)
+
+    def test_without_the_line_the_harness_frames_decide(self):
+        text = self.text("native", "property-1.log").replace("PROPERTY: ", "")
+        self.assertEqual(self.sig(text), ("deadly signal", "fail", "check", "LLVMFuzzerTestOneInput"))
+
+    def test_junit_assertion_values_dont_count(self):
+        text = self.text("java", "property-junit-assert.log")
+        expected = ("org.opentest4j.AssertionFailedError", "PROPERTY: round-trip: length differs (PropFuzzTest.java)")
+        self.assertEqual(self.sig(text), expected)
+        self.assertEqual(self.sig(text.replace("expected: <1> but was: <4>", "expected: <7> but was: <9>")), expected)
+
+    def test_numbers_and_quoted_text_dont_count(self):
+        text = self.text("native", "property-1.log")
+        def check(line):
+            return self.sig(text.replace("PROPERTY: round-trip: json output differs", "PROPERTY: " + line))
+        first = check("re-parse: cbor output does not parse: 4 elements claimed, 3 bytes remain, key 'a'")
+        self.assertEqual(first, check("re-parse: cbor output does not parse: 9 elements claimed, 1 bytes remain, key 'b'"))
+        self.assertNotEqual(first, check("re-parse: msgpack output does not parse: 4 elements claimed, 3 bytes remain, key 'a'"))
+
+    def test_the_same_text_in_another_harness_file_is_another_bucket(self):
+        text = self.text("native", "property-1.log")
+        self.assertNotEqual(self.sig(text), self.sig(text.replace("prop_fuzzer.c", "other_fuzzer.c")))
+
+    def test_project_frames_win(self):
+        text = self.text("linux", "abort-buildid-1.log")
+        self.assertEqual(self.sig("PROPERTY: round-trip: output differs\n" + text), self.sig(text))
+
+    def test_only_a_line_before_the_report_counts(self):
+        # After the report's first line come the engine's lines, which may echo the input.
+        text = self.text("native", "property-1.log").replace("PROPERTY: round-trip: json output differs\n", "")
+        self.assertEqual(self.sig(text + "PROPERTY: round-trip: json output differs\n")[1:],
+                         ("fail", "check", "LLVMFuzzerTestOneInput"))
+        abort = (
+            "%s=== BUG FOUND!\n\n%sargument 0: \"x\"\n"
+            "==1==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
+            "    #0 0x1 in abort\n"
+            "    #1 0x2 in check /p/fuzz/x_fuzz_test.cc:9:3\n"
+        )
+        line = "PROPERTY: round-trip: output differs\n"
+        self.assertEqual(self.sig(abort % (line, "")), ("ABRT", "PROPERTY: round-trip: output differs (x_fuzz_test.cc)"))
+        self.assertEqual(self.sig(abort % ("", line)), ("ABRT", "check"))
+
+    def test_fuzztest_streams_the_line_into_the_failing_check(self):
+        text = self.text("fuzztest", "property.log").replace(
+            "    Which is: Document(1 node)\n", "    Which is: Document(1 node)\nPROPERTY: round-trip: re-parsed document differs\n")
+        self.assertEqual(self.sig(text),
+                         ("fuzztest failure", "PROPERTY: round-trip: re-parsed document differs (parser_fuzz_test.cc)"))
+
+    def test_caps_findings_and_logs_without_a_crash_ignore_it(self):
+        line = "PROPERTY: round-trip: output differs\n"
+        allocation = (
+            "==1==ERROR: AddressSanitizer: requested allocation size 0x80000000 (0x80001000 after adjustments "
+            "for alignment, red zones etc.) exceeds maximum supported size of 0x10000000 (thread T0)\n"
+            "    #0 0x1 in malloc\n"
+            "    #1 0x2 in check /p/fuzz/x_fuzzer.c:9:3\n"
+        )
+        for report in (self.text("fuzztest", "timeout.log"), self.text("fuzztest", "rss-limit.log"), allocation):
+            self.assertEqual(self.sig(line + report), self.sig(report))
+        self.assertEqual(cb.analyze(line + "INFO: Done 1 runs\n")["kind"], "no crash detected")
+        self.assertEqual(cb.analyze(line + "INFO: Done 1 runs\n")["property"], "")
+        empty = self.text("native", "property-1.log").replace("round-trip: json output differs", "")
+        self.assertEqual(self.sig(empty)[1:], ("fail", "check", "LLVMFuzzerTestOneInput"))
+
+    def test_unsymbolized_native_property_splits_buckets_and_warns(self):
+        template = (
+            "PROPERTY: %s\n"
+            "==42==ERROR: AddressSanitizer: ABRT on unknown address 0x1 (pc 0x1 bp 0x2 sp 0x3 T0)\n"
+            "    #0 0x1  (/lib/x86_64-linux-gnu/libc.so.6+0x969fc) (BuildId: 1234)\n"
+            "    #1 0x2  (/work/%s+0x17f20e) (BuildId: abcd)\n"
+            "    #2 0x3  (/work/%s+0x17f100) (BuildId: abcd)\n"
+        )
+        first = template % ("round-trip: msgpack empty root", "ucl_emitter_fuzzer", "ucl_emitter_fuzzer")
+        second = template % ("round-trip: msgpack empty tail", "ucl_emitter_fuzzer", "ucl_emitter_fuzzer")
+        dotted = template % ("round-trip: json output differs", "json.sort_fuzzer", "json.sort_fuzzer")
+        self.assertEqual(self.sig(first), ("ABRT", "PROPERTY: round-trip: msgpack empty root"))
+        self.assertEqual(self.sig(second), ("ABRT", "PROPERTY: round-trip: msgpack empty tail"))
+        self.assertEqual(self.sig(dotted), ("ABRT", "PROPERTY: round-trip: json output differs"))
+        self.assertNotEqual(cb.bucket_id(self.sig(first)), cb.bucket_id(self.sig(second)))
+        # Even though PROPERTY replaces frames, Markdown output still warns to symbolize.
+        with tempfile.TemporaryDirectory() as tmp:
+            p1, p2 = os.path.join(tmp, "a.log"), os.path.join(tmp, "b.log")
+            with open(p1, "w") as handle:
+                handle.write(first)
+            with open(p2, "w") as handle:
+                handle.write(second)
+            _, out, _ = run(p1, p2)
+            self.assertIn("2 logs in 2 buckets", out)
+            self.assertIn("llvm-symbolizer", out)
+            # A second unsymbolized log joining a no-location PROPERTY bucket still triggers the warning.
+            sym_no_loc = (
+                "PROPERTY: round-trip: msgpack empty root\n"
+                "==42==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
+                "    #0 0x1 in LLVMFuzzerTestOneInput\n"
+            )
+            p_sym = os.path.join(tmp, "0-sym.log")
+            with open(p_sym, "w") as handle:
+                handle.write(sym_no_loc)
+            _, out, _ = run(p_sym, p1)
+            self.assertIn("2 logs in 1 buckets", out)
+            self.assertIn("llvm-symbolizer", out)
+            # A symbolized crash with an unsymbolized frame below --frames does not warn.
+            deep = (
+                "==42==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x1\n"
+                "READ of size 1 at 0x1 thread T0\n"
+                "    #0 0x1 in f0 /src/a.c:1:1\n"
+                "    #1 0x2 in f1 /src/a.c:2:1\n"
+                "    #2 0x3 in f2 /src/a.c:3:1\n"
+                "    #3 0x4  (/work/app+0x9999)\n"
+            )
+            p_deep = os.path.join(tmp, "deep.log")
+            with open(p_deep, "w") as handle:
+                handle.write(deep)
+            _, out, _ = run(p_deep)
+            self.assertNotIn("llvm-symbolizer", out)
+
+    def test_unsymbolized_non_abort_and_shared_library_ignore_property(self):
+        line = "PROPERTY: round-trip: msgpack empty root\n"
+        heap = line + self.text("linux", "unsymbolized-heap-1.log")
+        self.assertEqual(cb.analyze(heap)["property"], "")
+        for lib in ("/work/libfoo.so+0x1234", "/work/libfoo.so.1.2+0x1234", "/work/libfoo.dylib:arm64+0x1234"):
+            shared_abort = (
+                line + "==42==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
+                "    #0 0x1  (%s)\n"
+                "    #1 0x2  (/work/ucl_emitter_fuzzer+0x17f100)\n" % lib
+            )
+            self.assertEqual(cb.analyze(shared_abort)["property"], "", lib)
+
+
+class AssertionTests(unittest.TestCase):
+    def abrt(self, before: str, func: str = "TranslateHetTable", line: int = 1495, kind: str = "ABRT") -> str:
+        header = (
+            "==10==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
+            if kind == "ABRT"
+            else "==10== ERROR: libFuzzer: deadly signal\n"
+        )
+        return (
+            before + "\n" + header
+            + "    #0 0x1 in __assert_fail (/lib/x86_64-linux-gnu/libc.so.6+0x39e95)\n"
+            + "    #1 0x2 in %s /src/SBaseFileTable.cpp:%d:5\n" % (func, line)
+            + "    #2 0x3 in LoadHetTable /src/SBaseFileTable.cpp:1600:9\n"
+            + "    #3 0x4 in LLVMFuzzerTestOneInput /src/fuzz/archive_fuzzer.cpp:20:5\n"
+        )
+
+    def test_distinct_asserts_in_one_function_get_different_buckets(self):
+        first = self.abrt(
+            "storm_archive_fuzzer: /src/SBaseFileTable.cpp:1495: TMPQHetTable *TranslateHetTable(TMPQExtHeader *): "
+            "Assertion `pHetHeader->dwVersion == 1' failed.",
+            line=1495,
+        )
+        second = self.abrt(
+            "storm_archive_fuzzer: /src/SBaseFileTable.cpp:1515: TMPQHetTable *TranslateHetTable(TMPQExtHeader *): "
+            "Assertion `pHetHeader->dwVersion == 2' failed.",
+            line=1515,
+        )
+        shifted = self.abrt(
+            "storm_archive_fuzzer: /src/SBaseFileTable.cpp:1503: TMPQHetTable *TranslateHetTable(TMPQExtHeader *): "
+            "Assertion `pHetHeader->dwVersion == 1' failed.",
+            line=1503,
+        )
+        s1 = cb.signature(cb.analyze(first), 3)
+        s2 = cb.signature(cb.analyze(second), 3)
+        s_shifted = cb.signature(cb.analyze(shifted), 3)
+        self.assertEqual(s1, ("ABRT: assert(pHetHeader->dwVersion == 1)", "TranslateHetTable", "LoadHetTable"))
+        self.assertEqual(s2, ("ABRT: assert(pHetHeader->dwVersion == 2)", "TranslateHetTable", "LoadHetTable"))
+        self.assertNotEqual(cb.bucket_id(s1), cb.bucket_id(s2))
+        self.assertEqual(s1, s_shifted)
+
+    def test_assertion_formats_across_toolchains(self):
+        cases = [
+            # glibc / libstdc++
+            ("prog: src/a.c:10: void f(): Assertion `x != 0' failed.", "x != 0", "ABRT"),
+            ("/usr/include/c++/13/bits/stl_vector.h:1125: std::vector<int>::reference "
+             "std::vector<int>::operator[](size_type): Assertion '__n < this->size()' failed.",
+             "__n < this->size()", "ABRT"),
+            # macOS / FreeBSD (with and without function)
+            ("Assertion failed: ((x & 1) == 0), function parse, file src/a.c, line 2.",
+             "(x & 1) == 0", "deadly signal"),
+            ("Assertion failed: (x > 0), file src/a.c, line 2.", "x > 0", "ABRT"),
+            # musl (including C++ operator() and parenthesized subexpressions)
+            ("Assertion failed: (a && (b ? 1 : 0)) (src/foo.cc: Foo::operator(): 42)",
+             "(a && (b ? 1 : 0))", "ABRT"),
+            # OpenBSD / NetBSD / Cygwin
+            ('assertion "len <= cap" failed: file "src/buf.c", line 99, function "grow"',
+             "len <= cap", "ABRT"),
+            # libc++ hardening (LLVM 18+ and legacy)
+            ("/opt/llvm/include/c++/v1/vector:414: libc++ Hardening assertion __n < size() failed: "
+             "vector[] index out of bounds", "__n < size()", "ABRT"),
+            ("/opt/llvm/include/c++/v1/vector:414: assertion __n < size() failed: out of bounds",
+             "__n < size()", "ABRT"),
+        ]
+        for line, expected, kind in cases:
+            result = cb.analyze(self.abrt(line, kind=kind))
+            self.assertEqual(result["kind"], "%s: assert(%s)" % (kind, expected), line)
+        # Assertion separated from ASan banner by a 60-line custom signal-handler backtrace.
+        backtrace = "\n".join("    @ 0x%x frame_%d()" % (i, i) for i in range(60))
+        far = self.abrt("prog: src/a.c:10: void f(): Assertion `n > 0' failed.\n" + backtrace)
+        self.assertEqual(cb.analyze(far)["kind"], "ABRT: assert(n > 0)")
+
+    def test_property_wins_over_assert_in_harness(self):
+        log = (
+            "PROPERTY: round-trip: json output differs\n"
+            "prop_fuzzer: prop_fuzzer.c:10: void fail(): Assertion `0' failed.\n"
+            "==10==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
+            "    #0 0x1 in __assert_fail (/lib/x86_64-linux-gnu/libc.so.6+0x39e95)\n"
+            "    #1 0x2 in fail /src/fuzz/prop_fuzzer.c:10:3\n"
+            "    #2 0x3 in LLVMFuzzerTestOneInput /src/fuzz/prop_fuzzer.c:28:3\n"
+        )
+        self.assertEqual(cb.signature(cb.analyze(log), 3),
+                         ("ABRT", "PROPERTY: round-trip: json output differs (prop_fuzzer.c)"))
 
 
 class BucketTests(unittest.TestCase):
@@ -679,7 +946,7 @@ class BucketTests(unittest.TestCase):
     def test_markdown_and_binary_skipping(self):
         code, out, _ = run(os.path.join(FIX, "native"))
         self.assertEqual(code, 0)
-        self.assertIn("## Crash buckets: 10 logs in 9 buckets", out)
+        self.assertIn("## Crash buckets: 13 logs in 12 buckets", out)
         self.assertIn("| stack-buffer-overflow WRITE | copy_field > parse_record | lib.c:7 |", out)
         self.assertIn("Skipped 1 binary files", out)
         last_rows = [line for line in out.splitlines() if line.startswith("| ")][-2:]

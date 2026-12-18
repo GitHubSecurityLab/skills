@@ -11,10 +11,14 @@ chosen inputs and writes an lcov file for src/t.c, where
 import contextlib
 import importlib.util
 import io
+import json
 import os
+import signal
+import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,9 +34,6 @@ def load_module():
 
 
 reach = load_module()
-lc = reach.launcher()
-lc.POLL_SECONDS = 0.02
-lc.STOP_GRACE_SECONDS = 2.0
 
 FAKE = textwrap.dedent(
     """\
@@ -398,6 +399,131 @@ class JestNameTests(ReachTestCase):
             reach.ARG_LIMIT = old
         self.assertEqual(code, 0, err)
         self.assertIn("reached: %s" % os.path.join(self.corpus, "aa"), out)
+
+
+class EnvironmentAndSignalTests(ReachTestCase):
+    def test_export_keeps_caller_env_while_replay_and_its_parent_are_scrubbed(self):
+        self.put("x", b"X")
+        export_probe = os.path.join(self.tmp.name, "export-env.json")
+        replay_probe = os.path.join(self.tmp.name, "replay-env.json")
+        parent_probe = os.path.join(self.tmp.name, "parent-env.txt")
+        replay_script = os.path.join(self.tmp.name, "replay_probe.py")
+        export_script = os.path.join(self.tmp.name, "export_probe.py")
+        with open(replay_script, "w") as handle:
+            handle.write(textwrap.dedent(
+                """\
+                import json, os, subprocess, sys
+                probe_json, probe_parent, fake = sys.argv[1:4]
+                with open(probe_json, "w") as out:
+                    json.dump(dict(os.environ), out)
+                ppid = str(os.getppid())
+                proc = subprocess.run(
+                    ["sh", "-c", "cat /proc/$0/environ 2>/dev/null | tr '\\\\0' '\\\\n'; ps eww -o command= -p $0", ppid],
+                    capture_output=True, text=True,
+                )
+                with open(probe_parent, "w") as out:
+                    out.write(proc.stdout)
+                os.execv(sys.executable, [sys.executable, fake] + sys.argv[4:])
+                """
+            ))
+        with open(export_script, "w") as handle:
+            handle.write(textwrap.dedent(
+                """\
+                import json, os, shutil, sys
+                probe, src, dst = sys.argv[1:4]
+                with open(probe, "w") as out:
+                    json.dump(dict(os.environ), out)
+                shutil.copyfile(src, dst)
+                """
+            ))
+        env = dict(os.environ, LD_LIBRARY_PATH="/custom/llvm/lib", CUSTOM_EXPORT_VAR="from-caller",
+                   SECRET_TOKEN="hunter2")
+        env.pop("SECLAB_LAUNCHER_SCRUBBED", None)
+        result = subprocess.run(
+            [
+                sys.executable, SCRIPT, "--workspace", self.ws, "--harness", "h",
+                "--corpus", self.corpus, "--file", "src/t.c", "--line", "10",
+                "--env", "FAKE_ROOT=%s" % self.repo, "--timeout", "30",
+                "--replay", "'%s' '%s' '%s' '%s' '%s' dir {out} {dir}" % (
+                    sys.executable, replay_script, replay_probe, parent_probe, self.fake),
+                "--export", "'%s' '%s' '%s' {out}/cov.lcov {lcov}" % (sys.executable, export_script, export_probe),
+            ],
+            env=env, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("reached: %s" % os.path.join(self.corpus, "x"), result.stdout)
+        with open(export_probe) as handle:
+            export_env = json.load(handle)
+        self.assertEqual(export_env.get("LD_LIBRARY_PATH"), "/custom/llvm/lib")
+        self.assertEqual(export_env.get("CUSTOM_EXPORT_VAR"), "from-caller")
+        with open(replay_probe) as handle:
+            replay_env = json.load(handle)
+        self.assertNotIn("LD_LIBRARY_PATH", replay_env)
+        self.assertNotIn("CUSTOM_EXPORT_VAR", replay_env)
+        self.assertNotIn("SECRET_TOKEN", replay_env)
+        with open(parent_probe) as handle:
+            parent = handle.read()
+        self.assertIn("launcher.py", parent)
+        self.assertNotIn("hunter2", parent)
+        self.assertNotIn("/custom/llvm/lib", parent)
+
+    def test_sigint_stops_the_running_replay_cleanly(self):
+        self.put("x", b"X")
+        pid_file = os.path.join(self.tmp.name, "child.pid")
+        sleeper = os.path.join(self.tmp.name, "sleep_replay.py")
+        with open(sleeper, "w") as handle:
+            handle.write(textwrap.dedent(
+                """\
+                import os, sys, time
+                tmp = sys.argv[1] + ".tmp"
+                with open(tmp, "w") as out:
+                    out.write(str(os.getpid()))
+                os.replace(tmp, sys.argv[1])
+                time.sleep(30)
+                """
+            ))
+        proc = subprocess.Popen(
+            [
+                sys.executable, SCRIPT, "--workspace", self.ws, "--harness", "h",
+                "--corpus", self.corpus, "--file", "src/t.c", "--line", "10", "--timeout", "30",
+                "--replay", "'%s' '%s' '%s' {dir}" % (sys.executable, sleeper, pid_file),
+                "--export", "cp {out}/cov.lcov {lcov}",
+            ],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and not os.path.exists(pid_file):
+                time.sleep(0.05)
+            self.assertTrue(os.path.exists(pid_file), "replay never started")
+            with open(pid_file) as handle:
+                child_pid = int(handle.read().strip())
+            proc.send_signal(signal.SIGINT)
+            out, err = proc.communicate(timeout=20)
+        finally:
+            if proc.poll() is None:
+                proc.send_signal(signal.SIGTERM)
+                try:
+                    proc.communicate(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.communicate()
+        self.assertEqual(proc.returncode, reach.EXIT_INVALID, (out, err))
+        self.assertIn("was stopped", err)
+        # Replay copy must be terminated, not orphaned.
+        alive = True
+        for _ in range(40):
+            try:
+                os.kill(child_pid, 0)
+            except ProcessLookupError:
+                alive = False
+                break
+            time.sleep(0.05)
+        self.assertFalse(alive, "replay copy %d survived SIGINT" % child_pid)
+        meta_path = os.path.join(self.ws, "runs", "reach-h-1-1", "meta.json")
+        with open(meta_path) as handle:
+            meta = json.load(handle)
+        self.assertEqual(meta["copies"][0]["state"], "stopped")
 
 
 if __name__ == "__main__":

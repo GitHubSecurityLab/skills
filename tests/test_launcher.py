@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "skills", "fuzzing", "fuzz-campaign", "scripts", "launcher.py")
@@ -182,9 +183,30 @@ class TimedRunTests(LauncherTestCase):
 
     def test_files_written_after_the_stop_are_not_findings(self):
         # libFuzzer's exit hook saves the input in flight when a JVM is stopped: "fuzz target exited".
-        script = "trap 'echo x > \"{run}/artifacts/copy-{copy}/crash-at-exit\"; exit 1' TERM; sleep 30 & wait"
-        # 2 s: under load, a TERM after 1 s can reach sh before its trap is set.
-        code, out, _ = self.run_main("start", "--id", "r7-h", "--harness", "h", "--time", "2", "--", "sh", "-c", script)
+        # The stand-in saves its file in a TERM handler. Not an sh trap: when the TERM to the group also
+        # kills sh's child, sh's `wait` can return first, and sh exits 0 without running the trap.
+        # Under load, the TERM can come before the handler is set, and the KILL before the handler has
+        # run. So the stand-in inherits TERM blocked from this process, where the launcher runs, and
+        # unblocks it once the handler is set; the KILL waits 30 s.
+        script = (
+            "import signal, sys, time\n"
+            "def stop(*_):\n"
+            "    with open(sys.argv[1], 'w') as handle:\n"
+            "        handle.write('x')\n"
+            "    sys.exit(1)\n"
+            "signal.signal(signal.SIGTERM, stop)\n"
+            "signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGTERM])\n"
+            "time.sleep(30)\n"
+        )
+        old = lc.STOP_GRACE_SECONDS
+        lc.STOP_GRACE_SECONDS = 30.0
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+        try:
+            code, out, _ = self.run_main("start", "--id", "r7-h", "--harness", "h", "--time", "1", "--",
+                                         sys.executable, "-c", script, "{run}/artifacts/copy-{copy}/crash-at-exit")
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+            lc.STOP_GRACE_SECONDS = old
         self.assertEqual(code, 0)
         copy = self.meta("r7-h")["copies"][0]
         self.assertEqual((copy["state"], copy["new_findings"]), ("finished", []))
@@ -206,6 +228,29 @@ class TimedRunTests(LauncherTestCase):
                 copy = {"started": 1000.0, "returncode": code}
                 state = lc.copy_state(copy, {"time": 100}, 1099.0, findings, "exit", ran)
                 self.assertEqual(state, expected, (code, findings, ran))
+
+
+class LateCopyTests(LauncherTestCase):
+    def test_each_copy_gets_its_time_from_its_own_start(self):
+        # Starting the copies can take longer than the grace: a copy that starts late still gets its time.
+        real = lc.Supervisor.spawn
+
+        def slow(supervisor, index, entry):
+            if index:
+                time.sleep(1.5)
+            real(supervisor, index, entry)
+
+        lc.Supervisor.spawn = slow
+        try:
+            for run_id, kind, seconds, state in (("r9-h", "--time", "0.5", "finished"),
+                                                 ("repro-h-9", "--timeout", "1", "timed out")):
+                self.run_main("start", "--id", run_id, "--harness", "h", kind, seconds, "--copies", "2",
+                              "--skip-cpu-check", "--", "sleep", "30")
+                copies = self.meta(run_id)["copies"]
+                self.assertEqual([c["state"] for c in copies], [state, state], run_id)
+                self.assertGreaterEqual(copies[1]["ended"] - copies[1]["started"], 0.9, run_id)
+        finally:
+            lc.Supervisor.spawn = real
 
 
 class CopyEnvironmentTests(LauncherTestCase):
@@ -263,8 +308,40 @@ class CopyEnvironmentTests(LauncherTestCase):
         self.assertTrue(os.path.exists(os.path.join(rdir, "copy-0", "log")))
 
     def test_long_runs_keep_scratch(self):
-        self.run_main("start", "--id", "h-long1", "--harness", "h", "--time", "60", "--", "sh", "-c", "exit 1")
-        self.assertTrue(os.path.isdir(os.path.join(self.rdir("h-long1"), "copy-0", "work")))
+        _, next_out, _ = self.run_main("next-id", "h-long")
+        self.assertEqual(next_out.strip(), "h-long-1")
+        for run_id in ("h-long1", next_out.strip()):
+            self.run_main("start", "--id", run_id, "--harness", "h", "--time", "60", "--", "sh", "-c", "exit 1")
+            self.assertTrue(os.path.isdir(os.path.join(self.rdir(run_id), "copy-0", "work")), run_id)
+        _, status_out, _ = self.run_main("status")
+        self.assertIn("| h-long1 | h |", status_out)
+        self.assertIn("| h-long-1 | h |", status_out)
+
+    def test_develop_runs_for_harnesses_ending_in_long_are_not_long_runs(self):
+        develop = [
+            ("cov-record-long-1", "record-long"),
+            ("gate-long-1", "long"),
+            ("r1-record-long1", "record-long1"),
+        ]
+        long_runs = [
+            ("record-long-long-1", "record-long"),
+            ("long-long-1", "long"),
+            ("record-long1-long-1", "record-long1"),
+        ]
+        for run_id, harness in develop:
+            self.run_main("start", "--id", run_id, "--harness", harness, "--timeout", "30", "--", "true")
+            self.assertFalse(os.path.exists(os.path.join(self.rdir(run_id), "copy-0", "work")), run_id)
+        for run_id, harness in long_runs:
+            self.run_main("start", "--id", run_id, "--harness", harness, "--time", "60", "--", "sh", "-c", "exit 1")
+            self.assertTrue(os.path.isdir(os.path.join(self.rdir(run_id), "copy-0", "work")), run_id)
+        _, status_out, _ = self.run_main("status")
+        for run_id, _ in develop:
+            self.assertNotIn("| %s |" % run_id, status_out)
+        for run_id, _ in long_runs:
+            self.assertIn("| %s |" % run_id, status_out)
+        self.assertTrue(lc.is_long_run("old-long3", "h"))
+        self.assertTrue(lc.is_long_run("h-long-1", ""))
+        self.assertFalse(lc.is_long_run("foo-long", "foo"))
 
     def test_spec_is_stored_unresolved_and_reproducible(self):
         self.run_main("start", "--id", "r1-h", "--harness", "h", "--timeout", "30", "--", "sh", "-c", 'echo {copy} > "{run}/out-{copy}"')
@@ -343,6 +420,18 @@ class IdAndCpuTests(LauncherTestCase):
         self.assertIn("already started", err)
         self.assertIn("pick a new id", err)
         self.assertTrue(os.path.exists(os.path.join(self.rdir("r1-h"), "meta.json")))
+
+    def test_next_id_follows_the_highest_number_of_any_run_directory(self):
+        self.assertEqual(self.run_main("next-id", "cov-h"), (0, "cov-h-1\n", ""))
+        self.run_main("start", "--id", "cov-h-2", "--harness", "h", "--timeout", "5", "--", "true")
+        # The gate's directory exists before its run starts; minimizing adds a suffix to its ids.
+        for name in ("gate-h-3", "cov-h-9-one", "cov-hx-20", "cov-h-x"):
+            os.makedirs(self.rdir(name))
+        self.assertEqual(self.run_main("next-id", "cov-h")[1], "cov-h-10\n")
+        self.assertEqual(self.run_main("next-id", "gate-h")[1], "gate-h-4\n")
+        code, _, err = self.run_main("next-id", "a/b")
+        self.assertEqual(code, lc.EXIT_USAGE)
+        self.assertIn("invalid run id", err)
 
     def test_a_prepared_spec_is_not_a_started_run(self):
         rdir = self.rdir("h-long1")
@@ -431,6 +520,59 @@ class IdAndCpuTests(LauncherTestCase):
         self.assertIn(os.path.join(rdir, "spec.json"), out.replace("'", ""))
         code, out, _ = self.run_main("start", "--spec", os.path.join(rdir, "spec.json"))
         self.assertIn("h-long2: failed", out)
+
+    def test_autonomous_long_run_stops_at_handover(self):
+        with open(os.path.join(self.ws, "CAMPAIGN.md"), "w") as handle:
+            handle.write("## Settings\n| autonomy | autonomous |\n| stop_rule | 16 h of develop |\n")
+        run_id = "h-long1"
+        code, out, err = self.run_main(
+            "start", "--prepare", "--id", run_id, "--harness", "h", "--time", "60", "--", "touch", "{run}/started",
+        )
+        self.assertEqual(code, 0, err)
+        rdir = self.rdir(run_id)
+        start = shlex.split(out.splitlines()[-1])
+        self.assertNotIn(run_id, self.cli("status", "--all", check=True).stdout)
+        for extra in (["--detach"], [], ["--id", "retry"]):
+            with self.subTest(extra=extra):
+                result = subprocess.run(start + extra, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, lc.EXIT_USAGE, result)
+                self.assertIn("hand over", result.stderr)
+                self.assertEqual(os.listdir(rdir), ["spec.json"])
+                self.assertFalse(os.path.exists(self.rdir("retry")))
+
+        with mock.patch.object(sys, "stdin") as terminal:
+            terminal.isatty.return_value = True
+            code, _, err = self.run_main("start", "--spec", os.path.join(rdir, "spec.json"))
+        self.assertEqual(code, 0, err)
+        self.assertTrue(os.path.isfile(os.path.join(rdir, "started")))
+
+    def test_autonomous_guard_does_not_confuse_replays_with_long_runs(self):
+        with open(os.path.join(self.ws, "CAMPAIGN.md"), "w") as handle:
+            handle.write("## Settings\n| autonomy | autonomous |\n")
+        with mock.patch.object(sys, "stdin") as terminal:
+            terminal.isatty.return_value = True
+            code, _, err = self.run_main("start", "--detach", "--id", "h-long-2", "--harness", "h", "--", "true")
+        self.assertEqual(code, lc.EXIT_USAGE, err)
+        self.assertFalse(os.path.exists(self.rdir("h-long-2")))
+        for run_id, limit in (("cov-h-long1", "--timeout"), ("r1-h", "--time")):
+            code, _, err = self.run_main("start", "--id", run_id, "--harness", "h", limit, "10", "--", "true")
+            self.assertEqual(code, 0, err)
+            self.assertIsNotNone(self.meta(run_id)["ended"])
+
+    def test_unattended_long_start_requires_unambiguous_interactive_mode(self):
+        ledger = os.path.join(self.ws, "CAMPAIGN.md")
+        args = ("start", "--id", "h-long1", "--harness", "h", "--time", "60", "--", "true")
+        for rows in ("", "| autonomy | interactive |\n| autonomy | autonomous |"):
+            with open(ledger, "w") as handle:
+                handle.write("## Settings\n" + rows + "\n")
+            result = self.cli(*args, stdin=subprocess.DEVNULL)
+            self.assertEqual(result.returncode, lc.EXIT_USAGE, result)
+            self.assertFalse(os.path.exists(self.rdir("h-long1")))
+        with open(ledger, "w") as handle:
+            handle.write("## Settings\n|autonomy|interactive|\n")
+        result = self.cli(*args, stdin=subprocess.DEVNULL)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNotNone(self.meta("h-long1")["started"])
 
     def test_rerun_modes_are_refused_in_a_path_with_a_space(self):
         # The test workspace has a space ("my repo").

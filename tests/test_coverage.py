@@ -95,6 +95,12 @@ class ParseTests(unittest.TestCase):
 
 
 class MergeTests(unittest.TestCase):
+    def _write(self, tmp, name, text):
+        path = os.path.join(tmp, name)
+        with open(path, "w") as handle:
+            handle.write(text)
+        return path
+
     def test_merge_sums_and_round_trips(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "merged.lcov")
@@ -112,6 +118,106 @@ class MergeTests(unittest.TestCase):
             run("merge", fx("istanbul.lcov"), "-o", out)
             with open(out) as handle:
                 self.assertIn("BRDA:13,1,0,-", handle.read())
+
+    def test_merge_rejects_different_builds_across_subcommands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "src"))
+            self._write(tmp, "src/parse.c", "int f(int x) {\n  return x;\n}\n")
+            a = self._write(tmp, "a.lcov", "SF:%s/src/parse.c\nFN:1,f\nFNDA:1,f\nDA:1,1\nDA:2,1\nend_of_record\n" % tmp)
+            b = self._write(tmp, "b.lcov", "SF:src/parse.c\nFN:1,f\nFNDA:1,f\nDA:1,1\nDA:2,1\nDA:3,0\nend_of_record\n")
+            sites = self._write(tmp, "sites.tsv", "id\tfile\tline\ns1\tsrc/parse.c\t2\n")
+            out = os.path.join(tmp, "merged.lcov")
+            for argv in (
+                ("merge", a, b, "--root", tmp, "-o", out),
+                ("summary", a, b, "--root", tmp),
+                ("gaps", a, b, "--root", tmp),
+                ("show", a, b, "--root", tmp, "--file", "parse.c"),
+                ("sites", a, b, "--root", tmp, "--sites", sites),
+            ):
+                code, _, err = run(*argv)
+                self.assertEqual(code, 1, argv)
+                self.assertIn("different builds (1 file differs: src/parse.c", err, argv)
+            self.assertFalse(os.path.exists(out))
+            # Mixed absolute and --root-relative spellings of the same build merge cleanly in merge and show.
+            same_b = self._write(tmp, "same_b.lcov", "SF:src/parse.c\nFN:1,f\nFNDA:2,f\nDA:1,2\nDA:2,2\nend_of_record\n")
+            code, _, err = run("merge", a, same_b, "--root", tmp, "-o", out)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(cov.parse_lcov(out)["src/parse.c"].lines, {1: 3, 2: 3})
+            code, shown, err = run("show", a, same_b, "--root", tmp, "--file", "parse.c")
+            self.assertEqual(code, 0, err)
+            self.assertIn("3 |   return x;", shown)
+
+    def test_merge_truncates_many_mismatched_files_deterministically(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self._write(tmp, "a.lcov", "".join("SF:src/f%d.c\nDA:1,1\nend_of_record\n" % i for i in range(6)))
+            b = self._write(tmp, "b.lcov", "".join("SF:src/f%d.c\nDA:1,1\nDA:2,0\nend_of_record\n" % i for i in range(6)))
+            code, _, err = run("merge", a, b)
+            self.assertEqual(code, 1)
+            self.assertIn("6 files differ: src/f0.c, src/f1.c, src/f2.c, src/f3.c, src/f4.c and 1 more", err)
+            self.assertIn("e.g. %s vs %s" % (a, b), err)
+
+    def test_merge_allows_same_build_header_differences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self._write(
+                tmp, "a.lcov",
+                "SF:src/visit.h\nFN:8,h1.c:visit\nFNDA:2,h1.c:visit\nFNDA:1,only_fnda\nDA:8,2\nend_of_record\n"
+                "SF:src/Util.HPP\nFN:10,f1\nFNDA:1,f1\nFN:30,f2\nFNDA:1,f2\nDA:10,1\nDA:30,1\nBRDA:30,0,0,1\nend_of_record\n"
+                "SF:/inc/vector\nFN:5,push\nFNDA:1,push\nDA:5,1\nDA:6,1\nend_of_record\n"
+                "SF:include/hdr.hpp\nFN:10,h1.cpp:_ZNK3$_1clEi\nFNDA:1,h1.cpp:_ZNK3$_1clEi\n"
+                "FN:11,h1.cpp:_ZNK3$_2clEi\nFNDA:1,h1.cpp:_ZNK3$_2clEi\nDA:10,1\nDA:11,1\nend_of_record\n",
+            )
+            b = self._write(
+                tmp, "b.lcov",
+                "SF:src/visit.h\nFN:8,h2.c:visit\nFNDA:3,h2.c:visit\nDA:8,3\nDA:9,1\nend_of_record\n"
+                "SF:src/Util.HPP\nFN:10,f1\nFNDA:2,f1\nDA:10,2\nend_of_record\n"
+                "SF:/inc/vector\nFN:5,push\nFNDA:4,push\nDA:5,4\nend_of_record\n"
+                "SF:include/hdr.hpp\nFN:10,h2.cpp:_ZNK3$_0clEi\nFNDA:2,h2.cpp:_ZNK3$_0clEi\n"
+                "FN:11,h2.cpp:_ZNK3$_1clEi\nFNDA:3,h2.cpp:_ZNK3$_1clEi\nDA:10,2\nDA:11,3\nend_of_record\n",
+            )
+            out = os.path.join(tmp, "merged.lcov")
+            code, _, err = run("merge", a, b, "-o", out)
+            self.assertEqual(code, 0, err)
+            merged = cov.parse_lcov(out)
+            self.assertEqual(merged["src/visit.h"].lines, {8: 5, 9: 1})
+            self.assertEqual(merged["src/Util.HPP"].lines, {10: 3, 30: 1})
+            self.assertEqual(merged["/inc/vector"].lines, {5: 5, 6: 1})
+            self.assertEqual(merged["include/hdr.hpp"].lines, {10: 3, 11: 4})
+
+    def test_merge_rejects_shifted_header_functions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Exact shared function shifted.
+            a = self._write(tmp, "a.lcov", "SF:src/h.h\nFN:10,helper\nFNDA:1,helper\nDA:10,1\nend_of_record\n")
+            b = self._write(tmp, "b.lcov", "SF:src/h.h\nFN:12,helper\nFNDA:1,helper\nDA:12,1\nend_of_record\n")
+            code, _, err = run("merge", a, b)
+            self.assertEqual(code, 1)
+            self.assertIn("src/h.h", err)
+            # TU-prefixed static function shifted (including .c++: TU prefix).
+            s1 = self._write(tmp, "s1.lcov", "SF:src/v.h\nFN:8,a.c++:visit\nFNDA:1,a.c++:visit\nDA:8,1\nend_of_record\n")
+            s2 = self._write(tmp, "s2.lcov", "SF:src/v.h\nFN:11,b.c++:visit\nFNDA:1,b.c++:visit\nDA:11,1\nend_of_record\n")
+            code, _, err = run("merge", s1, s2)
+            self.assertEqual(code, 1)
+            self.assertIn("src/v.h", err)
+            # Non-transitive 3-input header mismatch: input 1 lacks f2, inputs 2 and 3 disagree on f2.
+            c1 = self._write(tmp, "c1.lcov", "SF:src/t.hpp\nFN:5,f1\nFNDA:1,f1\nDA:5,1\nend_of_record\n")
+            c2 = self._write(tmp, "c2.lcov", "SF:src/t.hpp\nFN:20,f2\nFNDA:1,f2\nDA:20,1\nend_of_record\n")
+            c3 = self._write(tmp, "c3.lcov", "SF:src/t.hpp\nFN:25,f2\nFNDA:1,f2\nDA:25,1\nend_of_record\n")
+            code, _, err = run("merge", c1, c2, c3)
+            self.assertEqual(code, 1)
+            self.assertIn("src/t.hpp", err)
+            self.assertIn("e.g. %s vs %s" % (c2, c3), err)
+
+    def test_merge_handles_three_fallback_only_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            same = "SF:src/y.c\nBRF:10\nBRH:4\nLF:20\nLH:5\nend_of_record\n"
+            p1 = self._write(tmp, "p1.lcov", same)
+            p2 = self._write(tmp, "p2.lcov", same)
+            p3 = self._write(tmp, "p3.lcov", same)
+            code, _, err = run("merge", p1, p2, p3)
+            self.assertEqual(code, 0, err)
+            diff = self._write(tmp, "diff.lcov", "SF:src/y.c\nBRF:10\nBRH:4\nLF:22\nLH:5\nend_of_record\n")
+            code, _, err = run("merge", p1, diff)
+            self.assertEqual(code, 1)
+            self.assertIn("src/y.c", err)
 
 
 class SfBaseTests(unittest.TestCase):
@@ -162,6 +268,12 @@ class SfBaseTests(unittest.TestCase):
         run("merge", self.raw, "-o", out)
         self.assertIn("../../../../../../src/a.js", cov.parse_lcov(out))
 
+    def test_merge_folds_within_file_before_cross_file_check(self):
+        out = os.path.join(self.tmp.name, "r2.lcov")
+        code, _, err = run("merge", self.raw, self.raw, "--sf-base", self.scratch, "--root", self.repo, "-o", out)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(cov.parse_lcov(out)["src/a.js"].lines, {1: 2, 2: 6})
+
 
 class SummaryTests(unittest.TestCase):
     def test_summary_with_prev_and_scope(self):
@@ -182,6 +294,36 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("change +25.00 points (+4 covered)", out)
         self.assertIn("src/missing.c", out)
         self.assertNotIn("harness.c", out)
+
+    def test_summary_gives_no_change_against_different_code(self):
+        prev = "SF:/w/a.c\nDA:1,1\nDA:2,0\nend_of_record\nSF:/w/b.c\nDA:1,0\nend_of_record\n"
+        new = "SF:/w/a.c\nDA:1,1\nDA:2,1\nDA:3,0\nend_of_record\nSF:/w/b.c\nDA:1,1\nend_of_record\n"
+        new += "SF:/w/c.c\nDA:1,1\nend_of_record\n"  # in one snapshot only, like a JS file loaded later
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for name, text in (("prev.lcov", prev), ("new.lcov", new)):
+                paths.append(os.path.join(tmp, name))
+                with open(paths[-1], "w") as handle:
+                    handle.write(text)
+            _, out, err = run("summary", paths[1], "--prev", paths[0], "--root", "/w")
+        self.assertIn("**Different code:** 1 file has other lines or branches than the previous snapshot (a.c)", out)
+        self.assertNotIn("; previous", out)
+        self.assertNotIn("Change (points)", out)
+        self.assertIn("different code", err)
+
+    def test_summary_gives_no_change_when_a_file_is_gone(self):
+        prev = "SF:/w/a.c\nDA:1,1\nDA:2,0\nend_of_record\nSF:/w/b.c\nDA:1,1\nDA:2,1\nend_of_record\n"
+        new = "SF:/w/a.c\nDA:1,1\nDA:2,1\nend_of_record\n"  # a.c gained a line, b.c is gone
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for name, text in (("prev.lcov", prev), ("new.lcov", new)):
+                paths.append(os.path.join(tmp, name))
+                with open(paths[-1], "w") as handle:
+                    handle.write(text)
+            _, out, err = run("summary", paths[1], "--prev", paths[0], "--root", "/w")
+        self.assertIn("**Missing:** 1 file of the previous snapshot has no data in this one (b.c)", out)
+        self.assertNotIn("; previous", out)
+        self.assertIn("missing", err)
 
     def test_scope_entries_match_from_the_root_not_by_suffix(self):
         text = (
@@ -768,6 +910,37 @@ class ShowTests(unittest.TestCase):
             self.assertEqual(code, 2, bad)
             self.assertIn("<first>-<last>", err)
 
+    def test_source_lookup_uses_root_and_source_root_before_cwd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dirs = {}
+            for tag, sentinel in (("cwd", "CWD_SENTINEL"), ("root", "ROOT_SENTINEL"), ("src", "SRC_ROOT_SENTINEL")):
+                d = os.path.join(tmp, tag)
+                os.makedirs(os.path.join(d, "src"))
+                with open(os.path.join(d, "src", "p.c"), "w") as handle:
+                    handle.write("int f(int x) {\n  if (x == %s) return 1;\n  return 0;\n}\n" % sentinel)
+                dirs[tag] = d
+            lcov = os.path.join(tmp, "r.lcov")
+            with open(lcov, "w") as handle:
+                handle.write(
+                    "SF:%s/src/p.c\nFN:1,f\nFNDA:1,f\nDA:1,1\nDA:2,1\nDA:3,0\n"
+                    "BRDA:2,0,0,1\nBRDA:2,0,1,0\nend_of_record\n" % dirs["root"]
+                )
+            saved = os.getcwd()
+            os.chdir(dirs["cwd"])
+            try:
+                for argv, expected in (
+                    (("show", lcov, "--root", dirs["root"], "--file", "p.c"), "ROOT_SENTINEL"),
+                    (("gaps", lcov, "--root", dirs["root"]), "ROOT_SENTINEL"),
+                    (("show", lcov, "--root", dirs["root"], "--source-root", dirs["src"], "--file", "p.c"), "SRC_ROOT_SENTINEL"),
+                    (("gaps", lcov, "--root", dirs["root"], "--source-root", dirs["src"]), "SRC_ROOT_SENTINEL"),
+                ):
+                    code, out, err = run(*argv)
+                    self.assertEqual(code, 0, (argv, err))
+                    self.assertIn(expected, out, argv)
+                    self.assertNotIn("CWD_SENTINEL", out, argv)
+            finally:
+                os.chdir(saved)
+
 
 class NoBranchDataTests(unittest.TestCase):
     def test_gaps_says_when_the_export_has_no_branch_records(self):
@@ -920,6 +1093,30 @@ class SitesTests(unittest.TestCase):
         self.assertIn("| s1 | hdr.len | src/parse.c:9 | reached (line; a branch on it is untaken: confirm) | 2 |", out)
         self.assertIn("| s2 | hdr.len | src/parse.c:11 | reached | 4 |", out)
 
+    def test_sites_find_a_site_again_by_its_code(self):
+        # A fix above the sinks shifted them: s1's call moved from line 3 to 5; s2 is still on line 6.
+        source = "int f(char *o, const char *d, int n) {\n  if (n < 1) return 0;\n  if (n > 8) return 0;\n" \
+                 "  // copy\n  memcpy(o, d, n);\n  memmove(o, d, 1);\n  free(o);\n  free(o);\n}\n"
+        sites = ("id\tfile\tline\tcode\tgroup\n"
+                 "s1\tsrc/a.c\t3\tmemcpy(o,d,  n)\tcopy\n"
+                 "s2\tsrc/a.c\t6\tmemmove(o, d, 1)\tcopy\n"
+                 "s3\tsrc/a.c\t7\tstrcpy(o, d)\tcopy\n"
+                 "s4\tsrc/a.c\t1\tfree(o)\tfree\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "src"))
+            files = {"src/a.c": source, "sites.tsv": sites,
+                     "r.lcov": "SF:%s/src/a.c\nDA:5,2\nDA:6,0\nDA:7,0\nend_of_record\n" % tmp}
+            for name, text in files.items():
+                with open(os.path.join(tmp, name), "w") as handle:
+                    handle.write(text)
+            _, out, _ = run("sites", os.path.join(tmp, "r.lcov"), "--root", tmp, "--sites", os.path.join(tmp, "sites.tsv"))
+        self.assertIn("**Moved:** 1 site's code is on another line now (s1 3 → 5); update the line in", out)
+        self.assertIn("| s1 | copy | src/a.c:5 | reached | 2 |", out)
+        self.assertIn("| s2 | copy | src/a.c:6 | not reached | 0 |", out)
+        self.assertIn("| s3 | copy | src/a.c:7 | unknown (its code is on no line: find the site again) | - |", out)
+        self.assertIn("| s4 | free | src/a.c:1 | unknown (its code is on 2 lines: find the site again) | - |", out)
+        self.assertIn("| copy | 1/3 |", out)
+
     def test_sites_requires_header(self):
         with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False) as handle:
             handle.write("a\tb\n")
@@ -991,6 +1188,18 @@ class JacocoTests(unittest.TestCase):
                 code, _, err = run(*argv)
                 self.assertEqual(code, 1, argv)
                 self.assertIn("jacococli merge", err)
+            # JaCoCo error takes precedence even when files also differ in layout or mix with mismatched native files.
+            c = os.path.join(tmp, "c.lcov")
+            with open(c, "w") as handle:
+                handle.write("TN:jacoco-derived\nSF:src/X.java\nDA:6,1\nDA:7,0\nend_of_record\n"
+                             "SF:src/n.c\nDA:1,1\nend_of_record\n")
+            d = os.path.join(tmp, "d.lcov")
+            with open(d, "w") as handle:
+                handle.write("TN:jacoco-derived\nSF:src/X.java\nDA:6,1\nend_of_record\n"
+                             "SF:src/n.c\nDA:1,1\nDA:2,0\nend_of_record\n")
+            code, _, err = run("merge", c, d)
+            self.assertEqual(code, 1)
+            self.assertIn("jacococli merge", err)
 
     def test_overlap_needs_union_for_jacoco(self):
         with tempfile.TemporaryDirectory() as tmp:

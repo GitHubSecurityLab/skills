@@ -88,7 +88,7 @@ class InitTest(unittest.TestCase):
             self.assertTrue(os.path.exists(self.path("bin", name)), name)
         self.assertTrue(os.path.isdir(self.path("build")))
         # The agent's file tools may not create parent directories.
-        for sub in ("targets", "sinks", "corpus", "dict", "coverage", "crashes", "reports"):
+        for sub in ("cmd", "targets", "sinks", "corpus", "dict", "coverage", "crashes", "reports"):
             self.assertTrue(os.path.isdir(self.path(sub)), sub)
         with open(os.path.join(self.repo, ".git", "info", "exclude")) as handle:
             excludes = handle.read().splitlines()
@@ -99,6 +99,11 @@ class InitTest(unittest.TestCase):
         self.assertIn("FIRST-BUILD NOTICE", result.stdout)
         self.assertIn("SAFETY RULES", result.stdout)
         self.assertIn("Never push", result.stdout)
+        # Agents trim long output: the rules print without their details.
+        rules = result.stdout.split("SAFETY RULES", 1)[1]
+        self.assertIn("Hold back", rules)
+        self.assertNotIn("use-after-free", rules)
+        self.assertLess(len(rules.splitlines()), 25, rules)
         self.assertFalse(os.path.exists(self.path("CAMPAIGN.md")))
         self.assertEqual(self.git("status", "--porcelain"), "")
 
@@ -116,8 +121,9 @@ class InitTest(unittest.TestCase):
         self.assertIn("| coverage_goal | none |", ledger)
         self.assertNotIn("png", ledger)  # the template's example rows
         self.assertNotIn("<", ledger)  # no placeholder left
+        self.assertIn("## In progress\nThe skills working now", ledger)
         # A session that opens the ledger without the skills loaded learns how to resume.
-        self.assertIn("Resume: invoke `fuzz-campaign`", ledger.split("## Settings")[0])
+        self.assertIn("Resume in a new session: invoke `fuzz-campaign`", ledger.split("## Settings")[0])
         self.assertTrue(os.path.exists(self.path("decisions.md")))
         self.assertEqual(self.git("status", "--porcelain"), "")
 
@@ -244,6 +250,27 @@ class InitTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("isn't in the checkout's history", result.stderr)
 
+    def test_a_note_after_the_ledgers_status_branch_or_base_is_ignored(self):
+        self.assertEqual(self.init("--branch", "current").returncode, 0)
+        note = " (the user's branch; local only, never push)"
+        ledger = self.ledger().replace("- **Status:** standalone", "- **Status:** standalone (one step)")
+        with open(self.path("CAMPAIGN.md"), "w") as handle:
+            handle.write(ledger.replace("- **Branch:** main", "- **Branch:** main" + note))
+        result = self.init()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("- **Branch:** main" + note, self.ledger())
+        self.git("switch", "-q", "-c", "other")
+        result = self.init()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the ledger records branch main, and", result.stderr)
+        self.assertIn("(git switch main)", result.stderr)
+        self.assertNotIn("never push", result.stderr)
+        self.git("switch", "-q", "main")
+        # Still a standalone ledger before its first commit; the old branch's note doesn't move with it.
+        result = self.init("--branch", "new")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("- **Branch:** seclab/fuzz-%s\n" % TODAY, self.ledger())
+
     def test_an_existing_ledger_keeps_its_branch_and_base(self):
         self.assertEqual(self.init("--branch", "current").returncode, 0)
         before = self.ledger()
@@ -367,13 +394,24 @@ class InitTest(unittest.TestCase):
             self.git("rm", "-rq", name)
             self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "removed")
 
+    def test_a_gitignore_that_unignores_seclab_doesnt_expose_the_workspace(self):
+        # A rule such as !.* in the repository's .gitignore beats git's exclude file: without .seclab/.gitignore,
+        # `git add -A` would commit the workspace.
+        with open(os.path.join(self.repo, ".gitignore"), "w") as handle:
+            handle.write(".*\n!.*\n")
+        self.git("add", "-f", ".gitignore")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "dotfiles")
+        self.assertEqual(self.init("--branch", "current").returncode, 0)
+        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=all"), "")
+
     def test_a_symlinked_workspace_is_refused(self):
         # A workspace that points elsewhere, into the repository's files say, isn't the user's.
         os.makedirs(os.path.join(self.repo, "data", "fuzz"))
         with open(os.path.join(self.repo, "data", "fuzz", "env.sh"), "w") as handle:
             handle.write("echo planted\n")
         for link, target in ((".seclab", "data"), (os.path.join(".seclab", "fuzz"), os.path.join("..", "data", "fuzz")),
-                             (os.path.join(".seclab", "fuzz", "env.sh"), os.path.join("..", "..", "data", "fuzz", "env.sh"))):
+                             (os.path.join(".seclab", "fuzz", "env.sh"), os.path.join("..", "..", "data", "fuzz", "env.sh")),
+                             (os.path.join(".seclab", ".gitignore"), os.path.join("..", "data", "fuzz", "env.sh"))):
             shutil.rmtree(os.path.join(self.repo, ".seclab"), ignore_errors=True)
             if os.path.islink(os.path.join(self.repo, ".seclab")):
                 os.remove(os.path.join(self.repo, ".seclab"))
@@ -532,14 +570,24 @@ class InitTest(unittest.TestCase):
         self.assertIn("- **Disposable environment:** yes (declared)", self.ledger())
 
     def test_runs_from_a_subdirectory_and_warns_about_unsafe_paths(self):
-        unsafe = os.path.join(self.tmp.name, "my repo")
+        unsafe = os.path.join(self.tmp.name, "repo(1)")
         os.rename(self.repo, unsafe)
         self.repo = unsafe
         os.makedirs(os.path.join(unsafe, "sub"))
         result = self.init("--branch", "current", cwd=os.path.join(unsafe, "sub"))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("warning: the repository path contains ' '", result.stdout)
+        self.assertIn("warning: the repository path contains '('", result.stdout)
         self.assertTrue(os.path.exists(self.path("CAMPAIGN.md")))
+
+    def test_refuses_a_path_with_whitespace(self):
+        # env.sh's L is "python3 $F/bin/launcher.py": every unquoted $L splits at the space.
+        spaced = os.path.join(self.tmp.name, "my repo")
+        os.rename(self.repo, spaced)
+        self.repo = spaced
+        result = self.init("--branch", "current")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("error: the repository path contains whitespace (' ')", result.stderr)
+        self.assertFalse(os.path.exists(os.path.join(spaced, ".seclab")))
 
 
 if __name__ == "__main__":

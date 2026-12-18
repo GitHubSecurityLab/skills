@@ -48,11 +48,16 @@ codex plugin add seclab-skills@seclab
 # check: run /skills in a new Codex session
 ```
 
+Then run `/hooks` in a new Codex session and trust the plugin's hooks:
+Codex runs a plugin's hooks only once you have.
+
 To update:
 
 ```sh
 codex plugin marketplace upgrade
 ```
+
+After an update that changes the hooks, trust them again in `/hooks`.
 
 Some models' safety guardrails flag security work such as fuzzing or
 vulnerability analysis. They refuse, or stop a session partway with a
@@ -74,7 +79,7 @@ The fuzzing skills take an agent through a whole campaign:
   the most valuable fix, such as seeds, a dictionary or a harness change.
 - **Crashes.** It reproduces each crash, finds the root cause, tries to
   fix the bug with a regression test and drafts the report.
-- **Hand-off.** It prepares the harnesses and CI integration as changes
+- **Upstreaming.** It prepares the harnesses and CI integration as changes
   maintainers can merge.
 
 The agent checks with you before key decisions, such as which targets to
@@ -97,15 +102,24 @@ Ask in plain language:
 If the agent picks another skill, name the one you want, e.g. "Use
 fuzz-triage on these crashes."
 
-For long runs, the agent hands you a command to run in a terminal; when
-it ends, ask the agent to analyze it. The work goes to `.seclab/` in the
+For long runs, the agent hands you a command to run in a foreground
+terminal; when it ends, ask the agent to analyze it. The work goes to `.seclab/` in the
 project (kept out of git) and to commits on a local `seclab/fuzz-<date>`
-branch, so a later session can resume it.
+branch, so a later session can resume it. When the agent compacts a long
+conversation, the plugin's hooks make it load the skills it was working
+in and reread the campaign's ledger before it goes on; in sessions that
+aren't fuzzing, they do nothing.
 
 To run unattended, ask to "fuzz this project autonomously", optionally
-with a limit ("3 targets", "for 4 hours"; at most 8 hours by default).
-The agent then shows the command to restart it with full permissions:
-do this only in a codespace or VM without push credentials.
+with a limit, such as "3 targets" or "for 4 hours". The agent then
+tells you how to give it full permissions: in the session, or by a
+restart in Claude Code. Do this only in a codespace or VM without push
+credentials. The agent stops taking on new targets when it reaches
+the limit (8 hours by default). If it stops earlier, it explains why.
+The agent then fixes the remaining bugs and drafts reports for your
+review. This work can take the session past the limit.
+The campaign limit doesn't set the duration of long runs or give
+the agent permission to start them.
 
 How the fuzzing skills work and why: [design document](docs/design/fuzzing-skills.md).
 
@@ -130,11 +144,14 @@ skills use it to pick targets. Ask for "Threat model this repo".
   and project skills. In a project you don't trust, read them first or
   turn them off (Copilot CLI: `--no-custom-instructions`; Codex:
   `-c project_doc_max_bytes=0`).
-- **Findings stay private.** The skills never push, open issues or pull
-  requests, or post anything. When a finding may be a vulnerability, its
-  fix, tests and harnesses stay on local branches until the fix is
-  public; every summary lists the branches not to push. This holds for
-  your own project too: fix the bug in a draft security advisory's
+- **Findings stay private.** The skills tell the agent never to push,
+  open issues or pull requests, or post anything: an instruction, not a
+  guarantee, so run without push credentials to be sure. When a finding
+  may be a vulnerability, its harnesses stay local until the fix is
+  public, and its fix, with its regression test, is shared only
+  privately, from a branch of its own:
+  in its report and the maintainers' private fork. This holds for your own project too: fix
+  the bug in a draft security advisory's
   [private fork](https://docs.github.com/en/code-security/tutorials/fix-reported-vulnerabilities/collaborate-in-a-fork),
   publish the advisory, then ask to "upstream my harnesses".
 
