@@ -31,7 +31,7 @@ to assess a report.
 Source discovery is automatic when `--source-repo` is omitted:
 
 ```text
-/pvr-triage triage kamailio-security/reports GHSA-xxxx-xxxx-xxxx
+/pvr-triage triage owner/reports GHSA-xxxx-xxxx-xxxx
 ```
 
 The advisory must still be a GHSA in the reporting repository. A security-page
@@ -42,9 +42,9 @@ and repository documentation. Use a clear verified match without an extra
 confirmation prompt, and state why it was selected. Ask only when the evidence
 is missing, inaccessible, conflicting, or supports multiple plausible sources.
 
-An explicit `--source-repo owner/source` takes precedence over discovery. For
-example, append `--source-repo kamailio/kamailio` to pin the Kamailio code
-repository. Verify access and evidence but never silently replace that choice.
+An explicit `--source-repo` takes precedence over discovery. For example, if
+the code is in `owner/project`, append `--source-repo owner/project` to the
+command above. Verify access and evidence, but never silently replace that choice.
 
 ## Prerequisites
 

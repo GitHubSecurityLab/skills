@@ -1,9 +1,9 @@
 # Automatic Source Repository Discovery
 
-Follow this procedure before a single-advisory `fetch`. The Python
-helper remains deterministic and GET-only; its `--source-repo` option is the
-output of discovery, not a separate AI engine. Keep advisory APIs and report
-storage on the original `--repo` throughout.
+Before fetching an advisory, verify which repository contains the affected code.
+Pass the verified repository to `fetch` with `--source-repo`. Keep `--repo` set
+to the reporting repository for advisory reads and local report storage. The
+helper uses only GET requests to GitHub.
 
 ## Selection Precedence
 
@@ -120,11 +120,10 @@ projects still fit, facts conflict, or access prevents corroborating identity,
 ask the user to identify the intended source. Do not interpret an inaccessible
 private repository as evidence that a public namesake is the right substitute.
 
-For example, Kamailio reports can live in `kamailio-security/reports` while code
-lives in `kamailio/kamailio`. Verify that relationship from retrieved evidence
-and source probes rather than hard-coding those names. Conversely, keep an
-ordinary same-repository advisory on its own code repository when it passes
-the same identity/source checks.
+For example, `owner/reports` might receive advisories about code in
+`owner/project`. Verify that relationship using the identity and source checks
+above. If the reporting repository also contains the code, apply the same checks
+before selecting it.
 
 ## Save The Selection And Continue
 

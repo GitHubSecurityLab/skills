@@ -2115,6 +2115,9 @@ class SkillWorkflowTests(unittest.TestCase):
             "HOME": str(self.work / "home"), "XDG_STATE_HOME": "", "PVR_REPORT_DIR": "",
             "FAKE_GH_LOG": str(self.work / "gh-calls.jsonl"), "FAKE_GH_RESPONSES": str(self.work / "gh.json"),
             "PVR_HELPER": SCRIPT, "DATA_DIR": str(self.work / "data"), "REPO": REPO, "GHSA": GHSA,
+            # Apple's python3, which CI runs on macOS, otherwise caches bytecode under ~/Library/Caches/com.apple.python:
+            # the interpreter's writes to the home, not the helper's.
+            "PYTHONDONTWRITEBYTECODE": "1",
         }
 
     def serve(self, responses):
