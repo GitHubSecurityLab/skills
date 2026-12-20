@@ -165,13 +165,14 @@ The rules:
   another target, bucket or campaign stage (setup, develop, fix and
   report, analyze, finishing). Not at each phase inside a step: the
   results, written as they come, show the phase.
-- **Whoever adds a line removes it.** The skill a user's request starts
-  adds its own line once `CAMPAIGN.md` exists, and removes it when the
-  request is done. Before invoking another skill, the caller adds that
-  skill's line, and removes it after the skill returns. A compaction
-  between the two then still finds the skill on the stack, and a skill
-  that doesn't know the stack (`security-threat-model`) leaves no line
-  behind.
+- **Whoever adds a line removes it.**
+  - The outermost skill adds its own line once `CAMPAIGN.md` exists.
+    When the request ends, remove that line and prefix Settings' `request`
+    with `complete:` or `blocked:` in the same edit.
+  - The caller adds a nested skill's line before invoking it and removes
+    it when the skill returns. A compaction during the call still finds
+    the skill on the stack, and a skill that doesn't know the stack
+    (`security-threat-model`) leaves no line behind.
 - **Each skill keeps its own line current:** the last line with its name.
 - **Leftover lines:** when a user's request starts a skill (not when a
   skill invokes it, and not after a compaction) and the stack still has
@@ -186,8 +187,7 @@ The rules:
   requested work, where to stop and any restrictions in Settings'
   `request` (e.g. "develop only; stop before Fix and report"). Update it
   immediately on a correction. A status question doesn't replace it.
-  After compaction, restore it, not an older plan. Mark it complete or
-  blocked when that request ends.
+  After compaction, restore it, not an older plan.
 - **Mode and budget:** set `autonomy` from the new request, not the
   previous one: `autonomous` only if the user asks. For `fuzz-campaign`,
   set `stop_rule` for a new pass to the requested budget or the mode's

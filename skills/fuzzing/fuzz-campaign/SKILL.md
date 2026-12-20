@@ -88,8 +88,8 @@ it's short, and every rule in it applies. Then:
       ([references/permissions.md](references/permissions.md)).
   - If the card showed the notice, run `init.py --notice-shown` before
     going on.
-  - Do only the steps of the reference that covers the request, and stop.
-    Take this skill's line off the In progress stack then.
+  - Do only the steps of the reference that covers the request, then
+    close the request ("Done when") and stop.
 - Exit 2, no ledger yet: run **Setup**. Its setup card decides the branch
   and base commit, and `init.py` then writes the ledger.
 - Status `standalone`, left by skills used on their own: run **Setup**,
@@ -103,12 +103,9 @@ it's short, and every rule in it applies. Then:
 
 The ledger format is in [references/ledger.md](references/ledger.md).
 Write each result into the ledger as soon as you have it, not at the end
-of the step. Keep its In progress stack as ledger.md's "The In progress
-stack" says. This skill's own line:
-- **goes in** once `CAMPAIGN.md` exists. For a new campaign on a new
-  release, it goes into the new ledger new-release.md writes, not the
-  `finished` one;
-- **comes out** when the request ends, even if the campaign stays `running`.
+of the step. Follow ledger.md's "The In progress stack". Add this skill's
+line once `CAMPAIGN.md` exists. For a new campaign on a new release,
+use the new ledger from new-release.md, not the `finished` one.
 
 ## Resume
 
@@ -470,7 +467,9 @@ fork. Harnesses are shared only through upstreaming
 
 ## Done when
 
-- **Request:** the work is handed over or a blocker reported.
+- **Request:** the work is handed over or a blocker reported. If this
+  skill added its own In progress line, that line is gone and `request`
+  starts with `complete:` or `blocked:`. The campaign can stay `running`.
 - **Campaign:** the user ended it, upstreaming ran, the worktrees kept
   for reuse are removed, the summary is in the index and shown to the
   user, and the In progress stack is empty.
