@@ -76,10 +76,15 @@ unless they start with `.seclab/`:
    the language skill's regression.md, "The bug's reproducer", says: it
    must fail on the current code.
 
-   Before editing, check once per batch that the project's existing
-   tests build in the configuration you'll use. Reuse a current build
-   if available. Follow `fuzz-harness`'s build.md for the first-build
-   notice, installs and changes to build files.
+   Before editing, check the project's test setup once per batch:
+   - Use the project's documentation, CI and build files to identify
+     the existing test suites and how to run them.
+   - Check that the tests build in the configuration you'll use. Reuse
+     a current build if available. Follow `fuzz-harness`'s build.md for
+     the first-build notice, installs and changes to build files.
+   - Compare the expected suites with what the test runner discovers.
+     A test executable can build without being registered. Record any
+     separate test commands in the bucket's Fix section.
 
    For C/C++, build the tests with sanitizers (`fuzz-c-cpp`'s
    regression.md, "Sanitizer build for the tests"). Memory bugs often
@@ -143,8 +148,11 @@ unless they start with `.seclab/`:
    - Rebuild the fuzz and coverage variants from the committed code and
      record `built-from` (`fuzz-harness`'s build.md, "Commit and
      record").
-   - Run the project's full test suite. Confirm that it passed and
-     ran every new regression test.
+   - Run the project's full test suite, including any tests that need
+     separate commands (step 2). Confirm from the output that the
+     existing suites and every new regression test ran and passed.
+     If a required test didn't run, record why and leave validation
+     incomplete.
    - Each harness with a bug in this set whose target wasn't set aside
      must pass its validation gate. The gate is also the validation
      round: it must run its full time without a crash (`fuzz-harness`'s
