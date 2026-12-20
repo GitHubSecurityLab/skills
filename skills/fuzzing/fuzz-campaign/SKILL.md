@@ -240,11 +240,12 @@ Return to step 1 to decide whether develop is over.
    - the best remaining action on the current harness;
    - the top new targets the stopping rule (below) allows.
 
-   **Before ending early** for lack of work, check the whole ranking and
-   the target notes. If useful work remains within the request, don't
-   end develop. Otherwise record why in `decisions.md`, including why
-   you ruled out the best remaining option, if any. Distinguish blocked,
-   out-of-scope and unassessed work from work done.
+   **Before ending early** for lack of work, compare the requested scope
+   with the full ranking and the results in the target notes. Account
+   for work missing from the ranking too. Stop only if you can show why
+   each unfinished item is blocked, out of scope or would add nothing.
+   Neither "not assessed" nor "reporting matters more" rules it out.
+   Record the evidence and any unused budget in `decisions.md`.
 
    Interactive mode shows the choice. Without a budget, ask before each
    new target except right after the targets checkpoint: "Next: <target>,
