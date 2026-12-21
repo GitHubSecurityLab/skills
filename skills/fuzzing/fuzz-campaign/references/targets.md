@@ -47,6 +47,12 @@ unless they start with `.seclab/`:
      having no data (0%); OSS-Fuzz coverage and Fuzz Introspector don't
      show them at all. A module that only a pending harness links isn't
      a gap.
+   - **Untested public workflows:** Public APIs, modes or call sequences
+     that existing harnesses do not exercise. Compare public interfaces
+     (headers, exports or API documentation) with harness calls and
+     merged coverage by function, not just by file: a covered file
+     can contain an untouched API.
+     Group related gaps into workflows.
    - **variants of a fuzzed entry point** that no harness calls, with a
      different buffer or state contract, such as a length-taking or
      streaming variant, or an in-place API. They run the same code under
@@ -59,9 +65,8 @@ unless they start with `.seclab/`:
      is a cheap extension (`fuzz-harness`'s properties.md).
 3. **List candidates** from:
    - the threat model's sources;
-   - public APIs that receive attacker-controlled data of any type:
-     bytes, strings, files, numbers, options, structured values, call
-     sequences;
+   - **Public APIs that process untrusted data**, either directly or
+     through handles or objects created from that data;
    - the fix sites in the threat model's Past advisories and CVEs: the
      fixed function and its siblings;
    - gaps of existing harnesses;
@@ -147,9 +152,14 @@ unless they start with `.seclab/`:
    ranking until the user or the budget ends develop, or none is left.
 
 **Refresh** when develop picks the next target:
-- re-rank with the current merged coverage;
-- mark done targets;
-- add candidates that coverage analysis surfaced;
+- recheck step 2's public workflows against the current harnesses and
+  merged coverage, not just the existing ranking; add useful missed
+  candidates;
+- record rejected workflow groups in `decisions.md` with a brief reason
+  for each group;
+- update the threat model if a new source or path changes its assumptions;
+- add candidates that coverage analysis surfaced, mark done targets and
+  re-rank with the current merged coverage;
 - do steps 5–6 for new top candidates.
 
 ## Done when
@@ -181,3 +191,5 @@ What the steps in this file write or change. Paths are relative to
   files and Sinks, `targets/<id>.scope` and `sinks/<id>.tsv`.
 - `CAMPAIGN.md`: Targets table (status `candidate`, rank order; scope
   branches when the scope is set).
+- `decisions.md`: reasons for rejecting workflow groups.
+- `.seclab/threat-model.md`: changed assumptions, if any.

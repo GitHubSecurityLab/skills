@@ -230,19 +230,20 @@ unless they start with `.seclab/`:
 Reread the index at each iteration. A plateau concerns one harness.
 Return to step 1 to decide whether develop is over.
 
-1. **Pick the next target.** The first is the ranking's top
-   ([references/targets.md](references/targets.md), "Rank all
-   candidates cheaply"). After that, use `fuzz-coverage`'s rule for the
-   next action to compare these, and take the best:
+1. **Pick the next target.** Start with the ranking's top candidate
+   ([references/targets.md](references/targets.md), "Rank all candidates
+   cheaply"). Later refresh ([references/targets.md](references/targets.md),
+   "Refresh") and use `fuzz-coverage`'s next-action rule to compare:
    - the best remaining action on the current harness;
    - the top new targets the stopping rule (below) allows.
 
-   **Before ending early** for lack of work, compare the requested scope
-   with the full ranking and the results in the target notes. Account
-   for work missing from the ranking too. Stop only if you can show why
-   each unfinished item is blocked, out of scope or would add nothing.
-   Neither "not assessed" nor "reporting matters more" rules it out.
-   Record the evidence and any unused budget in `decisions.md`.
+   **Before ending early** for lack of work, use a Refresh based on the
+   current harnesses and merged coverage (repeat it if stale). Compare
+   the requested scope with its candidates and target notes. Continue
+   if useful unblocked work surfaced. Otherwise, record the unused
+   budget in `decisions.md`. For each unfinished item, give or cite
+   evidence that it's blocked, out of scope or adds no value.
+   "Not assessed" and "reporting matters more" aren't reasons to stop.
 
    Interactive mode shows the choice. Without a budget, ask before each
    new target except right after the targets checkpoint: "Next: <target>,
