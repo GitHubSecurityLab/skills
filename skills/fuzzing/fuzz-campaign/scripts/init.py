@@ -422,7 +422,7 @@ def write_ledger(branch_choice: str, base_choice: str, state: State) -> tuple:
         "- **Plugin:**": "seclab-skills %s; scripts in .seclab/fuzz/bin/" % plugin_version(),
         "- **First-build notice:**": state.notice(),
         "- **Disposable environment:**": state.environment(),
-        "- Started:": "%s · Combined scope branch coverage: none yet (goal none)" % today,
+        "- Started:": today,
     }
     text = fill_template(template, values)
     with open(LEDGER, "w", encoding="utf-8") as handle:

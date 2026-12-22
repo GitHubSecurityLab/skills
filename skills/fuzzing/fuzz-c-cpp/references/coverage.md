@@ -37,8 +37,10 @@ sanitizers, with the fuzzing build's fuzzing-mode macro and patches.
    `__llvm_profile_counter_bias` means the build lacks the relocation
    flag.
 3. **Export** the profile to lcov (reads files only, no target code).
-   `<objects>` is `-object=<lib>` for each library the target lives in,
-   from the coverage build:
+   In `<objects>`, pass `-object=<path>` for each library containing
+   target code. For project reporting, include all production executables
+   and libraries (static or shared) from the coverage build, even those
+   no harness uses:
    <!-- ci: c-cov-export -->
    ```sh
    R="$F/runs/cov-$H-<n>"; mkdir -p "$F/coverage/$H"
@@ -53,6 +55,8 @@ sanitizers, with the fuzzing build's fuzzing-mode macro and patches.
    coverage data).
    - If LLVM is older than 12: the export has no branch records (`BRDA`),
      which need LLVM 12 or later.
+   - If `llvm-cov` warns that functions have mismatched data, mention
+     the warning in the summary: the export may omit those functions.
 
    Then continue with `coverage.py` as the calling skill says.
 

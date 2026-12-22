@@ -44,7 +44,7 @@ unless they start with `.seclab/`:
    (`SKILL.md`, "Recon and ranking"). Each gap is a strong candidate:
    - **modules no harness links:** library sources or build targets that
      appear in no harness's coverage. `summary --scope` reports them as
-     having no data (0%); OSS-Fuzz coverage and Fuzz Introspector don't
+     having no data, not 0%; OSS-Fuzz coverage and Fuzz Introspector don't
      show them at all. A module that only a pending harness links isn't
      a gap.
    - **Untested public workflows:** Public APIs, modes or call sequences

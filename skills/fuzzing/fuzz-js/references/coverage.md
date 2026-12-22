@@ -35,6 +35,10 @@ fuzzing, so it's only used for replays. `L`, `F`, `H` and `P` are as in
    python3 "$F/bin/coverage.py" merge "$R/raw/lcov.info" --sf-base "$R/copy-0/work" \
      --root "$F/../.." -o "$F/coverage/$H/r<round>.lcov"
    ```
+   - For project reporting, check the build or package file list.
+     Istanbul may report only loaded modules. Missing modules are
+     unmeasured, not zero-hit files. Use the paths in the report's
+     format (`.js` for compiled TypeScript, `.ts` with `ts-jest`).
    - `gaps` lists some functions as `(anonymous_<n>)`, with their start
      line. To show such a function, pass `coverage.py show` its lines,
      `--lines <first>-<last>`, instead of `--function`. Istanbul gives

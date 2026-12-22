@@ -42,6 +42,7 @@ Rules:
     oss-fuzz/                     copies of harnesses kept in google/oss-fuzz (baseline only)
     leaks/<harness>.supp          LeakSanitizer suppressions of queued leaks (fuzz-triage)
     coverage/<harness>/           snapshots r<round>.lcov (also .profdata or .exec), gate-*.lcov
+    coverage/project.scope        production files in the coverage build, one per line
     coverage/merged/<n>.lcov
     upstreaming/                  held-back.tsv, PR texts (upstreaming.md)
     sinks/<target>.tsv            sink sites (id, file, line, code, group, kind, note)
@@ -92,7 +93,9 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
 | sample_size | 10 |
 
 ## Coverage
-- Started: <date> · Combined scope branch coverage: <x%> (goal <y%> | none)
+- Started: <date>
+- Project (coverage build): not measured
+- Combined target scopes: not measured
 
 ## Targets
 | Target | Entry point | Lang | Status | Scope branches | File |
@@ -143,6 +146,58 @@ on every run. It writes them from what `--notice-shown` and `--disposable`
 recorded in git's directory (`git rev-parse --git-path seclab`). Editing
 the lines changes nothing, and a copied `.seclab/` doesn't carry those
 records.
+
+## Reporting coverage
+
+Use one merged LCOV snapshot for both summaries. No second replay is
+needed. In `CAMPAIGN.md` under **Coverage**, name the snapshot and
+revision. Show covered and total lines and branches, with percentages:
+
+- **Project:** all production code in this build, regardless of the
+  selected targets.
+- **Combined target scopes:** files listed by any target, counting each
+  file once. Only this branch coverage is compared with `coverage_goal`.
+
+### Define the project file list
+
+After the first coverage build, create `coverage/project.scope` from
+the build inputs. If an existing build has no list, create it before
+reporting. Use one repository-relative file path per line, matching
+the export.
+
+Include executable code in headers and bundled libraries. Exclude
+tests, harnesses, examples, build tools, external libraries and files
+with no executable code in this build.
+
+Keep this list when targets change. If the production files change,
+save the old list with its last snapshot before updating it.
+
+### Report project coverage
+
+Run `coverage.py project` on the merged snapshot with `--root .` and
+`--scope .seclab/fuzz/coverage/project.scope`. Without a reliable file
+list or snapshot, report "not measured" and say why.
+
+The script checks lines and branches separately. Zero hits count as
+uncovered. If only some files have data, keep the `incomplete` warning
+instead of a percentage. If the metric is unavailable, report `n/a`.
+Never drop a file because its measurements are missing.
+
+Disclose exporter warnings about missing or mismatched data. The
+merged report alone can't reveal every omission.
+
+### Report combined target coverage
+
+Run `coverage.py summary` on the same snapshot with one `--scope` per
+target scope file. Keep any incomplete warning. If there are no scopes
+yet, report "not measured."
+
+### Compare results
+
+Label partial replays separately. Record the snapshot, build
+configuration, bundled libraries, exporter version and options in
+`decisions.md`. Compare only complete measurements of the same code,
+files, build and exporter.
 
 ## The In progress stack
 

@@ -119,6 +119,8 @@ class InitTest(unittest.TestCase):
         self.assertIn("- **Disposable environment:** no", ledger)
         self.assertIn("| memory_mb | 2048 |", ledger)
         self.assertIn("| coverage_goal | none |", ledger)
+        self.assertIn("- Project (coverage build): not measured", ledger)
+        self.assertIn("- Combined target scopes: not measured", ledger)
         self.assertNotIn("png", ledger)  # the template's example rows
         self.assertNotIn("<", ledger)  # no placeholder left
         self.assertIn("## In progress\nThe skills working now", ledger)

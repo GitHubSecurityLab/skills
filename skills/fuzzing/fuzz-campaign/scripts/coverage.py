@@ -11,6 +11,8 @@ Commands:
   merge         combine several lcov files from the same build
   summary       branch/line/function coverage, optionally limited to scope
                 files and compared with a previous snapshot of the same code
+  project       line and branch totals for the production build, with
+                incomplete measurements reported instead of percentages
   gaps          functions with branches never taken, ranked
   show          source of one file annotated with hit counts (one function,
                 or a line range for functions the data doesn't name)
@@ -358,8 +360,10 @@ def write_lcov(files: dict, out) -> None:
             hits = cov.branches[key]
             taken = "-" if hits is None else str(hits)
             out.write("BRDA:%d,%s,%s,%s\n" % (key[0], key[1], key[2], taken))
-        br_hit, br_total = cov.branch_counts()
-        out.write("BRF:%d\nBRH:%d\n" % (br_total, br_hit))
+        # Don't turn missing branch data into an explicit zero-branch count.
+        if cov.branches or "BRF" in cov.fallback or cov.origin == "jacoco":
+            br_hit, br_total = cov.branch_counts()
+            out.write("BRF:%d\nBRH:%d\n" % (br_total, br_hit))
         ln_hit, ln_total = cov.line_counts()
         out.write("LF:%d\nLH:%d\n" % (ln_total, ln_hit))
         out.write("end_of_record\n")
@@ -401,14 +405,14 @@ class PathMapper:
 
 
 def load_scope(paths) -> list:
-    entries = []
+    entries = {}
     for path in paths or []:
         with open(path, encoding="utf-8") as handle:
             for raw in handle:
                 entry = raw.split("#", 1)[0].strip()
-                if entry and entry not in entries:
-                    entries.append(entry)
-    return entries
+                if entry:
+                    entries[entry] = None
+    return list(entries)
 
 
 def _entry_matches(display: str, entry: str) -> bool:
@@ -561,6 +565,47 @@ def cmd_merge(args) -> int:
             write_lcov(files, out)
     else:
         write_lcov(files, sys.stdout)
+    return 0
+
+
+def _project_metric(name: str, counts: tuple, expected: set, measured: set) -> str:
+    missing = sorted(expected - measured)
+    if missing:
+        names = ", ".join(missing[:5]) + (", ..." if len(missing) > 5 else "")
+        print("warning: missing %s data: %s" % (name, names), file=sys.stderr)
+        if counts[1] or measured:
+            return "incomplete (%d/%d files with data; missing: %s)" % (len(measured), len(expected), names)
+    return _ratio(*counts) if counts[1] else "n/a"
+
+
+def cmd_project(args) -> int:
+    expected = set()
+    for entry in load_scope([args.scope]):
+        path = _norm(entry)
+        if (
+            entry.endswith(("/", "\\"))
+            or path in (".", "..")
+            or path.startswith(("/", "../"))
+            or re.match(r"^[A-Za-z]:", path)
+        ):
+            raise UsageError("project scope requires individual repository-relative files: %s" % entry)
+        expected.add(path)
+    if not expected:
+        raise UsageError("project scope contains no files")
+
+    files = _load(args, [args.lcov])
+    selected = {name: files[name] for name in expected if name in files}
+    # A measured file can have no branches. An empty SF record isn't a measurement.
+    lines = {name for name, cov in selected.items() if cov.lines}
+    branches = {
+        name for name, cov in selected.items()
+        if cov.branches or (cov.lines and cov.fallback.get("BRF") == 0)
+    }
+    totals = _totals(selected)
+    print("## Project coverage (expected files: %d)" % len(expected))
+    print()
+    print("- **Lines:**", _project_metric("line", totals["ln"], expected, lines))
+    print("- **Branches:**", _project_metric("branch", totals["br"], expected, branches))
     return 0
 
 
@@ -1852,6 +1897,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--root", help="repository root; written paths are made relative to it")
     with_sf_base(p)
     p.set_defaults(func=cmd_merge)
+
+    p = sub.add_parser("project", help="project-wide line and branch coverage for one merged snapshot")
+    p.add_argument("lcov", help="merged lcov with per-line and per-branch records")
+    with_root(p)
+    p.add_argument("--scope", required=True, metavar="LIST", help="one production file per line, relative to the root")
+    p.set_defaults(func=cmd_project)
 
     p = sub.add_parser("summary", help="coverage totals and per-file table")
     p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")

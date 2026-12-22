@@ -200,8 +200,8 @@ unless they start with `.seclab/`:
    It picks its mode from the existing threat model, if any.
 4. **Recon and ranking.** Wait for the replays with `launcher.py wait`,
    and show their progress with `launcher.py status`. Then merge their
-   snapshots into the next `coverage/merged/<n>.lcov`, which the rest of
-   recon and ranking reads:
+   snapshots into `coverage/merged/<n>.lcov` for ranking and the baseline
+   report (ledger.md, "Reporting coverage"):
    - C/C++ and JS: `coverage.py merge` on the lcov snapshots;
    - Java: merge the `.exec` files, then convert the result to lcov
      (`fuzz-java`'s coverage.md, "Combining Java coverage"); JaCoCo's lcov
@@ -255,18 +255,15 @@ Return to step 1 to decide whether develop is over.
    harness unlocks security-relevant code or tries a reached sink, or when
    a new target is worth more.
 4. **Combined coverage** of all harnesses, in `coverage/merged/<n>.lcov`:
-   run this after every target's inner loop; both the next target's
-   ranking and the index's combined coverage use it. First check that the
-   build used for coverage (`coverage/`, `jazzer/`, or `ts/`) is current,
-   and rebuild every harness in it if stale (`fuzz-harness`'s build.md,
-   "Before reusing builds") — not just the active target. Then replay
+   after every target's inner loop, check that the coverage build
+   (`coverage/`, `jazzer/`, or `ts/`) is current. If stale, rebuild all
+   harnesses (`fuzz-harness`'s build.md, "Before reusing builds"). Replay
    every harness's corpus on that build (the language skill's
    coverage.md) and merge the snapshots with `coverage.py merge` (it
    refuses snapshots from different builds). For Java, merge the `.exec`
    files instead, then convert the result to lcov (`fuzz-java`'s
-   coverage.md, "Combining Java coverage"). Last, update the combined
-   scope coverage in the index: `coverage.py summary` with every target's
-   `--scope`.
+   coverage.md, "Combining Java coverage"). Update both summaries in
+   the index (ledger.md, "Reporting coverage").
 
 **The stopping rule** (Settings, `stop_rule`) limits when develop can
 pick new targets, not when the session ends. In autonomous mode, it's
@@ -332,6 +329,7 @@ per ready harness for the user to run in a terminal
 ([references/long-runs.md](references/long-runs.md)). Add to Next actions:
 "fuzz-campaign: analyze — <run ids>, after they end and the user asks".
 
+Include both coverage summaries from the index in the handover.
 In autonomous mode, audit before "Hand over". Reread and follow
 [references/autonomous.md](references/autonomous.md), "Pre-stop audit"
 and "Handover message", even if no harness is ready.
@@ -376,6 +374,7 @@ the campaign.
    "Cleanup"). The checkout's builds stay, in-tree ones included.
 3. Write the summary into the index and show it to the user. The summary
    lists:
+   - project coverage and combined target coverage from the index;
    - the targets, with their scope branch coverage from the start to now
      (Targets table);
    - the targets' sink states, and whether they still grow
@@ -492,6 +491,7 @@ fork. Harnesses are shared only through upstreaming
 What the steps in this file write or change. Paths are relative to
 `.seclab/fuzz/` unless they start with `.seclab/`:
 - `CAMPAIGN.md`: all sections. `decisions.md`: every decision.
+- `coverage/project.scope` and `coverage/merged/<n>.lcov`.
 - `targets/<id>.md`: Notes (incidental observations).
 
 ## Next

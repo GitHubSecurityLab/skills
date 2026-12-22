@@ -48,10 +48,10 @@ build files and no coverage build variant.
      a blocking bug (`fuzz-triage`). Replay a copy of the corpus without
      that input, and mark the snapshot partial.
 4. **Export** the `.exec` file to lcov (reads files only). The report
-   covers only the classes in `<classfiles>`: one `--classfiles` for each
-   module in scope (its `target/classes`) and each library JAR in scope.
-   `<source_roots>` has one `--source-root` for each of those modules
-   (its `src/main/java`):
+   covers only `<classfiles>`: one `--classfiles` per module's
+   `target/classes` or JAR. For the merged report include all production
+   modules and bundled JARs, even if unused. In `<source_roots>` pass
+   `--source-root` for each module's `src/main/java`:
    <!-- ci: java-cov-export -->
    ```sh
    C="$F/coverage/$H"; mkdir -p "$C"
