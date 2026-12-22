@@ -45,6 +45,9 @@ Then go on without waiting.
 Before handing over, check the ledger against the files:
 
 - **Request:** check Settings' `request` and the reason develop ended.
+  If develop ended early, look for later changes that bear on the facts
+  behind it, such as a committed fix. A commit alone doesn't prove a
+  blocker cleared.
 - **Targets:** each picked target's Status matches `CAMPAIGN.md` and
   is no longer `develop`. Check the Done when sections of `fuzz-harness`
   and `fuzz-coverage`, or the recorded reason for a `set-aside` target.
@@ -71,10 +74,12 @@ Start with the base and what it means for the results:
   fix couldn't be adapted to the base. If the base isn't the latest
   release, tell the user to ask for a new campaign on that release
   (new-release.md) to try it instead.
-- **Time:** say why develop ended and how much budget was left at the
-  cutoff or early stop. Sum the recorded intervals for develop and
-  "Fix and report" separately. Report missing times as unknown. Don't
-  count time since the prompt or time spent on long runs as develop.
+- **Time:** say when and why develop ended and how much budget was left
+  then. Report any changes the audit found and what's still unconfirmed.
+  Keep blockers for "Fix and report" separate from reasons develop ended.
+  Sum the recorded intervals for develop and "Fix and report" separately.
+  Report missing times as unknown. Don't count time since the prompt or
+  time spent on long runs as develop.
 - **Review:** list each draft waiting at its checkpoint with its open
   points, such as an unreleased fix or a missing reporting channel.
   Tell the user to ask to review the report drafts. List findings in

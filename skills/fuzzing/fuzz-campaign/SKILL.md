@@ -237,12 +237,12 @@ Return to step 1 to decide whether develop is over.
    - the best remaining action on the current harness;
    - the top new targets the stopping rule (below) allows.
 
-   **Before ending early** for lack of work, use a Refresh based on the
-   current harnesses and merged coverage (repeat it if stale). Compare
-   the requested scope with its candidates and target notes. Continue
-   if useful unblocked work surfaced. Otherwise, record the unused
-   budget in `decisions.md`. For each unfinished item, give or cite
-   evidence that it's blocked, out of scope or adds no value.
+   **Before ending early** for lack of work, compare the requested scope
+   with the target notes and a Refresh based on the current harnesses
+   and merged coverage. Continue if useful unblocked work surfaced.
+   Otherwise, record the unused budget in `decisions.md`. Give or cite
+   evidence that each unfinished item is blocked, out of scope or adds
+   no value. Showing it's a duplicate counts; ranking it lower doesn't.
    "Not assessed" and "reporting matters more" aren't reasons to stop.
 
    Interactive mode shows the choice. Without a budget, ask before each
