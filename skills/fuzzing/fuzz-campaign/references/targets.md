@@ -162,6 +162,22 @@ unless they start with `.seclab/`:
   re-rank with the current merged coverage;
 - do steps 5–6 for new top candidates.
 
+**Before an early exit,** do a Refresh, then check project-wide line
+coverage in the current merged snapshot (`fuzz-campaign`'s ledger.md,
+"Reporting coverage"):
+- **Below 80%, or with missing, incomplete or stale coverage:** strongly
+  challenge "no useful work remains". Inspect major uncovered production
+  areas and untested public workflows for viable in-scope,
+  attacker-reachable targets or harness extensions. Without a current,
+  complete measurement, find gaps in the build's production files and
+  public interfaces instead.
+- **Below 50%:** presume useful work remains until specific evidence
+  rules out each promising area or workflow group.
+
+These thresholds trigger scrutiny but do not prove that uncovered code
+is reachable. A blocker on one harness does not rule out other
+workflows.
+
 ## Done when
 
 - Every candidate has an entry point, attacker control and checks.
