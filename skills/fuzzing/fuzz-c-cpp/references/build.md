@@ -84,6 +84,10 @@ feedback if the binary loads another copy of it, e.g. an installed one.
 - If the project uses FuzzTest: its variants are in `fuzztest.md` next to
   this file.
 
+For the `coverage` variant, build every production executable and library
+enabled by the project's normal build, even if no harness links it.
+Include them when a recipe builds selected targets.
+
 ## Integrating with the build system
 
 **CMake** builds out of tree. `F` comes from `.seclab/fuzz/env.sh`
@@ -164,8 +168,14 @@ In each variant's worktree, build every harness and the libraries it
 links (`<targets>`). Where the Makefile can build a library both static
 and shared, build only the static one: `-l<name>` picks a shared library
 over a `.a`. Map both spellings of the worktree's path, through symlinks
-or not, to the checkout. Then replace `$F/build/<variant>`, where every
-later command looks, with a link to the worktree:
+or not, to the checkout.
+
+For `coverage`, run the `make` command below first for production
+targets with `LDFLAGS="-fprofile-instr-generate"`, then for harnesses
+with the shown link flags. Keep the same `$map` and compile flags.
+
+Then replace `$F/build/<variant>`, where every later command looks, with
+a link to the worktree:
 <!-- ci: c-intree-build -->
 ```sh
 W="<checkout>/../<repo>.seclab-worktrees/build/<variant>"

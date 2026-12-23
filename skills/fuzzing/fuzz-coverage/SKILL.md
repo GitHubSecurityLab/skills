@@ -335,8 +335,8 @@ only reads the gaps' code.
 
 ## Pitfalls and shortcuts to reject
 
-- Judging progress by line coverage or whole-project percentages. Use
-  branch coverage on the scope files.
+- Judging one harness's progress by line coverage or whole-project
+  percentages. Use branch coverage on that target's scope files.
 - Analyzing gaps before the fuzzer had time. The first rounds are short on
   purpose; diagnose what remains after the plateau (step 4).
 - Keeping a harness or build change because coverage rose after it.

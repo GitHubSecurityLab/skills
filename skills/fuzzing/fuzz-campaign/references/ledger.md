@@ -156,14 +156,16 @@ revision. Show covered and total lines and branches, with percentages:
 - **Project:** all production code in this build, regardless of the
   selected targets.
 - **Combined target scopes:** files listed by any target, counting each
-  file once. Only this branch coverage is compared with `coverage_goal`.
+  file once. Only combined target-scope branch coverage is compared
+  with `coverage_goal`. Do not skip a viable target or exclude relevant
+  scope files just to increase that percentage.
 
 ### Define the project file list
 
 After the first coverage build, create `coverage/project.scope` from
 the build inputs. If an existing build has no list, create it before
-reporting. Use one repository-relative file path per line, matching
-the export.
+reporting or inspecting gaps. Use one repository-relative file path
+per line, matching the export.
 
 Include executable code in headers and bundled libraries. Exclude
 tests, harnesses, examples, build tools, external libraries and files
@@ -185,6 +187,18 @@ Never drop a file because its measurements are missing.
 
 Disclose exporter warnings about missing or mismatched data. The
 merged report alone can't reveal every omission.
+
+### Inspect project-wide gaps
+
+On the current merged snapshot, run `coverage.py summary` for files
+and `coverage.py gaps` for uncovered functions. Pass
+`--scope .seclab/fuzz/coverage/project.scope` and `--root .` to both;
+raise `--top` as needed to inspect major areas.
+
+On an incomplete snapshot, use its measured-file results and
+inspect build inputs and public APIs for unmeasured files. Without a
+current snapshot or coverage build, inspect those inputs and APIs
+directly. Record the measurement gap in `decisions.md`.
 
 ### Report combined target coverage
 

@@ -14,6 +14,11 @@ license: MIT
 This skill runs the campaign: it decides the order of steps, keeps the
 ledger, and asks the user at the points where a wrong call is expensive.
 
+A main campaign goal is to maximize feasible project-wide coverage of
+production code: fuzzing can only trigger bugs in code its inputs reach.
+Use the threat model to prioritize credible input paths. Target scopes
+diagnose harnesses; they do not limit the campaign's breadth.
+
 **Run every step** this skill gives for the request; skip one only when the user asks. Later steps rely on what earlier ones measured and recorded, so a skipped step makes later results wrong, not the work faster.
 A full campaign request ends at handover. "Develop only" ends before
 "Fix and report". A status question asks for an answer, not more work.
@@ -209,8 +214,8 @@ unless they start with `.seclab/`:
 
    Rank on partial results only if the user says so: merge the finished
    snapshots, and mark the harnesses still replaying as pending. Then
-   follow [references/targets.md](references/targets.md), "Gaps existing
-   fuzzing hides", and the steps after it.
+   follow [references/targets.md](references/targets.md), "Project-wide
+   gaps", and the steps after it.
 5. **Targets checkpoint.** Show the threat model summary and the ranked
    targets with their checks and scope. Agree with the user on:
    - the ranking, which they can change by dropping or reordering
@@ -218,11 +223,12 @@ unless they start with `.seclab/`:
    - whether develop gets a budget (the stopping rule, under Develop).
      Without one, develop asks before each new target; with one, it
      goes on without asking;
-   - an optional coverage goal, shown at every analysis but never a
-     stop condition.
+   - an optional branch-coverage goal for combined target scopes,
+     shown at every analysis but never a stop condition.
 
    Record the answers in Settings (`stop_rule`, `coverage_goal`) and in
-   `decisions.md`.
+   `decisions.md`. Record a separately requested numeric project-wide
+   coverage goal in Settings' `request` and `decisions.md`.
 6. Set status `running`.
 
 ## Develop
@@ -233,9 +239,10 @@ Return to step 1 to decide whether develop is over.
 1. **Pick the next target.** Start with the ranking's top candidate
    ([references/targets.md](references/targets.md), "Rank all candidates
    cheaply"). Later refresh ([references/targets.md](references/targets.md),
-   "Refresh") and use `fuzz-coverage`'s next-action rule to compare:
-   - the best remaining action on the current harness;
-   - the top new targets the stopping rule (below) allows.
+   "Refresh") and use `fuzz-coverage`'s next-action rule to compare
+   actions allowed by the stopping rule and long-run restriction below:
+   - the best remaining action on any picked target;
+   - the top new targets.
 
    **Before ending early** for lack of work, follow `targets.md`,
    "Before an early exit", then compare the requested scope with target
@@ -247,8 +254,7 @@ Return to step 1 to decide whether develop is over.
 
    Interactive mode shows the choice. Without a budget, ask before each
    new target except right after the targets checkpoint: "Next: <target>,
-   because <reason>. Or end develop?" A user ending develop has the same
-   effect as a used-up budget (below).
+   because <reason>. Or end develop?"
 2. **Harness.** Invoke `fuzz-harness` to write or extend the harness and
    pass the gate.
 3. **Inner loop.** Invoke `fuzz-coverage`. It returns when no action on the
@@ -277,14 +283,17 @@ candidate competes again.
   read `date -u +'%Y-%m-%d %H:%M'`, add the budget and record the cutoff
   in `stop_rule`. Check the clock before each pick. Keep the cutoff
   through compaction and interruptions unless the user changes it.
-- **A number of targets** caps how many targets develop works on in a
-  pass.
-- **When the budget is used up,** step 1 picks no other target, only
-  the current harness's remaining actions. Develop ends when none is
-  left.
+- **A number of targets** caps new picks in a pass, not work on the
+  targets already picked. Once the count is reached, finish useful work
+  on all picked targets, including realistic workflows within their
+  coverage loops, then end develop.
+- **After a time box ends or the user ends develop,** pick no new target
+  and finish only the current harness's remaining actions. Develop ends
+  when those actions finish.
 
-Record why develop ended. For **develop only**, leave outstanding work
-in Next actions, report any blockers and unused budget, and stop.
+Record why develop ended and leave viable project gaps in Next actions.
+For **develop only**, leave other outstanding work there too, report
+any blockers and unused budget, and stop.
 Otherwise follow "Fix and report". In interactive mode, offer commands
 for ready harnesses with step 1's question if useful.
 
@@ -365,7 +374,8 @@ them out of the fuzzing totals.
 
 The campaign is `finished` when the user says so, or when the user agrees
 after an analysis that finds no further work. Handover isn't the end of
-the campaign.
+the campaign. Before claiming no further work, follow `targets.md`,
+"Before an early exit".
 
 1. Upstreaming: [references/upstreaming.md](references/upstreaming.md).
    It can also run earlier, on request.
@@ -477,7 +487,7 @@ fork. Harnesses are shared only through upstreaming
 ## Pitfalls and shortcuts to reject
 
 - Writing many harnesses quickly instead of making each one reach deep code.
-  Coverage of the attack surface is the goal, not the number of harnesses.
+  The number of harnesses isn't a measure of project coverage.
 - Declaring the campaign done after the first crash. Triage it, fix it if it
   blocks, and continue.
 - Running without the gate. An unchecked harness can fuzz nothing for hours.

@@ -80,6 +80,8 @@ Start with the base and what it means for the results:
   Sum the recorded intervals for develop and "Fix and report" separately.
   Report missing times as unknown. Don't count time since the prompt or
   time spent on long runs as develop.
+- **Coverage:** name viable project gaps left by the budget, as recorded
+  in Next actions.
 - **Review:** list each draft waiting at its checkpoint with its open
   points, such as an unreleased fix or a missing reporting channel.
   Tell the user to ask to review the report drafts. List findings in

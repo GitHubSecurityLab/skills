@@ -9,8 +9,9 @@ What the steps in this file read. Paths are relative to `.seclab/fuzz/`
 unless they start with `.seclab/`:
 - `.seclab/threat-model.md`: Context, Past advisories and CVEs, Sources,
   Sinks, Paths. If it's missing, invoke `security-threat-model` first.
-- `CAMPAIGN.md`: Targets, Harnesses. Merged coverage in
-  `coverage/merged/` when it exists.
+- `CAMPAIGN.md`: Targets, Harnesses.
+- `coverage/project.scope` and `coverage/merged/` when they exist;
+  `decisions.md`: rejected gap groups and measurement gaps.
 
 ## Steps
 
@@ -40,13 +41,14 @@ unless they start with `.seclab/`:
    - If a harness's baseline doesn't reach the entry point's callees, it
      used the wrong corpus: record that harness as unmeasured and look
      for the right corpus.
-2. **Gaps existing fuzzing hides,** once the baseline coverage is merged
-   (`SKILL.md`, "Recon and ranking"). Each gap is a strong candidate:
-   - **modules no harness links:** library sources or build targets that
-     appear in no harness's coverage. `summary --scope` reports them as
-     having no data, not 0%; OSS-Fuzz coverage and Fuzz Introspector don't
-     show them at all. A module that only a pending harness links isn't
-     a gap.
+2. **Project-wide gaps.** At baseline (`SKILL.md`, "Recon and ranking")
+   and each Refresh, inspect uncovered production code
+   (`fuzz-campaign`'s ledger.md, "Inspect project-wide gaps"). Look for:
+   - **modules no harness links:** production files built as executables
+     or libraries that no harness links. Exports may show zero hits or
+     no data; `summary --scope` marks missing data as incomplete, not 0%.
+     OSS-Fuzz coverage and Fuzz Introspector don't show these modules.
+     A module that only a pending harness links isn't a gap.
    - **Untested public workflows:** Public APIs, modes or call sequences
      that existing harnesses do not exercise. Compare public interfaces
      (headers, exports or API documentation) with harness calls and
@@ -69,7 +71,7 @@ unless they start with `.seclab/`:
      through handles or objects created from that data;
    - the fix sites in the threat model's Past advisories and CVEs: the
      fixed function and its siblings;
-   - gaps of existing harnesses;
+   - the gaps from step 2, including those of existing harnesses;
    - sinks the threat model doesn't mark unreachable.
 
    For each candidate, fill in the Entry point line and the Candidate
@@ -88,7 +90,10 @@ unless they start with `.seclab/`:
    - how to call it, from the project's tests and examples (`path:line`).
 4. **Rank all candidates cheaply.** Rough estimates rank them all; only
    the top 1–3 get scope files and sinks (steps 5–6). Rank in this order:
-   1. Drop anything an attacker can't reach under the threat model.
+   1. Keep public APIs with plausible attacker-influenced input paths
+      as candidates even if no deployed caller is known. Drop only
+      candidates the threat model shows are unreachable or take only
+      trusted inputs, or that lie outside the requested scope; record why.
    2. Uncovered attack-surface code the candidate would reach. Estimate it
       roughly from the module or files the candidate obviously calls, and
       from their coverage in the baseline when there is one.
@@ -104,8 +109,8 @@ unless they start with `.seclab/`:
    data is processed. Starting at the entry point, follow the calls with
    `rg`, ctags or the agent's code navigation. Keep files where attacker
    data is processed (parsing, decoding, validation, sinks). Stop at code
-   the threat model excludes (logging, CLI front ends, tests, vendored
-   code, trusted configuration).
+   the threat model excludes (logging, CLI front ends, tests, trusted
+   configuration).
    - If the code is C/C++ and `fuzz-reachability` from the AFL++ project
      is installed, it can replace the manual walk (`fuzz-c-cpp`'s
      coverage.md, "Optional tools").
@@ -152,25 +157,20 @@ unless they start with `.seclab/`:
    ranking until the user or the budget ends develop, or none is left.
 
 **Refresh** when develop picks the next target:
-- recheck step 2's public workflows against the current harnesses and
-  merged coverage, not just the existing ranking; add useful missed
-  candidates;
-- record rejected workflow groups in `decisions.md` with a brief reason
-  for each group;
+- recheck step 2 against current harnesses and merged coverage, not
+  just the existing ranking; add useful missed candidates;
+- record rejected gap groups in `decisions.md` with a brief reason;
+  revisit them when that reason no longer holds;
 - update the threat model if a new source or path changes its assumptions;
-- add candidates that coverage analysis surfaced, mark done targets and
-  re-rank with the current merged coverage;
+- mark done targets and re-rank with the current merged coverage;
 - do steps 5–6 for new top candidates.
 
 **Before an early exit,** do a Refresh, then check project-wide line
 coverage in the current merged snapshot (`fuzz-campaign`'s ledger.md,
 "Reporting coverage"):
 - **Below 80%, or with missing, incomplete or stale coverage:** strongly
-  challenge "no useful work remains". Inspect major uncovered production
-  areas and untested public workflows for viable in-scope,
-  attacker-reachable targets or harness extensions. Without a current,
-  complete measurement, find gaps in the build's production files and
-  public interfaces instead.
+  challenge "no useful work remains": recheck major gaps and public
+  workflows from Refresh for viable in-scope, attacker-reachable work.
 - **Below 50%:** presume useful work remains until specific evidence
   rules out each promising area or workflow group.
 
@@ -207,5 +207,6 @@ What the steps in this file write or change. Paths are relative to
   files and Sinks, `targets/<id>.scope` and `sinks/<id>.tsv`.
 - `CAMPAIGN.md`: Targets table (status `candidate`, rank order; scope
   branches when the scope is set).
-- `decisions.md`: reasons for rejecting workflow groups.
+- `coverage/project.scope`: production file list, if missing.
+- `decisions.md`: reasons for rejecting gap groups; measurement gaps.
 - `.seclab/threat-model.md`: changed assumptions, if any.
