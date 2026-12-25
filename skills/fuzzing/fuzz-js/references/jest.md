@@ -387,4 +387,5 @@ reproduce through a copy:
 | Symptom | Cause and fix |
 |---|---|
 | `it.fuzz is not a function` | The test ran with the project's own config; pass `--config <jest_config>`, and check `testMatch` and `testRunner` |
+| `Cannot read properties of undefined (reading '_buildTransformResult')` | Jest 30.4 or later, which `@jazzer.js/jest-runner` 4.0.0 doesn't support; use CLI targets (Setup, step 2) |
 | ESM imports fail under Jest | Jest transforms ESM to CommonJS; follow `docs/fuzz-targets.md` for ESM |

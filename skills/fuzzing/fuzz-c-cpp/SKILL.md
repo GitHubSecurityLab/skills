@@ -62,20 +62,13 @@ unless they start with `.seclab/`:
    | Regression tests | [references/regression.md](references/regression.md) |
    | Engine tips | [libfuzzer.md](references/libfuzzer.md), [aflpp.md](references/aflpp.md), [fuzztest.md](references/fuzztest.md) |
 
-## Tested versions (checked 2026-10-27)
+## Engine versions
 
-| Tool | Version | How it was checked |
-|---|---|---|
-| clang, libFuzzer, sanitizers | Homebrew LLVM 23.1; Ubuntu 24.04 LLVM 20 | ran on macOS arm64 and Linux arm64 |
-| AFL++ | 5.03c (Homebrew; built with LLVM 20 on Linux) | ran on macOS arm64 and Linux arm64 |
-| FuzzTest | tag `2026-06-29` (Bazel module `20260629.0`) | CMake build, corpus, UBSan and replay ran on macOS arm64 (Homebrew LLVM 23, `--rss_limit_mb=0`) and Linux arm64 (clang 20); not yet run in a campaign |
-
-Install the engine versions in this table (AFL++, FuzzTest), unless the
-project already pins one: then keep its version. Install a newer release
-only when the user asks, after checking its license. Compilers come from
-the package manager (`install.md`). Say so when the installed versions
-differ from this table. AFL++ is AGPL-3.0-or-later since 5.00c: invoke
-installed copies only; never copy its code or commit files it generates.
+Install the AFL++ and FuzzTest releases that `aflpp.md` and `fuzztest.md`
+name. If the project already pins one, keep its version and say so.
+Install a newer release only when the user asks, after checking its
+license. AFL++ is AGPL-3.0-or-later since 5.00c: invoke installed copies
+only; never copy its code or commit files it generates.
 
 ## Engine output locations in the project tree
 

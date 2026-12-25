@@ -203,7 +203,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04]
-        java: ["21", "25"]  # the supported JDKs (fuzz-java, tested versions)
+        java: ["21", "25"]  # the supported JDKs (fuzz-java's build.md)
         include:
           - { os: macos-latest, java: "21" }
     steps:

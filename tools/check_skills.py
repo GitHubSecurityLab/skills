@@ -35,8 +35,7 @@ Errors (exit code 1):
     next to a skill (init.py) or a .seclab/fuzz/bin/ script that doesn't exist
   - a symptom table (| Symptom | ...) outside a "## Common failures" section
     that ends its file
-  - a language skill without one of LANGUAGE_REFERENCES or a Tested versions
-    section
+  - a language skill without one of LANGUAGE_REFERENCES
   - a pointer into the language skill ("the language skill's run.md, \"Title\"")
     whose file or title one language skill lacks, or one that names no file
   - a pointer into another file that names a step by number ("gate.md,
@@ -69,8 +68,8 @@ NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 ALLOWED_KEYS = {"name", "description", "license"}
 PREFIXES = {"fuzzing": "fuzz-", "shared": "security-"}
 LANGUAGE_SKILLS = {"fuzz-c-cpp", "fuzz-java", "fuzz-js"}
-# Every language skill has these references and a "Tested versions" section,
-# so the workflow skills can point to "the language skill's run.md" whatever the language.
+# Every language skill has these references, so the workflow skills can point to
+# "the language skill's run.md" whatever the language.
 LANGUAGE_REFERENCES = ("install.md", "harness.md", "build.md", "run.md", "coverage.md", "triage.md", "regression.md")
 # Workflow skills that also serve single-step requests: those stop when done.
 STANDALONE_SKILLS = {"fuzz-harness", "fuzz-coverage", "fuzz-triage"}
@@ -95,7 +94,7 @@ LONG_FILES = {
     "skills/fuzzing/fuzz-java/references/coverage.md": (170, "JaCoCo setup, replay, export and combining"),
     "skills/fuzzing/fuzz-js/references/harness.md": (225, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
     "skills/fuzzing/fuzz-js/references/run.md": (160, "CLI develop, seed replay, long runs and corpus merges"),
-    "skills/fuzzing/fuzz-js/references/jest.md": (390, "the whole Jest path, read only when the Jest probe passes"),
+    "skills/fuzzing/fuzz-js/references/jest.md": (391, "the whole Jest path, read only when the Jest probe passes"),
 }
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
@@ -452,8 +451,6 @@ def check(root: str) -> Report:
             missing = [f for f in LANGUAGE_REFERENCES if not os.path.exists(os.path.join(skill_dir, "references", f))]
             if missing:
                 report.error(rel, "a language skill needs references/%s" % ", references/".join(missing))
-            if not re.search(r"^## Tested versions\b", text, re.M):
-                report.error(rel, "a language skill needs a '## Tested versions' section")
             for dirpath, _dirs, filenames in os.walk(skill_dir):
                 for filename in filenames:
                     if filename.endswith(".md"):

@@ -68,25 +68,15 @@ unless they start with `.seclab/`:
    | Reproduce, minimize, decode typed inputs, read findings | [references/triage.md](references/triage.md) |
    | Regression tests | [references/regression.md](references/regression.md) |
 
-## Tested versions (checked 2026-10-29)
+## Engine versions
 
-| Tool | Version | How it was checked |
-|---|---|---|
-| Jazzer (`jazzer-junit`) | 0.30.0, pinned exactly | CI on Linux; ran on macOS arm64 |
-| JDK | 21 and 25 | CI on Linux with both; JDK 27 broke instrumentation of JDK classes |
-| JUnit | 5.11 through `junit-bom` | CI |
-| Maven / Surefire | 3.10 / 3.5.2 | CI |
-| Gradle | 9.8.2 | CI (JDK 21) |
-| JaCoCo | 0.8.14 (the first with Java 25 support) | CI |
-
-Pin the versions in this table for what the skill adds: Jazzer, JUnit
-(through `junit-bom`) and JaCoCo, as the commands in `build.md` and
-`coverage.md` do. If the project already pins Jazzer or JUnit, keep its
-versions and say so. Pin a newer release only when the user asks. The JDK
-must be one that Jazzer supports (`build.md`, "JDK"). Maven, Surefire and
-Gradle come from the project (its wrapper and build files) or the package
-manager (`install.md`). Record the versions, and say so when they differ
-from this table.
+Pin what the skill adds at the versions that `build.md` (Jazzer, and JUnit
+through `junit-bom`) and `coverage.md` (JaCoCo) use. If the project
+already pins Jazzer or JUnit, keep its versions and say so. Pin a newer
+release only when the user asks. The JDK must be one that Jazzer supports
+(`build.md`, "JDK"). Maven, Surefire and Gradle come from the project (its
+wrapper and build files) or the package manager (`install.md`). Record the
+versions.
 
 ## Engine output locations in the project tree
 

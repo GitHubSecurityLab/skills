@@ -322,19 +322,18 @@ class CheckSkillsTests(unittest.TestCase):
         self.assertIn("language skill, `regression.md", joined)
         self.assertNotIn("next to it", joined)
 
-    def test_language_skills_have_the_same_references_and_tested_versions(self):
+    def test_language_skills_have_the_same_references(self):
         refs = "".join("[references/%s](references/%s)\n" % (f, f) for f in cs.LANGUAGE_REFERENCES)
-        self.add("fuzzing", "fuzz-java", skill("fuzz-java", body="# J\n\n" + refs + "\n## Tested versions (checked x)\n"))
-        self.add("fuzzing", "fuzz-js", skill("fuzz-js", body="# JS\n\n" + refs + "\n## Supported versions\n"))
+        self.add("fuzzing", "fuzz-java", skill("fuzz-java", body="# J\n\n" + refs))
+        self.add("fuzzing", "fuzz-js", skill("fuzz-js", body="# JS\n\n" + refs))
         for lang in ("fuzz-java", "fuzz-js"):
             for f in cs.LANGUAGE_REFERENCES:
                 if (lang, f) != ("fuzz-js", "coverage.md"):
                     write(os.path.join(self.root, "skills", "fuzzing", lang, "references", f), "# X\n")
         errors = [e for e in cs.check(self.root).errors if "a language skill needs" in e]
-        self.assertEqual(len(errors), 2, errors)
-        self.assertTrue(all("fuzz-js" in e for e in errors), errors)
-        self.assertTrue(any("references/coverage.md" in e for e in errors), errors)
-        self.assertTrue(any("Tested versions" in e for e in errors), errors)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("fuzz-js", errors[0])
+        self.assertIn("references/coverage.md", errors[0])
 
     def test_symptom_tables_are_the_last_common_failures_section(self):
         refs = "[references/a.md](references/a.md) [references/b.md](references/b.md) [references/c.md](references/c.md)"
@@ -443,7 +442,7 @@ class CheckSkillsTests(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("Start or resume", errors[0])
         # Sections of their own, and no Start, are fine.
-        body = "# R\n\n## When to use\n\n## Start or resume\n\n## Reads\n\n## Setup\n\n## Tested versions\n\n## Next\n"
+        body = "# R\n\n## When to use\n\n## Start or resume\n\n## Reads\n\n## Setup\n\n## Engine versions\n\n## Next\n"
         self.add("fuzzing", "fuzz-run", skill("fuzz-run", body=body))
         self.add("fuzzing", "fuzz-c-cpp", skill("fuzz-c-cpp", body="# C\n\n## When to use\n\n## Reads\n\n## Steps\n"))
         self.assertEqual([e for e in cs.check(self.root).errors if "order" in e], [])
