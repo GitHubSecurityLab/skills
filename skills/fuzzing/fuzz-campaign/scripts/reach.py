@@ -17,10 +17,9 @@ commands come from the language skill. It fills these placeholders:
   as separate arguments) or {names} (Jest: their escaped names joined as
   n1|n2), and {out} (a fresh directory for raw coverage data, also in
   --env values);
-- export: {out}, {lcov} (the lcov file to write) and {scratch} (the replay
-  step's working directory, for coverage.py --sf-base). It reads files
-  only, so it runs in this shell's environment, not with --env: the
-  shell's PATH finds llvm-profdata, java and python3.
+- export: {out} and {lcov} (the lcov file to write). It reads files only,
+  so it runs in this shell's environment, not with --env: the shell's PATH
+  finds llvm-profdata, java and python3.
 
 Each replay runs as a self-ending launcher run (reach-<h>-<n>-<step>);
 findings it records (an input that crashes) stay in its artifacts/ and are
@@ -349,8 +348,7 @@ class Searcher:
                    os.path.join(rdir, "copy-0", "log"), self.crash_hint(rdir, copy, batch))
             )
         self.report(rdir, copy, batch)
-        scratch = os.path.realpath(os.path.join(rdir, "copy-0", "work"))
-        export = [fill(arg, dict(values, scratch=scratch)) for arg in self.export]
+        export = [fill(arg, values) for arg in self.export]
         try:
             exported = subprocess.run(export, capture_output=True, text=True, cwd=self.root, timeout=self.args.timeout)
         except subprocess.TimeoutExpired:
@@ -491,7 +489,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--file", required=True, help="source file, relative to the repository root")
     parser.add_argument("--line", type=int, required=True)
     parser.add_argument("--replay", required=True, help="replay command with {dir}, {files} or {names}, and {out}")
-    parser.add_argument("--export", required=True, help="export command writing {lcov} (may use {out}, {scratch})")
+    parser.add_argument("--export", required=True, help="export command writing {lcov} (may use {out})")
     parser.add_argument("--env", action="append", help="K=V for the replay (repeatable; {out} and {dir} are filled)")
     parser.add_argument("--max", type=int, default=3, help="inputs to report (default 3)")
     parser.add_argument("--ok-exit", default="0", help="exit codes of a valid replay, e.g. 0,1 for Jest")

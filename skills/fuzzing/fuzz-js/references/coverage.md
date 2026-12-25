@@ -3,9 +3,9 @@
 Jest `it.fuzz` tests: see `jest.md`, "Coverage", which points back here
 for the export and the state-leak check.
 
-Jazzer.js writes lcov through Istanbul. Coverage instrumentation slows
-fuzzing, so it's only used for replays. `L`, `F`, `H` and `P` are as in
-`run.md` next to this file.
+Jazzer.js reports coverage through Istanbul. Coverage instrumentation
+slows fuzzing, so it's only used for replays. `L`, `F`, `H` and `P` are as
+in `run.md` next to this file.
 
 ## CLI targets
 
@@ -14,7 +14,7 @@ fuzzing, so it's only used for replays. `L`, `F`, `H` and `P` are as in
    ```sh
    $L start --id cov-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_PATH" -- \
      "$P/node_modules/.bin/jazzer" "$P/<target_file>" "$F/corpus/$H" \
-     --timeout=<input_timeout_ms> --mode=regression --coverage --coverageReporters=lcov \
+     --timeout=<input_timeout_ms> --mode=regression --coverage --coverageReporters=json \
      --coverageDirectory="{run}/raw" -- -rss_limit_mb=<memory_mb> -artifact_prefix="{run}/artifacts/copy-{copy}/"
    ```
    - `--mode=regression` runs every input once. More corpus directories go
@@ -24,25 +24,22 @@ fuzzing, so it's only used for replays. `L`, `F`, `H` and `P` are as in
      input, and the finding is a blocking bug. Replay a copy of the
      corpus without that input, and mark the snapshot partial until the
      bug is fixed.
-2. **Export** (reads files only). Istanbul writes `SF:` paths relative to
-   the replay's working directory, the copy's scratch. Resolve them
-   against that directory, and make them relative to the repository
-   root. Paths relative to the root still work after the scratch is
-   deleted:
+2. **Export** Istanbul's JSON report to lcov (reads files only).
+   Istanbul's own lcov report doesn't say where a function ends, which
+   `gaps` and `show` need:
    <!-- ci: js-cov-export -->
    ```sh
    R="$F/runs/cov-$H-<n>"; mkdir -p "$F/coverage/$H"
-   python3 "$F/bin/coverage.py" merge "$R/raw/lcov.info" --sf-base "$R/copy-0/work" \
-     --root "$F/../.." -o "$F/coverage/$H/r<round>.lcov"
+   python3 "$F/bin/coverage.py" merge "$R/raw/coverage-final.json" --root "$F/../.." \
+     -o "$F/coverage/$H/r<round>.lcov"
    ```
    - For project reporting, check the build or package file list.
      Istanbul may report only loaded modules. Missing modules are
      unmeasured, not zero-hit files. Use the paths in the report's
      format (`.js` for compiled TypeScript, `.ts` with `ts-jest`).
-   - `gaps` lists some functions as `(anonymous_<n>)`, with their start
-     line. To show such a function, pass `coverage.py show` its lines,
-     `--lines <first>-<last>`, instead of `--function`. Istanbul gives
-     that name to class methods, object methods and arrow functions.
+   - Istanbul names class methods, object methods and arrow functions
+     `(anonymous_<n>)`. `gaps` lists them under that name, and
+     `show --function '(anonymous_<n>)'` shows one.
 
 **Exact subset** (`reach.py`, the gate's state-leak check): to run
 exactly the inputs in `{files}`, use step 1's command with `{files}`
@@ -55,8 +52,8 @@ instead of the corpus directories.
 ```sh
 python3 "$F/bin/reach.py" --harness $H --corpus "$F/corpus/$H" --file <file> --line <line> \
   --env PATH="$RUN_PATH" --timeout <timeout_s> \
-  --replay "'$P/node_modules/.bin/jazzer' '$P/<target_file>' {files} --timeout=<input_timeout_ms> --mode=regression --coverage --coverageReporters=lcov --coverageDirectory={out} -- -rss_limit_mb=<memory_mb>" \
-  --export "python3 '$F/bin/coverage.py' merge {out}/lcov.info --sf-base {scratch} --root '$F/../..' -o {lcov}"
+  --replay "'$P/node_modules/.bin/jazzer' '$P/<target_file>' {files} --timeout=<input_timeout_ms> --mode=regression --coverage --coverageReporters=json --coverageDirectory={out} -- -rss_limit_mb=<memory_mb>" \
+  --export "python3 '$F/bin/coverage.py' merge {out}/coverage-final.json --root '$F/../..' -o {lcov}"
 ```
 
 **The gate's state-leak check** is the block below, for `fuzz-harness`'s
@@ -72,12 +69,11 @@ for side in one fresh; do
   $L start --id "gate-$H-<n>-$side" --harness $H --timeout <timeout_s> --env PATH="$RUN_PATH" -- sh -c '
       jazzer=$1 target=$2 run=$3 side=$4; shift 4; i=0
       j() { "$jazzer" "$target" "$@" --timeout=<input_timeout_ms> --mode=regression --coverage \
-        --coverageReporters=lcov --coverageDirectory="$run/raw-$i" -- -rss_limit_mb=<memory_mb>; }
+        --coverageReporters=json --coverageDirectory="$run/raw-$i" -- -rss_limit_mb=<memory_mb>; }
       if [ "$side" = one ]; then j "$@"; exit; fi
       for f; do i=$((i+1)); j "$f" || exit; done' sh "$P/node_modules/.bin/jazzer" "$P/<target_file>" "{run}" "$side" "$S"/* > /dev/null ||
     { echo "inconclusive: the $side side didn't finish (status $?, log $F/runs/gate-$H-<n>-$side/copy-0/log)"; ok=0; break; }
-  R="$F/runs/gate-$H-<n>-$side"
-  python3 "$F/bin/coverage.py" merge "$R"/raw-*/lcov.info --sf-base "$R/copy-0/work" --root "$F/../.." \
+  python3 "$F/bin/coverage.py" merge "$F/runs/gate-$H-<n>-$side"/raw-*/coverage-final.json --root "$F/../.." \
     -o "$F/coverage/$H/gate-$side.lcov"
 done
 [ $ok = 1 ] && python3 "$F/bin/coverage.py" overlap "$F/coverage/$H/gate-one.lcov" "$F/coverage/$H/gate-fresh.lcov" \

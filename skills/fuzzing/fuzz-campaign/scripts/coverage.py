@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Coverage helper for fuzzing campaigns.
 
-Reads lcov tracefiles (from llvm-cov, from Jazzer.js/Istanbul, or converted
-from JaCoCo XML) and prints compact Markdown that an agent can act on.
+Reads lcov tracefiles (from llvm-cov, or converted from JaCoCo XML) and
+Istanbul's JSON reports (from Jazzer.js), and prints compact Markdown that an
+agent can act on.
 
 Commands:
   from-jacoco   convert a JaCoCo XML report to lcov (tagged as JaCoCo-derived:
                 its branch identities are invented per line, so several such
                 files are never combined; merge the .exec files instead)
-  merge         combine several lcov files from the same build
+  merge         combine reports from the same build into one lcov file
   summary       branch/line/function coverage, optionally limited to scope
                 files and compared with a previous snapshot of the same code;
                 without a scope, it lists only files with covered lines
@@ -30,6 +31,7 @@ import argparse
 import bisect
 import csv
 import fnmatch
+import json
 import os
 import re
 import shutil
@@ -216,6 +218,31 @@ def _parse_record(cov: FileCov, tag: str, value: str, fnl: dict) -> None:
         cov.fallback[tag] = cov.fallback.get(tag, 0) + _int(value)
 
 
+def parse_istanbul(path: str) -> dict:
+    """Parse Istanbul's coverage-final.json into {source path: FileCov}. Its
+    lcov report has the same counts, but not where a function ends. Code that
+    a Babel plugin generated, such as React's compiler, may have no position."""
+    with open(path, encoding="utf-8") as handle:
+        report = json.load(handle)
+    files: dict = {}
+    for source, data in report.items():
+        cov = files[source] = FileCov(source)
+        for key, statement in data["statementMap"].items():
+            line = statement["start"]["line"]
+            cov.lines[line] = max(cov.lines.get(line, 0), data["s"][key])
+        for key, function in data["fnMap"].items():
+            name, start = function["name"], function["decl"]["start"].get("line")
+            if name in cov.functions:  # another function of that name, e.g. in another scope
+                name += "@%s" % start
+            cov.add_function(name, start, function["loc"]["end"].get("line"), data["f"][key])
+        for key, branch in data["branchMap"].items():
+            line = branch["loc"]["start"].get("line")
+            if line:
+                for index, hits in enumerate(data["b"][key]):
+                    cov.add_branch((line, key, str(index)), hits)
+    return files
+
+
 class UsageError(Exception):
     """A request the data can't answer correctly; reported without a traceback."""
 
@@ -228,13 +255,13 @@ def is_jacoco(files: dict) -> bool:
 
 
 def _code_layout(cov: FileCov) -> tuple:
+    """The same in two reports of the same code. Functions don't count: older
+    JS reports lack their ends, and list two of the same name only once."""
     return (
         frozenset(cov.lines),
         frozenset(cov.branches),
-        {name: (values[0], values[1]) for name, values in cov.functions.items()},
         cov.line_counts()[1],
         cov.branch_counts()[1],
-        cov.function_counts()[1],
     )
 
 
@@ -259,27 +286,21 @@ def _header_spans(cov: FileCov) -> tuple:
     return exact, bare
 
 
-def load_many(paths: list, sf_base=None, root=None) -> dict:
-    """Parse and merge lcov files from the same build. With sf_base, relative
-    SF: paths (Istanbul writes them relative to the replay's working directory)
-    are resolved against it, textually, so this works after the directory is
-    deleted. With root, paths are mapped relative to it so mixed spellings
-    match."""
+def load_many(paths: list, root=None) -> dict:
+    """Parse and merge reports from the same build. With root, paths are
+    mapped relative to it so mixed spellings match."""
     merged: dict = {}
     jacoco_inputs = []
     layouts: dict = {}
     headers: dict = {}
     mismatches: dict = {}
-    base = _real(sf_base) if sf_base else None
     mapper = PathMapper(root) if root else None
     for path in paths:
-        files = parse_lcov(path)
+        files = parse_istanbul(path) if path.endswith(".json") else parse_lcov(path)
         if is_jacoco(files):
             jacoco_inputs.append(path)
         one: dict = {}
         for name, cov in files.items():
-            if base and not os.path.isabs(name):
-                name = _norm(os.path.join(base, name))
             key = mapper.display(name) if mapper else _norm(name)
             cov.path = key
             if key in one:
@@ -566,7 +587,7 @@ def demangle(names: list) -> dict:
 
 
 def _load(args, paths: list) -> dict:
-    return load_many(paths, getattr(args, "sf_base", None), getattr(args, "root", None))
+    return load_many(paths, getattr(args, "root", None))
 
 
 def cmd_merge(args) -> int:
@@ -715,99 +736,23 @@ def cmd_summary(args) -> int:
     return 0
 
 
-# Functions a compiler or coverage tool names for a callback or lambda,
-# often inside another function: Istanbul's "(anonymous_<n>)" (also class
-# and object methods), JaCoCo's "lambda$<method>$<n>", clang's "$_<n>" and
-# "Ul...E_" (mangled lambdas).
-SYNTHETIC = re.compile(r"\(anonymous_\d+\)|lambda\$|\$_\d+|Ul\w*?E\d*_|\{lambda|<lambda")
+# Functions whose lines count for the named function around them: Istanbul's
+# "(anonymous_<n>)" (callbacks, but also class and object methods), JaCoCo's
+# "lambda$<method>$<n>" ("static" is a static initializer, not a method), and
+# clang's "_ZZ<function>E..." (lambdas and methods of classes in a function).
+SYNTHETIC = re.compile(r"\(anonymous_\d+\)|lambda\$(?!static\$)|(?:^|:)_ZZ")
+# What marks a function as inside another one, once per level in JaCoCo's names:
+# "Foo.lambda$run$0" (a lambda) and "Foo$1.run" (an anonymous or local class).
+NESTED = re.compile(r"\$\d|(?:^|:)_ZZ")
 
 
-def _next_code(text: list, number: int, comment: bool) -> str:
-    """The first character of code after line `number` of `text`, past blank
-    lines and comments (`comment`: line `number` ends inside one)."""
-    for line in text[number:]:
-        rest = line.strip()
-        while rest:
-            if comment:
-                end = rest.find("*/")
-                rest, comment = (rest[end + 2 :].lstrip(), False) if end >= 0 else ("", True)
-            elif rest.startswith("//"):
-                rest = ""
-            elif rest.startswith("/*"):
-                rest, comment = rest[2:], True
-            else:
-                return rest[0]
-    return ""
-
-
-def _closing_line(text: list, start: int, last: int) -> int:
-    """The line where a function that starts on line `start` of `text` (the
-    source's lines) closes: the first line at whose end every bracket opened
-    since the start of `start` is closed (strings and comments skipped),
-    unless its header goes on and its body's brace hasn't opened yet. A
-    header goes on after a line that ends in `,`, `:` or `=>`, and before
-    one whose code starts with `{`, `:` or `,` (blank and comment lines
-    skipped). The body's brace is one outside any bracket: llvm's FN for a
-    constructor is its initializer list, whose `v{c}`, `v{{c}}` or `p({c})`
-    isn't the body, nor is a JS parameter's `({ a })`. last + 1 if it's
-    still open at line `last`; `start` if the source can't be the one the
-    coverage is for."""
-    depth, quote, comment, opened = 0, None, False, False
-    for number in range(start, last + 1):
-        if number > len(text):
-            return start
-        line = text[number - 1]
-        i, code = 0, -1
-        while i < len(line):
-            char = line[i]
-            if comment:
-                if line.startswith("*/", i):
-                    comment = False
-                    i += 1
-            elif quote:
-                if char == "\\":
-                    i += 1
-                elif char == quote:
-                    quote = None
-                code = i
-            elif line.startswith("//", i):
-                break
-            elif line.startswith("/*", i):
-                comment = True
-                i += 1
-            else:
-                if char in "'\"`":
-                    quote = char
-                elif char in "([{":
-                    if char == "{" and depth <= 0 and not (
-                        i and (line[i - 1].isalnum() or line[i - 1] in "_>") and line[i - 2 : i] != "=>"
-                    ):
-                        opened = True
-                    depth += 1
-                elif char in ")]}":
-                    depth -= 1
-                if not char.isspace():
-                    code = i
-            i += 1
-        if quote != "`":
-            quote = None
-        if depth <= 0:
-            following = _next_code(text, number, comment)
-            if opened or not (line[: code + 1].endswith((",", ":", "=>")) or following in ("{", ":", ",")):
-                return number
-    return last + 1
-
-
-def _function_ranges(cov: FileCov, text=None) -> list:
+def _function_ranges(cov: FileCov) -> list:
     """[(start, end_or_None, name, hits)] sorted by start line.
 
-    A function without an end line ends before the next function that
-    starts on a later line, unless that is a callback or lambda inside it:
-    one that starts before the function's brackets close in `text`, the
-    source's lines. Without the source, a callback or lambda counts as a
-    function of its own (Istanbul names methods the same way). Functions
-    that start on the same line (template instantiations, overloads on one
-    line) share that range instead of getting an empty one."""
+    Istanbul's JSON has each function's end. llvm and JaCoCo only report
+    where a function starts: it ends before the next one that isn't inside
+    it. Functions that start on the same line (template instantiations,
+    overloads on one line) share that range instead of getting an empty one."""
     fns = [
         (start, end, name, hits)
         for name, (start, end, hits) in cov.functions.items()
@@ -816,44 +761,14 @@ def _function_ranges(cov: FileCov, text=None) -> list:
     # Several functions at one start line (template instantiations, a static
     # inline function per translation unit): a called one last, so it owns the lines.
     fns.sort(key=lambda item: (item[0], item[3] > 0, item[2]))
-    if cov.origin == "jacoco":
-        return _jacoco_ranges(fns)
-    all_starts = sorted({item[0] for item in fns})
-    named_starts = sorted({item[0] for item in fns if not SYNTHETIC.search(item[2])})
-    synthetic_starts = sorted({item[0] for item in fns if SYNTHETIC.search(item[2])})
-    named = set(named_starts)
     result = []
-    for start, end, name, hits in fns:
+    for index, (start, end, name, hits) in enumerate(fns):
         if end is None:
-            index = bisect.bisect_right(all_starts, start)
-            end = all_starts[index] - 1 if index < len(all_starts) else None
-            if text and end is not None and end + 1 not in named and not SYNTHETIC.search(name):
-                index = bisect.bisect_right(named_starts, start)
-                limit = named_starts[index] - 1 if index < len(named_starts) else None
-                inner = synthetic_starts[
-                    bisect.bisect_right(synthetic_starts, start) : (
-                        bisect.bisect_right(synthetic_starts, limit) if limit is not None else None
-                    )
-                ]
-                closing = _closing_line(text, start, inner[-1])
-                outside = [s for s in inner if s > closing]
-                end = outside[0] - 1 if outside else limit
-        result.append((start, end, name, hits))
-    return result
-
-
-def _jacoco_ranges(fns: list) -> list:
-    """JaCoCo gives a method's first line of code, not its brackets, and
-    each lambda as a method of its own, <Class>.lambda$<method>$<n>: a
-    method ends before the next function that isn't one of its lambdas."""
-    starts = [(start, name) for start, _end, name, _hits in fns]
-    result = []
-    for start, end, name, hits in fns:
-        if end is None:
-            cls, _, method = name.split("(", 1)[0].rpartition(".")
-            mine = re.compile(r"%s\.lambda\$%s\$\d+$" % (re.escape(cls), re.escape(method)))
-            later = [s for s, other in starts if s > start and not mine.match(other)]
-            end = later[0] - 1 if later else None
+            depth = len(NESTED.findall(name))
+            for later, _end, other, _hits in fns[index + 1 :]:
+                if later > start and len(NESTED.findall(other)) <= depth:
+                    end = later - 1
+                    break
         result.append((start, end, name, hits))
     return result
 
@@ -1062,7 +977,7 @@ def _never_called(files: dict) -> tuple:
     for display, cov in files.items():
         for name, (_start, _end, hits) in cov.functions.items():
             shown = names.get(name, name)
-            simple = _base_names(shown)[2].rsplit("::", 1)[-1].rsplit(".", 1)[-1].strip()
+            simple = _base_names(shown)[2].rsplit("::", 1)[-1].rsplit(".", 1)[-1].split("@")[0].strip()
             if not simple:
                 continue
             if hits:
@@ -1091,7 +1006,7 @@ def _source_lines(path: str, cache: dict) -> list:
     if path not in cache:
         try:
             with open(path, encoding="utf-8", errors="replace") as handle:
-                cache[path] = handle.read().splitlines()
+                cache[path] = [line.rstrip("\n") for line in handle]
         except OSError:
             cache[path] = []
     return cache[path]
@@ -1112,7 +1027,7 @@ def _print_blocked(files: dict, source_root, root, top: int, cache: dict) -> Non
     for display, cov in files.items():
         points = _blocked_points(cov)
         source = _find_source(display, source_root, root)
-        owners = _owners(_function_ranges(cov, _source_lines(source, cache)), [p[0] for p in points])
+        owners = _owners(_function_ranges(cov), [p[0] for p in points])
         lines = sorted(cov.lines)
         branch_sets = _branch_line_sets(cov)
         for line, taken, total in points:
@@ -1223,12 +1138,11 @@ def cmd_gaps(args) -> int:
     for display, cov in files.items():
         if cov.origin != "jacoco" and NATIVE_SOURCE.search(display):
             text = _source_lines(_find_source(display, args.source_root, args.root), cache)
-            _drop_outside_functions(cov, _function_ranges(cov, text), text)
+            _drop_outside_functions(cov, _function_ranges(cov), text)
     _print_blocked(files, args.source_root, args.root, args.top, cache)
     entries = []
     for display, cov in files.items():
-        text = _source_lines(_find_source(display, args.source_root, args.root), cache)
-        owners = _owners(_function_ranges(cov, text), [key[0] for key in cov.branches] + list(cov.lines))
+        owners = _owners(_function_ranges(cov), [key[0] for key in cov.branches] + list(cov.lines))
         groups: dict = {}
         for (line, _block, _branch), hits in cov.branches.items():
             owner = owners[line]
@@ -1331,8 +1245,7 @@ def cmd_show(args) -> int:
     if not source:
         print("error: cannot find source for %s (use --source-root)" % display, file=sys.stderr)
         return 1
-    with open(source, encoding="utf-8", errors="replace") as handle:
-        text = handle.read().splitlines()
+    text = _source_lines(source, {})
     first, last = 1, len(text)
     if args.lines:
         match = re.match(r"^(\d+)-(\d+)$", args.lines)
@@ -1341,7 +1254,7 @@ def cmd_show(args) -> int:
             return 2
         first, last = int(match.group(1)), min(int(match.group(2)), len(text))
     if args.function:
-        ranges = _function_ranges(cov, text)
+        ranges = _function_ranges(cov)
         readable = demangle([r[2] for r in ranges])
         found = [
             r
@@ -1861,13 +1774,6 @@ def build_parser() -> argparse.ArgumentParser:
     def with_root(p):
         p.add_argument("--root", help="repository root; paths are shown relative to it")
 
-    def with_sf_base(p):
-        p.add_argument(
-            "--sf-base",
-            metavar="DIR",
-            help="resolve relative SF: paths against DIR (Istanbul: the replay's working directory)",
-        )
-
     scope_format = "one path per line (file, or dir/); '!' leaves out a path or pattern; '#' starts a comment"
 
     def with_scope(p):
@@ -1883,11 +1789,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", help="output file (default: stdout)")
     p.set_defaults(func=cmd_from_jacoco)
 
-    p = sub.add_parser("merge", help="merge lcov files from the same build")
+    p = sub.add_parser("merge", help="merge lcov files or Istanbul JSON reports from the same build")
     p.add_argument("lcov", nargs="+")
     p.add_argument("-o", "--output", help="output file (default: stdout)")
     p.add_argument("--root", help="repository root; written paths are made relative to it")
-    with_sf_base(p)
     p.set_defaults(func=cmd_merge)
 
     p = sub.add_parser("project", help="project-wide line coverage of one merged snapshot")
@@ -1899,7 +1804,6 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("summary", help="coverage totals and per-file table")
     p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
     with_root(p)
-    with_sf_base(p)
     with_scope(p)
     p.add_argument(
         "--prev",
@@ -1911,13 +1815,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("gaps", help="blocked branches, then functions with untaken branches, ranked")
     p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
     with_root(p)
-    with_sf_base(p)
     with_scope(p)
     p.add_argument("--top", type=int, default=25, help="max rows listed per table (default 25)")
-    p.add_argument(
-        "--source-root",
-        help="where to find sources if lcov paths differ (they show the guards, and which callbacks are inside a function)",
-    )
+    p.add_argument("--source-root", help="where to find sources if lcov paths differ")
     p.set_defaults(func=cmd_gaps)
 
     p = sub.add_parser("show", help="annotated source of one file")
@@ -1928,7 +1828,6 @@ def build_parser() -> argparse.ArgumentParser:
     only.add_argument("--lines", help="limit output to lines <first>-<last>, e.g. for a function the data doesn't name")
     p.add_argument("--max-lines", type=int, default=400, help="max lines printed without --lines (default 400; 0: all)")
     with_root(p)
-    with_sf_base(p)
     p.add_argument("--source-root", help="where to find sources if lcov paths differ")
     p.set_defaults(func=cmd_show)
 
@@ -1936,7 +1835,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("a")
     p.add_argument("b")
     with_root(p)
-    with_sf_base(p)
     with_scope(p)
     p.add_argument(
         "--union",
@@ -1960,7 +1858,6 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("sites", help="reached / not reached per sink site")
     p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
     with_root(p)
-    with_sf_base(p)
     p.add_argument(
         "--sites",
         required=True,
@@ -1979,8 +1876,8 @@ def main(argv=None) -> int:
     except FileNotFoundError as error:
         print("error: %s" % error, file=sys.stderr)
         return 1
-    except ET.ParseError as error:
-        print("error: invalid XML: %s" % error, file=sys.stderr)
+    except (ET.ParseError, json.JSONDecodeError) as error:
+        print("error: invalid XML or JSON: %s" % error, file=sys.stderr)
         return 1
     except UsageError as error:
         print("error: %s" % error, file=sys.stderr)

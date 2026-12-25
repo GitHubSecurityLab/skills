@@ -1,16 +1,15 @@
 """Tests for skills/fuzzing/fuzz-campaign/scripts/coverage.py.
 
-istanbul-class.lcov is real output of Jazzer.js 4.0.0 (`--mode=regression
---coverage --coverageReporters=lcov`, Node 26, macOS arm64) for a CLI target
-calling proj/src/reader.js, whose class method and callbacks Istanbul names
-"(anonymous_<n>)". istanbul-helper-class.lcov is the same, for a target
-calling proj/src/records.js: a named function, then a class whose methods
-(header() never called) and callback are "(anonymous_<n>)".
+istanbul-records.json is real output of Jazzer.js 4.0.0 (`--mode=regression
+--coverage --coverageReporters=json`, Node 26, macOS arm64) for a CLI target
+calling load() in proj/src/records.js, with the project's path replaced by
+/work/proj.
 """
 
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
@@ -206,6 +205,54 @@ class MergeTests(unittest.TestCase):
             self.assertIn("src/t.hpp", err)
             self.assertIn("e.g. %s vs %s" % (c2, c3), err)
 
+    def test_merge_folds_within_file_before_cross_file_check(self):
+        text = "SF:/w/src/a.c\nDA:1,1\nDA:2,0\nend_of_record\nSF:/w/src/./a.c\nDA:2,3\nend_of_record\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path, out = self._write(tmp, "twice.lcov", text), os.path.join(tmp, "merged.lcov")
+            code, _, err = run("merge", path, path, "--root", "/w", "-o", out)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(cov.parse_lcov(out)["src/a.c"].lines, {1: 2, 2: 6})
+
+    def test_merge_with_a_root_behind_a_symlink(self):
+        # Reports have real paths, but on macOS, /tmp and $TMPDIR are symlinks.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, link = os.path.join(os.path.realpath(tmp), "repo"), os.path.join(tmp, "link")
+            os.mkdir(repo)
+            os.symlink(repo, link)
+            path = self._write(tmp, "r.lcov", "SF:%s/src/a.c\nDA:1,1\nend_of_record\n" % repo)
+            code, out, err = run("merge", path, "--root", link)
+        self.assertEqual(code, 0, err)
+        self.assertIn("SF:src/a.c\n", out)
+
+    def test_merge_reads_istanbul_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "merged.lcov")
+            report = fx("istanbul-records.json")
+            code, _, err = run("merge", report, report, "--root", "/work/proj", "-o", out)
+            self.assertEqual(code, 0, err)
+            records = cov.parse_lcov(out)["src/records.js"]
+        self.assertEqual(records.functions["load"], [26, 35, 6])
+        self.assertEqual(records.functions["trim"], [27, 29, 10])
+        self.assertEqual(records.functions["trim@37"], [37, 39, 0])  # another function named trim
+        self.assertEqual((records.lines[31], records.lines[32]), (6, 0))
+        self.assertEqual([hits for key, hits in sorted(records.branches.items()) if key[0] == 31], [0, 6])
+
+    def test_merge_reads_generated_code_without_a_position(self):
+        # React's compiler rewrites function bodies, and Istanbul reports {} as their position.
+        with open(fx("istanbul-records.json"), encoding="utf-8") as handle:
+            report = json.load(handle)
+        records = report["/work/proj/src/records.js"]
+        nowhere = {"start": {}, "end": {}}
+        next(f for f in records["fnMap"].values() if f["name"] == "load")["loc"] = nowhere
+        next(iter(records["branchMap"].values()))["loc"] = nowhere
+        with tempfile.TemporaryDirectory() as tmp:
+            path, out = self._write(tmp, "coverage-final.json", json.dumps(report)), os.path.join(tmp, "merged.lcov")
+            code, _, err = run("merge", path, "--root", "/work/proj", "-o", out)
+            self.assertEqual(code, 0, err)
+            merged = cov.parse_lcov(out)["src/records.js"]
+        self.assertEqual(merged.functions["load"], [26, None, 3])
+        self.assertEqual(sorted({line for line, _, _ in merged.branches}), [14, 22, 31, 38])
+
     def test_merge_handles_three_fallback_only_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             same = "SF:src/y.c\nBRF:10\nBRH:4\nLF:20\nLH:5\nend_of_record\n"
@@ -218,61 +265,6 @@ class MergeTests(unittest.TestCase):
             code, _, err = run("merge", p1, diff)
             self.assertEqual(code, 1)
             self.assertIn("src/y.c", err)
-
-
-class SfBaseTests(unittest.TestCase):
-    RAW = (
-        "SF:../../../../../../src/a.js\nDA:1,1\nDA:2,0\nBRDA:2,0,0,1\nBRDA:2,0,1,0\nend_of_record\n"
-        "SF:../../../../../../src/./a.js\nDA:2,3\nend_of_record\n"
-        "SF:/abs/elsewhere/b.js\nDA:1,1\nend_of_record\n"
-    )
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        # The unresolved temp path: on macOS it's a symlink (/var -> /private/var),
-        # while Istanbul's relative paths start from the real working directory.
-        self.repo = os.path.join(self.tmp.name, "repo")
-        self.scratch = os.path.join(self.repo, ".seclab", "fuzz", "runs", "cov-h-1", "copy-0", "work")
-        os.makedirs(os.path.join(self.repo, "src"))
-        self.raw = os.path.join(self.repo, ".seclab", "fuzz", "runs", "cov-h-1", "lcov.info")
-        os.makedirs(os.path.dirname(self.raw))
-        with open(self.raw, "w") as handle:
-            handle.write(self.RAW)
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def test_merge_normalizes_paths_after_scratch_is_deleted(self):
-        self.assertFalse(os.path.exists(self.scratch))
-        out = os.path.join(self.tmp.name, "r1.lcov")
-        code, _, err = run("merge", self.raw, "--sf-base", self.scratch, "--root", self.repo, "-o", out)
-        self.assertEqual(code, 0, err)
-        files = cov.parse_lcov(out)
-        self.assertEqual(sorted(files), ["/abs/elsewhere/b.js", "src/a.js"])
-        self.assertEqual(files["src/a.js"].lines, {1: 1, 2: 3})
-        self.assertEqual(files["src/a.js"].branch_counts(), (1, 2))
-
-    def test_other_subcommands_read_raw_files_with_sf_base(self):
-        scope = os.path.join(self.tmp.name, "scope")
-        with open(scope, "w") as handle:
-            handle.write("src/a.js\n")
-        code, out, err = run(
-            "summary", self.raw, "--sf-base", self.scratch, "--root", os.path.realpath(self.repo), "--scope", scope,
-        )
-        self.assertEqual(code, 0, err)
-        self.assertIn("src/a.js", out)
-        self.assertNotIn("incomplete", out)
-
-    def test_without_sf_base_relative_paths_stay(self):
-        out = os.path.join(self.tmp.name, "r1.lcov")
-        run("merge", self.raw, "-o", out)
-        self.assertIn("../../../../../../src/a.js", cov.parse_lcov(out))
-
-    def test_merge_folds_within_file_before_cross_file_check(self):
-        out = os.path.join(self.tmp.name, "r2.lcov")
-        code, _, err = run("merge", self.raw, self.raw, "--sf-base", self.scratch, "--root", self.repo, "-o", out)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(cov.parse_lcov(out)["src/a.js"].lines, {1: 2, 2: 6})
 
 
 class SummaryTests(unittest.TestCase):
@@ -310,6 +302,16 @@ class SummaryTests(unittest.TestCase):
         self.assertNotIn("; previous", out)
         self.assertNotIn("Change (points)", out)
         self.assertIn("different code", err)
+
+    def test_the_same_lines_and_branches_are_the_same_code(self):
+        # JS snapshots from before coverage.py read Istanbul's JSON have no
+        # function ends, and one entry for two functions of the same name.
+        old, new = cov.FileCov("a.js", {2: 1, 8: 0}), cov.FileCov("a.js", {2: 1, 8: 1})
+        old.add_function("trim", 1, None, 1)
+        new.add_function("trim", 1, 3, 1)
+        new.add_function("trim@7", 7, 9, 1)
+        self.assertTrue(cov._same_code(old, new))
+        self.assertFalse(cov._same_code(old, cov.FileCov("a.js", {2: 1, 9: 0})))
 
     def test_summary_gives_no_change_when_a_file_is_gone(self):
         prev = "SF:/w/a.c\nDA:1,1\nDA:2,0\nend_of_record\nSF:/w/b.c\nDA:1,1\nDA:2,1\nend_of_record\n"
@@ -585,6 +587,13 @@ class GapsShapeTests(unittest.TestCase):
         self.assertTrue(rows["| state.cc:33"].endswith("| - |"), rows["| state.cc:33"])
         self.assertTrue(rows["| other.cc:4"].endswith("| `helper(int)` |"), rows["| other.cc:4"])
 
+    def test_a_same_named_function_that_ran_isnt_never_called(self):
+        script = cov.FileCov("a.js")
+        script.add_function("trim", 1, 3, 0)
+        script.add_function("trim@10", 10, 12, 5)
+        never, ran = cov._never_called({"a.js": script})
+        self.assertEqual((never, ran), ({"trim": "trim"}, {"a.js": {"trim"}}))
+
     def test_a_keyword_isnt_a_call(self):
         never = {"catch": "Pending.catch", "check": "check"}
         with tempfile.TemporaryDirectory() as tmp:
@@ -707,58 +716,6 @@ class OwnerTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("## state.cc (lines 7-18)", out)
 
-    def test_a_function_closes_after_its_header(self):
-        text = [
-            "State(int c)",              # 1
-            "    : count(c),",           # 2: llvm's FN for the constructor
-            "      v{c, c + 1}",         # 3: a member's brace initializer
-            "{",                         # 4
-            "  run([](int x) {",         # 5
-            "  });",                     # 6
-            "}",                         # 7
-            "function f(a)",             # 8: a brace on its own line
-            "{",                         # 9
-            "}",                         # 10
-            "const g = (x) => x * 2",    # 11: no braces
-            "use(() => {",               # 12
-            "});",                       # 13
-        ]
-        self.assertEqual(cov._closing_line(text, 2, 13), 7)
-        self.assertEqual(cov._closing_line(text, 8, 13), 10)
-        self.assertEqual(cov._closing_line(text, 11, 13), 11)
-
-    def test_a_body_after_a_comment_or_braces_in_the_header(self):
-        text = [
-            "    : count(c)",               # 1: a comment and a blank line before the body
-            "    // the body follows",      # 2
-            "",                             # 3
-            "{",                            # 4
-            "}",                            # 5
-            "    : count(c)",               # 6: a block comment before the body
-            "    /* the body",              # 7
-            "       follows */",            # 8
-            "{",                            # 9
-            "}",                            # 10
-            "    : v{{c, c + 1}}",          # 11: nested braces in an initializer
-            "{",                            # 12
-            "}",                            # 13
-            "    : p({c, c + 1})",          # 14: a brace inside an initializer's parentheses
-            "{",                            # 15
-            "}",                            # 16
-            "function f({ a, b })",         # 17: destructured parameters, the body on the next line
-            "{",                            # 18
-            "}",                            # 19
-            "    : a{c}, b{0}",             # 20
-            "{",                            # 21
-            "}",                            # 22
-            "State(int c) : a{c} {",        # 23
-            "}",                            # 24
-            "function g({ a, b }) {",       # 25
-            "}",                            # 26
-        ]
-        for start, closing in ((1, 5), (6, 10), (11, 13), (14, 16), (17, 19), (20, 22), (23, 24), (25, 26)):
-            self.assertEqual(cov._closing_line(text, start, 26), closing, "function at line %d" % start)
-
     def test_name_forms_keep_a_lambdas_enclosing_function_out(self):
         forms = cov._name_forms("process_kr(char const*)::$_0::operator()(int&) const")
         self.assertNotIn("process_kr", forms)
@@ -822,39 +779,28 @@ class GapsRankingTests(unittest.TestCase):
             _, out, _ = run("gaps", path, "--root", tmp)
         self.assertTrue(blocked_rows(out)[0].endswith("| 0 | - |"))
 
-    def test_a_callback_doesnt_end_its_function(self):
-        source = "\n".join(["function parsePacket(buf) {", "  const parts = buf.split(',').map(",
-                             "    (p) => p.trim());", "  if (parts.length > 3) {", "    extra(parts);",
-                             "    more(parts);", "  }", "  return parts;", "}"]) + "\n"
-        with tempfile.TemporaryDirectory() as tmp:
-            path = write_lcov(tmp, source, [(1, "parsePacket", 5), (3, "(anonymous_0)", 5)],
-                              {1: 5, 2: 5, 3: 5, 4: 5, 5: 0, 6: 0, 8: 5}, {4: [0, 5]})
-            _, out, _ = run("gaps", path, "--root", tmp)
-            self.assertIn("| src/p.c:4 | parsePacket |", out)
-            code, out, err = run("show", path, "--root", tmp, "--file", "p.c", "--function", "parsePacket")
-        self.assertEqual(code, 0, err)
-        self.assertIn("lines 1-9", out)
-
-    def test_without_the_source_a_callback_is_its_own_function(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = write_lcov(tmp, "", [(1, "parsePacket", 5), (3, "(anonymous_0)", 5)],
-                              {1: 5, 3: 5, 4: 5, 5: 0}, {4: [0, 5]})
-            os.remove(os.path.join(tmp, "src", "p.c"))
-            _, out, _ = run("gaps", path, "--root", tmp)
-        self.assertIn("| src/p.c:4 | (anonymous_0) |", out)  # rather than an unrelated function
-
-    def test_methods_after_a_named_function_are_their_own(self):
-        args = (fx("istanbul-helper-class.lcov"), "--root", os.path.join(FIX, "proj"))
+    def test_code_after_an_inner_function_belongs_to_the_outer_one(self):
+        args = (fx("istanbul-records.json"), "--root", "/work/proj", "--source-root", fx("proj"))
         code, out, err = run("gaps", *args)
         self.assertEqual(code, 0, err)
-        self.assertIn("| src/records.js:14 | (anonymous_2) |", out)
-        self.assertIn("| src/records.js:4 | limit |", out)
-        self.assertIn("| (anonymous_4) | src/records.js:20 | 2/2 (lines 22) | 21-22 | no |", out)
-        self.assertIn("| (anonymous_2) | src/records.js:12 | 1/2 (lines 14) | 15 | yes |", out)
+        self.assertIn("| src/records.js:31 | load | `if (fields.length > 5) {` | 1/2 | 1 (32) |", out)
         self.assertIn("| limit | src/records.js:3 | 1/2 (lines 4) | - | yes |", out)
-        code, out, err = run("show", *args, "--file", "records.js", "--function", "limit")
+        self.assertIn("| (anonymous_2) | src/records.js:12 | 1/2 (lines 14) | 15 | yes |", out)
+        self.assertIn("| trim@37 | src/records.js:37 | 2/2 (lines 38) | 38 | no |", out)
+        code, out, err = run("show", *args, "--file", "records.js", "--function", "load")
         self.assertEqual(code, 0, err)
-        self.assertIn("lines 3-7", out)
+        self.assertIn("lines 26-35", out)
+
+    def test_code_in_a_local_class_belongs_to_the_function_around_it(self):
+        source = "\n".join(["void open(int n) {", "  struct Log : Sink {", "    void line(int v) {",
+                            "      if (v > 9) flush();", "    }", "  } log;", "  if (n > 3) {", "    retry();",
+                            "  }", "}"]) + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_lcov(tmp, source, [(1, "_Z4openi", 1), (3, "p.c:_ZZ4openiEN3Log4lineEi", 1)],
+                              {1: 1, 3: 1, 4: 1, 7: 1, 8: 0}, {4: [0, 1], 7: [0, 1]})
+            _, out, _ = run("gaps", path, "--root", tmp)
+        self.assertEqual(len(blocked_rows(out)), 2)
+        self.assertNotIn("Log", out)  # both guards are open()'s: the one in line(), and the one after the class
 
     def test_near_linear_on_a_large_file(self):
         # sqlite3.c-sized amalgamations took 71 s, and 4,000 such functions 20 s, when gaps was
@@ -934,17 +880,23 @@ class ShowTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("not in the coverage data", err)
 
-    def test_show_lines_for_a_method_istanbul_doesnt_name(self):
-        args = ("show", fx("istanbul-class.lcov"), "--source-root", os.path.join(FIX, "proj"), "--file", "reader.js")
-        code, _, err = run(*args, "--function", "parse")
+    def test_show_a_method_istanbul_doesnt_name(self):
+        args = ("show", fx("istanbul-records.json"), "--root", "/work/proj", "--source-root", fx("proj"),
+                "--file", "records.js")
+        code, _, err = run(*args, "--function", "split")
         self.assertEqual(code, 1)
         self.assertIn("--lines", err)
-        code, out, err = run(*args, "--lines", "8-14")
-        self.assertEqual(code, 0, err)
-        self.assertIn("lines 8-14", out)
-        self.assertIn("0!|       return null;", out)
-        self.assertIn("3 |     return fields.map((f) => f.trim())", out)
-        self.assertNotIn("constructor", out)
+        for only in (("--lines", "12-18"), ("--function", "(anonymous_2)")):
+            code, out, err = run(*args, *only)
+            self.assertEqual(code, 0, err)
+            self.assertIn("lines 12-18", out)
+            self.assertIn("0!|       return [];", out)
+
+    def test_a_form_feed_isnt_a_line_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_lcov(tmp, "\f\nint a(void) {\n  return 1;\n}\n", [(2, "a", 1)], {2: 1, 3: 1}, {})
+            _, out, _ = run("show", path, "--root", tmp, "--file", "p.c", "--function", "a")
+        self.assertIn("     3        1 |   return 1;", out)
 
     def test_show_caps_a_long_function(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -972,7 +924,7 @@ class ShowTests(unittest.TestCase):
         self.assertNotIn("Error", err)
 
     def test_show_lines_must_be_a_range(self):
-        args = ("show", fx("istanbul-class.lcov"), "--source-root", os.path.join(FIX, "proj"), "--file", "reader.js")
+        args = ("show", fx("llvm-round1.lcov"), "--root", "/work/proj", "--source-root", fx("proj"), "--file", "parse.c")
         for bad in ("8", "14-8", "0-3"):
             code, _, err = run(*args, "--lines", bad)
             self.assertEqual(code, 2, bad)
@@ -1328,27 +1280,26 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(ranges["_Z3fooIlEvT_"], (5, 11))
         self.assertEqual(ranges["_Z3barv"], (12, None))
 
-    def test_brackets_in_strings_and_comments_dont_nest_a_function(self):
-        text = [
-            "function f(s) {",            # 1
-            "  if (s === '}') g('{');",   # 2
-            "  // a stray {",             # 3
-            "  return `${s}{`;",          # 4
-            "}",                          # 5
-            "x.on('a', () => {",          # 6: a top-level callback
-            "  h();",                     # 7
-            "});",                        # 8
-            "function k() {",             # 9
-            "  return [1].map((v) => v);",  # 10: a callback inside k
-            "}",                          # 11
-        ]
-        fc = cov.FileCov("/a/t.js")
-        for start, name in ((1, "f"), (6, "(anonymous_0)"), (9, "k"), (10, "(anonymous_1)")):
-            fc.add_function(name, start, None, 1)
-        ranges = {name: (start, end) for start, end, name, _ in cov._function_ranges(fc, text)}
-        self.assertEqual(ranges["f"], (1, 5))
-        self.assertEqual(ranges["(anonymous_0)"], (6, 8))
-        self.assertEqual(ranges["k"], (9, None))
+    def test_a_function_inside_another_doesnt_end_it(self):
+        cpp = {
+            "_ZN2db4openEv": (5, 19),
+            "db.cc:_ZZN2db4openEvEN3Log4lineEv": (8, 11),  # a method of a class in open()
+            "db.cc:_ZZN2db4openEvENK3$_0clEv": (12, 19),  # a lambda in open()
+            "db.cc:_ZL4eachIZN2db4openEvE3$_0EvT_": (20, 29),  # takes that lambda, but isn't in open()
+            "main": (30, None),
+        }
+        java = {
+            "Db.open": (5, 19),
+            "Db$1.run": (8, 14),  # a method of an anonymous class in open()
+            "Db$1.lambda$run$0": (10, 14),  # a lambda in that method
+            "Db$2.run": (15, 19),
+            "Db.close": (20, None),
+        }
+        for functions in (cpp, java):
+            fc = cov.FileCov("/a/db")
+            for name, (start, _end) in functions.items():
+                fc.add_function(name, start, None, 1)
+            self.assertEqual({name: (start, end) for start, end, name, _ in cov._function_ranges(fc)}, functions)
 
     def test_name_forms_drop_return_type_templates_and_scope(self):
         forms = cov._name_forms("int ns::foo<std::pair<int, int> >(char const*)")
