@@ -91,7 +91,7 @@ LONG_FILES = {
     "skills/fuzzing/fuzz-java/references/harness.md": (247, "parameter styles, seeds, the bug-detector table and the hook API"),
     "skills/fuzzing/fuzz-java/references/run.md": (275, "standalone runs, seed replay and JUnit runs"),
     "skills/fuzzing/fuzz-java/references/triage.md": (188, "reproduction, minimization, the typed-input decoder"),
-    "skills/fuzzing/fuzz-java/references/coverage.md": (170, "JaCoCo setup, replay, export and combining"),
+    "skills/fuzzing/fuzz-java/references/coverage.md": (174, "JaCoCo setup, replay, export and combining"),
     "skills/fuzzing/fuzz-js/references/harness.md": (225, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
     "skills/fuzzing/fuzz-js/references/run.md": (160, "CLI develop, seed replay, long runs and corpus merges"),
     "skills/fuzzing/fuzz-js/references/jest.md": (391, "the whole Jest path, read only when the Jest probe passes"),

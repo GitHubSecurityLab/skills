@@ -85,12 +85,12 @@ should be grouped by the project frames below them, add
 hook class's name in place of `HarnessHooks` if it differs.
 
 **Skipping a blocking finding** while its fix is queued (`fuzz-triage`,
-"Blocking bugs"): develop runs pass the finding's `DEDUP_TOKEN` to
-Jazzer's `--ignore=<token>`, and Jazzer skips that stack. Separate
-several tokens with commas. The token covers the stack's line numbers,
-so a variant on another path, or an edit to a file on the stack, gets a
-new token. Record the token in the target file, and drop it with the
-fix.
+"Blocking bugs"): pass its `DEDUP_TOKEN` as `--ignore=<token>` to develop
+runs and corpus replays, the state-leak check included. Jazzer then skips
+that stack. Separate several tokens with commas. The token covers the
+stack's line numbers, so a variant on another path, or an edit to a file
+on the stack, gets a new token. Record the token in the target file, and
+drop it before validating the fix.
 
 ## Minimize
 

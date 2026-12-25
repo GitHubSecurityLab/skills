@@ -1299,6 +1299,12 @@ def java(ctx: Context) -> None:
     ctx.expect(len(ctx.findings("cov-record-1")) == 1, "the replay continues past the crashing input and records it")
     ctx.block("java-cov-export", n=1, round=1, **jacoco)
     ctx.expect_covered("$F/coverage/$H/r1.lcov", "record/src/main/java/toy/Record.java")
+    # An input that throws stops the leak check, also if the project tells Jazzer to keep going.
+    with open(props, "w") as handle:
+        handle.write("jazzer.keep_going=0\n")
+    leak_check_crash(ctx, "java-leak-check", "seeds/ok", finding, sample_size=8, timeout_s=300, module="record",
+                     **jacoco, **common)
+    os.remove(props)
     # Upstreaming on a JaCoCo-derived lcov: a harness reaching a held-back bug's line is held back.
     ctx.sh('mkdir -p "$F/upstreaming" && printf "id\\tfile\\tline\\nsioobe\\trecord/src/main/java/toy/Record.java\\t14\\n" '
            '> "$F/upstreaming/held-back.tsv"')
@@ -1370,8 +1376,7 @@ def java(ctx: Context) -> None:
     out = ctx.block("java-leak-check", n=1, sample_size=8, timeout_s=300, module="record", **jacoco,
                     **dict(common, fuzz_method="parseLeaky")).stdout
     ctx.expect("### Only A" in out and "RecordFuzzTest.java" in out, "the leak check points at the leaking harness")
-    # A side that doesn't finish makes the check inconclusive. A throwing input doesn't end a side (--keep_going=0),
-    # the kill limit does: here during the JVM's startup.
+    # The kill limit makes the check inconclusive too: here during the JVM's startup.
     out = ctx.block("java-leak-check", n=2, ok=(1,), sample_size=8, timeout_s=0.001, module="record", **jacoco,
                     **dict(common, fuzz_method="parseLeaky")).stdout
     expect_leak_check_stopped(ctx, out, "gate-leaky-2", timed_out=True)

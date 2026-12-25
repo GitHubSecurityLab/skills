@@ -83,7 +83,8 @@ the inputs in `{files}`, use step 2's command with `{files}` instead of
 the corpus directories. A directory replay would also run the test's
 inputs directory and `.cifuzz-corpus`.
 - For inputs given as files, Jazzer writes no finding file for an input
-  that throws and still exits 0: look for `== Java Exception` in the log.
+  that throws. With `--keep_going=0`, it still exits 0: look for
+  `== Java Exception` in the log.
 - If the fuzz test has JUnit argument sources (`@MethodSource`,
   `@ValueSource`): they run first in every JVM. They hide state that leaks
   from the first input, and add their own coverage. Give such a harness
@@ -106,7 +107,7 @@ for side in one fresh; do
       java=$1 agent=$2 cp=$3 run=$4 side=$5; shift 5
       j() { "$java" $JOPTS -javaagent:"$agent=destfile=$run/jacoco.exec" \
         -cp "$cp" com.code_intelligence.jazzer.Jazzer --target_class=<fuzz_class> --target_method=<fuzz_method> \
-        --keep_going=0 -runs=0 -timeout=<input_timeout_s> -rss_limit_mb=0 "$@"; }
+        --keep_going=1 -runs=0 -timeout=<input_timeout_s> -rss_limit_mb=0 "$@"; }
       if [ "$side" = one ]; then j "$@"; exit; fi
       for f; do j "$f" || exit; done' sh "$JAVA_HOME/bin/java" "$J/jacocoagent.jar" "$CP" "{run}" "$side" "$S"/* > /dev/null ||
     { echo "inconclusive: the $side side didn't finish (status $?, log $F/runs/gate-$H-<n>-$side/copy-0/log)"; ok=0; break; }
@@ -127,6 +128,9 @@ done
 - `<classfiles>` and `<source_roots>` are as in step 4. The test classes
   of `<module>`, the harness's module, are added: state often leaks in
   the harness.
+- `--keep_going=1` is Jazzer's default, but the project's
+  `junit-platform.properties` can change it. The check must stop at an
+  input that throws.
 
 **Inputs that reach a line**: `reach.py` finds them, for targeted inputs
 (`fuzz-coverage`'s corpus.md). It splits the `--replay` and `--export`
