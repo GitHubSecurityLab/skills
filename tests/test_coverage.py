@@ -880,6 +880,22 @@ class ShowTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("not in the coverage data", err)
 
+    def test_show_prefers_the_file_at_exactly_that_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = os.path.join(tmp, "r.lcov")
+            with open(report, "w") as handle:
+                for path in ("index.js", "lib/index.js", "lib/parse.js", "lib/reparse.js", "test/parse.js"):
+                    handle.write("SF:%s\nDA:1,1\nend_of_record\n" % path)
+            with open(os.path.join(tmp, "index.js"), "w") as handle:
+                handle.write("run();\n")
+            for name in ("index.js", "./index.js"):
+                code, out, err = run("show", report, "--root", tmp, "--file", name)
+                self.assertEqual(code, 0, err)
+                self.assertIn("## index.js (", out)
+            code, _, err = run("show", report, "--root", tmp, "--file", "parse.js")
+        self.assertEqual(code, 1)
+        self.assertIn("parse.js matches several files: lib/parse.js, test/parse.js", err)
+
     def test_show_a_method_istanbul_doesnt_name(self):
         args = ("show", fx("istanbul-records.json"), "--root", "/work/proj", "--source-root", fx("proj"),
                 "--file", "records.js")

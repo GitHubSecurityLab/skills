@@ -453,12 +453,11 @@ def _entry_matches(display: str, entry: str) -> bool:
     return display == entry
 
 
-def _suffix_matches(display: str, entry: str) -> bool:
-    """Looser match for naming one file on the command line (`show --file`)."""
-    entry = _norm(entry)
-    if entry.startswith("./"):
-        entry = entry[2:]
-    return display == entry or display.endswith("/" + entry)
+def _named_files(files: dict, name: str) -> list:
+    """The files that `show --file` can mean: the one at exactly that path,
+    else every one whose path ends with it."""
+    name = _norm(name)
+    return [name] if name in files else [path for path in files if path.endswith("/" + name)]
 
 
 def _left_out(display: str, scope: list) -> bool:
@@ -1225,22 +1224,15 @@ def _find_source(display: str, source_root, root=None) -> str:
 
 def cmd_show(args) -> int:
     files = _load(args, args.lcov)
-    matches = [
-        (display, cov)
-        for display, cov in files.items()
-        if _suffix_matches(display, args.file)
-    ]
+    matches = _named_files(files, args.file)
     if not matches:
         print("error: %s is not in the coverage data" % args.file, file=sys.stderr)
         return 1
     if len(matches) > 1:
-        print(
-            "error: %s matches several files: %s"
-            % (args.file, ", ".join(d for d, _ in matches)),
-            file=sys.stderr,
-        )
+        print("error: %s matches several files: %s" % (args.file, ", ".join(matches)), file=sys.stderr)
         return 1
-    display, cov = matches[0]
+    display = matches[0]
+    cov = files[display]
     source = _find_source(display, args.source_root, args.root)
     if not source:
         print("error: cannot find source for %s (use --source-root)" % display, file=sys.stderr)
