@@ -141,6 +141,7 @@ jobs:
       - run: python3 tools/run_doc_blocks.py run c-libfuzzer
       - run: python3 tools/run_doc_blocks.py run c-cmake
       - run: python3 tools/run_doc_blocks.py run c-shared
+      - run: python3 tools/run_doc_blocks.py run c-combine
 
   e2e-c-aflpp:
     name: E2E C/C++ AFL++

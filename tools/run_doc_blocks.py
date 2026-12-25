@@ -476,7 +476,7 @@ def c_libfuzzer(ctx: Context) -> None:
     common = dict(binary="fuzz_record", memory_mb=2048, input_timeout_s=10, max_len=4096, build="$F/build")
     # The gate's seeds-only snapshot (gate.md, "Prepare"), which "Fuzzing gets past the seeds" compares after fuzzing.
     ctx.block("c-cov-replay", n=0, timeout_s=120, **common)
-    ctx.block("c-cov-export", n=0, round=0, binary="fuzz_record", objects="")
+    ctx.block("c-cov-export", n=0, round=0, binary="fuzz_record")
 
     # Develop round: finds the planted overflow.
     ctx.block("c-develop", round=1, run_s=120, **common)
@@ -566,7 +566,7 @@ def c_libfuzzer(ctx: Context) -> None:
     ctx.block("c-cov-replay", n=1, timeout_s=120, **common)
     ctx.expect_state("cov-record-1", "finished")
     ctx.expect(len(ctx.findings("cov-record-1")) == 1, "the replay records the crashing input as a finding")
-    ctx.block("c-cov-export", n=1, round=1, binary="fuzz_record", objects="")
+    ctx.block("c-cov-export", n=1, round=1, binary="fuzz_record")
     ctx.expect_covered("$F/coverage/$H/r1.lcov", "src/record.c")
     # The gate's progress check: fuzzing covers scope branches the seeds didn't; no growth shows as +0.
     ctx.sh('mkdir -p "$F/targets" && echo src/record.c > "$F/targets/record.scope"')
@@ -642,7 +642,7 @@ def c_libfuzzer(ctx: Context) -> None:
     # reach.py: the smallest inputs that reach the copy in parse_record. The coverage build is
     # from before the fix: the kept input crashes in the replays, which go on and exit 0.
     out = ctx.block("c-reach", file="src/record.c", line=16, timeout_s=120, input_timeout_s=10,
-                    binary="fuzz_record", memory_mb=2048, objects="").stdout
+                    binary="fuzz_record", memory_mb=2048).stdout
     ctx.expect("reached: " in out, "reach.py finds an input that reaches src/record.c:16")
     ctx.expect("finding: " in out and ctx.findings("reach-record-1-1"),
                "reach.py keeps and reports the input that crashes in its replays")
@@ -650,13 +650,13 @@ def c_libfuzzer(ctx: Context) -> None:
     # The gate's leak check: clean for this harness, a difference for a leaky one.
     build_c_toy(ctx, ("coverage",))
     out = ctx.block("c-leak-check", n=2, sample_size=8, timeout_s=60, input_timeout_s=10, binary="fuzz_record",
-                    memory_mb=2048, objects="").stdout
+                    memory_mb=2048).stdout
     ctx.expect(clean_leak_check(out), "the leak check finds nothing in a clean harness")
     build_c_toy(ctx, ("coverage",), harness="fuzz_leaky")
     ctx.sh('mkdir -p "$F/corpus/leaky" && cp "$F/corpus/$H"/* "$F/corpus/leaky/"')
     ctx.set(H="leaky")
     out = ctx.block("c-leak-check", n=1, sample_size=8, timeout_s=60, input_timeout_s=10, binary="fuzz_leaky",
-                    memory_mb=2048, objects="").stdout
+                    memory_mb=2048).stdout
     ctx.expect("### Different hit counts" in out and "fuzz_leaky.c" in out, "the leak check points at the leaking harness")
     # State that repeats work leaves the covered sets equal: only the hit counts show it. The corpus has
     # inputs of the same name in a subdirectory: the sample keeps them all.
@@ -665,7 +665,7 @@ def c_libfuzzer(ctx: Context) -> None:
     ctx.set(H="repeat")
     inputs = int(ctx.sh('find "$F/corpus/$H" -type f -size +0c | wc -l').stdout)
     out = ctx.block("c-leak-check", n=1, sample_size=inputs, timeout_s=60, input_timeout_s=10, binary="fuzz_repeat",
-                    memory_mb=2048, objects="").stdout
+                    memory_mb=2048).stdout
     ctx.expect(len(ctx.files(".seclab/fuzz/runs/gate-repeat-1/sample")) == inputs,
                "the sample keeps inputs of the same name from different directories (%d)" % inputs)
     ctx.expect("### Different hit counts" in out and "src/record.c" in out, "the leak check sees work repeated across inputs")
@@ -823,7 +823,7 @@ def c_cmake(ctx: Context) -> None:
     llvm = llvm_bin()
     cflags, ldflags = c_flags(ctx, "libfuzzer")
     ctx.block("c-cmake-build", variant="libfuzzer", llvm_bin=llvm, compile_flags=cflags, link_flags=ldflags,
-              fuzzers_option="RECORD_BUILD_FUZZERS", harnesses="record_fuzzer")
+              fuzzers_option="RECORD_BUILD_FUZZERS", targets="record_fuzzer")
     # The toy sets CMAKE_BUILD_TYPE=Release when it's empty.
     ctx.block("c-build-check", variant="libfuzzer")
     ctx.say("   ok: the recipe keeps -O3 -DNDEBUG out of a forced Release build")
@@ -845,7 +845,7 @@ def c_cmake(ctx: Context) -> None:
     ctx.sh('git worktree add -q "%s" %s' % (launch, sha))
     prefix = fill(ctx.blocks["worktree-build"], dict(tree=launch))
     ctx.block("c-cmake-build", add=("cmake -S", prefix + "\n"), variant="libfuzzer", llvm_bin=llvm, compile_flags=cflags,
-              link_flags=ldflags, fuzzers_option="RECORD_BUILD_FUZZERS", harnesses="record_fuzzer")
+              link_flags=ldflags, fuzzers_option="RECORD_BUILD_FUZZERS", targets="record_fuzzer")
     with open(mine, "rb") as handle:
         unchanged = handle.read() == before
     built = os.path.exists(os.path.join(launch, ".seclab", "fuzz", "build", "libfuzzer", "fuzz", "record_fuzzer"))
@@ -956,7 +956,7 @@ def c_cmake(ctx: Context) -> None:
 def c_shared(ctx: Context) -> None:
     # A project library built only shared (build.md, "Variants"): CMake's build-tree rpath makes each binary load
     # the build's copy. Each check fails without what the skill adds for shared libraries: the hooks check on the
-    # objects, the library as an -object, %m in continuous mode (Linux), and the reproducer's rpath.
+    # objects, the object files in the export, %m in continuous mode (Linux), and the reproducer's rpath.
     ctx.set(H="record")
     ctx.env_block("c-env", detect_leaks=1 if system() == "Linux" else 0, llvm_bin=llvm_bin())
     ctx.env_block("c-ub")
@@ -966,7 +966,7 @@ def c_shared(ctx: Context) -> None:
     for variant in ("libfuzzer", "coverage"):
         cflags, ldflags = c_flags(ctx, variant)
         ctx.block("c-cmake-build", variant=variant, llvm_bin=llvm_bin(), compile_flags=cflags, link_flags=ldflags,
-                  fuzzers_option="RECORD_BUILD_FUZZERS", harnesses="record_fuzzer")
+                  fuzzers_option="RECORD_BUILD_FUZZERS", targets="record_fuzzer")
 
     def hooks(library: str) -> dict:
         out = ctx.block("c-hooks-check", library=library).stdout
@@ -986,28 +986,26 @@ def c_shared(ctx: Context) -> None:
         with open(os.path.join(ctx.F, "coverage", "record", name)) as handle:
             return handle.read()
 
-    objects = "-object=$F/build/coverage/" + lib
     ctx.block("c-cov-replay", n=1, timeout_s=120, **common)
-    ctx.block("c-cov-export", n=1, round=1, binary=common["binary"], objects="")
-    ctx.expect("src/record.c" not in lcov("r1.lcov"), "without -object, the export misses the library's files")
-    ctx.block("c-cov-export", n=1, round=1, binary=common["binary"], objects=objects)
+    ctx.block("c-cov-export", n=1, round=1, binary=common["binary"], replace=((' "@$C/$H/objects.txt"', ""),))
+    ctx.expect("src/record.c" not in lcov("r1.lcov"), "without the object files, the export misses the library's files")
+    ctx.block("c-cov-export", n=1, round=1, binary=common["binary"])
     ctx.expect_covered("$F/coverage/$H/r1.lcov", "src/record.c")
     if system() == "Linux":
         ctx.block("c-cov-replay", n=2, timeout_s=120, replace=(("%c%p-%m", "%c%p"),), **common)
-        out = ctx.block("c-cov-export", n=2, round=2, binary=common["binary"], objects=objects, ok=(1,))
+        out = ctx.block("c-cov-export", n=2, round=2, binary=common["binary"], ok=(1,))
         ctx.expect("no profile can be merged" in out.stderr,
                    "without %m, the binary and the library write one profile, which is lost")
 
     reach = dict(file="src/record.c", line=16, timeout_s=120, input_timeout_s=10, binary=common["binary"],
                  memory_mb=2048)
-    out = ctx.block("c-reach", objects="", ok=(3,), **reach)
+    out = ctx.block("c-reach", replace=((" '@$F/coverage/$H/objects.txt'", ""),), ok=(3,), **reach)
     ctx.expect("no step's report has a record for src/record.c" in out.stderr,
-               "without -object, reach.py finds no record of the library's file")
-    ctx.expect("reached: " in ctx.block("c-reach", objects="-object='$F/build/coverage/%s'" % lib, **reach).stdout,
-               "with the library as an object, reach.py finds an input that reaches src/record.c:16")
+               "without the object files, reach.py finds no record of the library's file")
+    ctx.expect("reached: " in ctx.block("c-reach", **reach).stdout,
+               "with the object files, reach.py finds an input that reaches src/record.c:16")
 
-    leak = dict(sample_size=8, timeout_s=60, input_timeout_s=10, binary=common["binary"], memory_mb=2048,
-                objects=objects)
+    leak = dict(sample_size=8, timeout_s=60, input_timeout_s=10, binary=common["binary"], memory_mb=2048)
     ctx.expect(clean_leak_check(ctx.block("c-leak-check", n=1, **leak).stdout), "the leak check finds nothing")
     ctx.expect_covered("$F/coverage/$H/gate-one.lcov", "src/record.c")
     ctx.expect_covered("$F/coverage/$H/gate-fresh.lcov", "src/record.c")
@@ -1022,6 +1020,50 @@ def c_shared(ctx: Context) -> None:
                "without the rpath, the reproducer can't load the library")
     ctx.block("c-reproducer", n=2, ok=(1, 134), **reproducer)
     ctx.expect("Assertion" in ctx.log("poc-record-2"), "with the rpath, the reproducer fails with the assertion")
+
+
+@scenario("c-combine", "c", ["c-env", "c-ub", "c-cmake-build", "c-cov-replay", "c-cov-export", "c-cov-combine"])
+def c_combine(ctx: Context) -> None:
+    # Two harnesses of a static library. Neither links src/unlinked.c, so only the object files show it, and
+    # src/table.c has no code, for which llvm-cov would drop the whole .a.
+    ctx.sh(r"""printf 'int unlinked(int x) {\n  return x + 1;\n}\n' > src/unlinked.c
+printf 'const int table[] = {1, 2, 3};\n' > src/table.c
+sed 's|src/record.c|& src/unlinked.c src/table.c|' CMakeLists.txt > lists.txt && mv lists.txt CMakeLists.txt
+printf 'add_executable(repeat_fuzzer fuzz_repeat.c)\n' >> fuzz/CMakeLists.txt
+printf 'target_link_libraries(repeat_fuzzer PRIVATE record ${FUZZING_ENGINE})\n' >> fuzz/CMakeLists.txt""")
+    ctx.env_block("c-env", detect_leaks=1 if system() == "Linux" else 0, llvm_bin=llvm_bin())
+    ctx.env_block("c-ub")
+    cflags, ldflags = c_flags(ctx, "coverage")
+    ctx.block("c-cmake-build", variant="coverage", llvm_bin=llvm_bin(), compile_flags=cflags, link_flags=ldflags,
+              fuzzers_option="RECORD_BUILD_FUZZERS", targets="record_fuzzer repeat_fuzzer")
+    ctx.sh('mv "$F/build/coverage" "$F/build/tree" && ln -s tree "$F/build/coverage"')  # as an in-tree build's link
+    for h in ("record", "repeat"):
+        ctx.set(H=h)
+        ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/"')
+        ctx.block("c-cov-replay", n=1, timeout_s=120, binary="fuzz/%s_fuzzer" % h, memory_mb=2048, input_timeout_s=10)
+        ctx.block("c-cov-export", n=1, round=1, binary="fuzz/%s_fuzzer" % h)
+
+    def lines(lcov: str, path: str):
+        """The path's covered and total lines in the project report; None if the report is incomplete."""
+        with open(os.path.join(ctx.F, "coverage", "project.scope"), "w") as handle:
+            handle.write(path + "\n")
+        out = ctx.sh('python3 "$F/bin/coverage.py" project "$F/coverage/%s" --root . --scope "$F/coverage/project.scope"'
+                     % lcov).stdout
+        match = re.search(r"\*\*Lines:\*\* (\d+)/(\d+)", out)
+        return match and (int(match.group(1)), int(match.group(2)))
+
+    ctx.expect(lines("record/r1.lcov", "src/unlinked.c") == (0, 3), "a harness's report has the unlinked file, as uncovered")
+    combine = dict(profiles='"$F/coverage/record/r1.profdata" "$F/coverage/repeat/r1.profdata"',
+                   binaries='-object="$F/build/coverage/fuzz/record_fuzzer" -object="$F/build/coverage/fuzz/repeat_fuzzer"')
+    ctx.block("c-cov-combine", n=1, **combine)
+    for path in ("fuzz/fuzz_record.c", "fuzz/fuzz_repeat.c", "src/record.c"):
+        ctx.expect_covered("$F/coverage/merged/1.lcov", path)
+    hit, total = lines("merged/1.lcov", "src/record.c")
+    ctx.expect(lines("merged/1.lcov", "src/") == (hit, total + 3), "the project report counts the unlinked file too")
+    ctx.sh('touch -t 203001010000 "$F/build/coverage/CMakeFiles/record.dir/src/record.c.o"')
+    out = ctx.block("c-cov-combine", n=2, ok=(1,), **combine).stdout
+    ctx.expect(out.count("older than the build: ") == 2 and not os.path.exists(os.path.join(ctx.F, "coverage", "merged", "2.lcov")),
+               "profiles from before a rebuild aren't combined")
 
 
 @scenario("c-aflpp", "c", ["c-env", "c-ub", "c-toolchain-check", "aflpp-wrappers", "c-hooks-check", "aflpp-spec", "c-check-run",
@@ -1887,7 +1929,7 @@ def c_fuzztest(ctx: Context) -> None:
     ctx.set(H="record")
     ctx.block("fuzztest-cov-replay", n=1, timeout_s=300, **common)
     ctx.expect_state("cov-record-1", "finished")
-    ctx.block("c-cov-export", n=1, round=1, binary="record_fuzz_test", objects="")
+    ctx.block("c-cov-export", n=1, round=1, binary="record_fuzz_test")
     ctx.expect_covered("$F/coverage/$H/r1.lcov", "src/record.cc")
 
     # The gate's leak check: clean for this fuzz test, a difference for a leaky one.

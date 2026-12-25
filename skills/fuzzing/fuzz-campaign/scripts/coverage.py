@@ -10,9 +10,10 @@ Commands:
                 files are never combined; merge the .exec files instead)
   merge         combine several lcov files from the same build
   summary       branch/line/function coverage, optionally limited to scope
-                files and compared with a previous snapshot of the same code
-  project       line and branch totals for the production build, with
-                incomplete measurements reported instead of percentages
+                files and compared with a previous snapshot of the same code;
+                without a scope, it lists only files with covered lines
+  project       line coverage of the production code; no percentage if part
+                of it wasn't measured
   gaps          functions with branches never taken, ranked
   show          source of one file annotated with hit counts (one function,
                 or a line range for functions the data doesn't name)
@@ -28,6 +29,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import csv
+import fnmatch
 import os
 import re
 import shutil
@@ -438,6 +440,13 @@ def _suffix_matches(display: str, entry: str) -> bool:
     return display == entry or display.endswith("/" + entry)
 
 
+def _left_out(display: str, scope: list) -> bool:
+    """Scope entries that start with '!' leave files out: `!src/test/` a
+    directory, `!*_test.cc` every path the pattern matches ('*' also matches '/')."""
+    patterns = [_norm(entry[1:]) for entry in scope if entry.startswith("!")]
+    return any(fnmatch.fnmatchcase(display, p) or fnmatch.fnmatchcase(display, p + "/*") for p in patterns)
+
+
 def filter_scope(files: dict, mapper: PathMapper, scope: list) -> tuple:
     """Return ({display: FileCov} in scope, [scope entries with no data])."""
     shown = {}
@@ -454,7 +463,9 @@ def filter_scope(files: dict, mapper: PathMapper, scope: list) -> tuple:
     selected = {}
     unmatched = []
     for entry in scope:
-        hits = [d for d in shown if _entry_matches(d, entry)]
+        if entry.startswith("!"):
+            continue
+        hits = [d for d in shown if _entry_matches(d, entry) and not _left_out(d, scope)]
         if not hits:
             unmatched.append(entry)
         for display in hits:
@@ -568,44 +579,21 @@ def cmd_merge(args) -> int:
     return 0
 
 
-def _project_metric(name: str, counts: tuple, expected: set, measured: set) -> str:
-    missing = sorted(expected - measured)
+def cmd_project(args) -> int:
+    scope = load_scope([args.scope])
+    entries = [entry for entry in scope if not entry.startswith("!")]
+    if not entries or "." in map(_norm, entries):
+        raise UsageError("project scope must list the production files and directories, not the whole repository")
+    # A file record without lines isn't a measurement.
+    measured = {name: cov for name, cov in _load(args, [args.lcov]).items() if cov.lines}
+    files, missing = filter_scope(measured, PathMapper(args.root), scope)
+    print("## Project coverage (%d files)" % len(files))
+    print()
     if missing:
         names = ", ".join(missing[:5]) + (", ..." if len(missing) > 5 else "")
-        print("warning: missing %s data: %s" % (name, names), file=sys.stderr)
-        if counts[1] or measured:
-            return "incomplete (%d/%d files with data; missing: %s)" % (len(measured), len(expected), names)
-    return _ratio(*counts) if counts[1] else "n/a"
-
-
-def cmd_project(args) -> int:
-    expected = set()
-    for entry in load_scope([args.scope]):
-        path = _norm(entry)
-        if (
-            entry.endswith(("/", "\\"))
-            or path in (".", "..")
-            or path.startswith(("/", "../"))
-            or re.match(r"^[A-Za-z]:", path)
-        ):
-            raise UsageError("project scope requires individual repository-relative files: %s" % entry)
-        expected.add(path)
-    if not expected:
-        raise UsageError("project scope contains no files")
-
-    files = _load(args, [args.lcov])
-    selected = {name: files[name] for name in expected if name in files}
-    # A measured file can have no branches. An empty SF record isn't a measurement.
-    lines = {name for name, cov in selected.items() if cov.lines}
-    branches = {
-        name for name, cov in selected.items()
-        if cov.branches or (cov.lines and cov.fallback.get("BRF") == 0)
-    }
-    totals = _totals(selected)
-    print("## Project coverage (expected files: %d)" % len(expected))
-    print()
-    print("- **Lines:**", _project_metric("line", totals["ln"], expected, lines))
-    print("- **Branches:**", _project_metric("branch", totals["br"], expected, branches))
+        print("- **Lines:** incomplete (no data for %d of %d scope entries: %s)" % (len(missing), len(entries), names))
+    else:
+        print("- **Lines:**", _ratio(*_totals(files)["ln"]))
     return 0
 
 
@@ -678,10 +666,14 @@ def cmd_summary(args) -> int:
                 text += "; change %+.2f points (%+d covered)" % (delta, hit - p_hit)
         print(text)
     rows = []
+    unreached = 0
     for display, cov in files.items():
         br_hit, br_total = cov.branch_counts()
         ln_hit, ln_total = cov.line_counts()
         fn_hit, fn_total = cov.function_counts()
+        if not scope and not ln_hit:
+            unreached += 1
+            continue
         change = ""
         if compare:
             prev = prev_files.get(display)
@@ -717,6 +709,9 @@ def cmd_summary(args) -> int:
     if len(rows) > args.top:
         print()
         print("(%d more files not shown; use --top)" % (len(rows) - args.top))
+    if unreached:
+        print()
+        print("(%d files without covered lines not shown)" % unreached)
     return 0
 
 
@@ -1873,13 +1868,10 @@ def build_parser() -> argparse.ArgumentParser:
             help="resolve relative SF: paths against DIR (Istanbul: the replay's working directory)",
         )
 
+    scope_format = "one path per line (file, or dir/); '!' leaves out a path or pattern; '#' starts a comment"
+
     def with_scope(p):
-        p.add_argument(
-            "--scope",
-            metavar="LIST",
-            action="append",
-            help="text file with one scope path per line (file, or dir/); '#' starts a comment; repeatable",
-        )
+        p.add_argument("--scope", metavar="LIST", action="append", help="text file with %s; repeatable" % scope_format)
 
     p = sub.add_parser("from-jacoco", help="convert JaCoCo XML to lcov")
     p.add_argument("xml")
@@ -1898,10 +1890,10 @@ def build_parser() -> argparse.ArgumentParser:
     with_sf_base(p)
     p.set_defaults(func=cmd_merge)
 
-    p = sub.add_parser("project", help="project-wide line and branch coverage for one merged snapshot")
-    p.add_argument("lcov", help="merged lcov with per-line and per-branch records")
+    p = sub.add_parser("project", help="project-wide line coverage of one merged snapshot")
+    p.add_argument("lcov", help="merged lcov")
     with_root(p)
-    p.add_argument("--scope", required=True, metavar="LIST", help="one production file per line, relative to the root")
+    p.add_argument("--scope", required=True, metavar="LIST", help="the production code: %s" % scope_format)
     p.set_defaults(func=cmd_project)
 
     p = sub.add_parser("summary", help="coverage totals and per-file table")

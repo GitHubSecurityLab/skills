@@ -137,15 +137,15 @@ Targets are chosen from the threat model and from measured coverage:
   they do not limit the campaign's breadth.
 - **Existing fuzzing is measured first.** Existing harnesses are built and their corpora replayed, so ranking knows what's already covered. When an existing harness calls into code it doesn't fully cover, the agent improves that harness (seeds, a dictionary, a harness change) instead of writing a second harness for the same entry point.
 - **The headline percentage hides gaps.** A
-  production module no harness links may appear with zero hits or no
-  data, depending on the exporter. A fuzzed function can have unfuzzed
+  production module no harness links appears with zero hits or, in JS,
+  not at all. A fuzzed function can have unfuzzed
   variants, such as `parse_stream()` next to a fuzzed `parse(buf, len)`,
   that run the same code under other conditions. A harness that calls a
   serializer without checking its output, or a validator without
   checking its verdict, finds only crashes, where a property check
   would also find wrong results.
 - **Every candidate is ranked cheaply; only the top few are analyzed in depth.** Candidates are entry points that take attacker data. Those the threat model says an attacker can't reach are dropped; the rest are ranked from rough estimates by the uncovered attack-surface code they reach, then bug likelihood and the harness's cost. Only the top few get the costly part, reading the code for their scope files (the files that handle their data) and sinks, which may reorder them.
-- **One measurement, two summaries.** Project coverage counts the production code in the coverage build, including bundled libraries, so choosing different targets doesn't change the denominator. Missing measurements aren't zero hits: a percentage over just the files reported can overstate coverage. Comparisons require the same code, build, files and coverage tool.
+- **One measurement, two summaries.** Project coverage counts the lines of the production code in the coverage build, including bundled libraries and code no harness links, so choosing different targets doesn't change the denominator. It leaves out branches, since some LLVM versions count a C++ template's branches once per instance. Missing measurements aren't zero hits: a percentage over just the files reported can overstate coverage. Comparisons require the same code, build, files and coverage tool.
 - **Target progress uses scope files only:** the files that handle the data its harness feeds in, such as the decoder files for a PNG harness. Doubling a 2,000-line parser's coverage barely moves a 200,000-line project's number, so progress looks like a standstill. The scope starts as an estimate from reading the code and is corrected once coverage stops growing. Attack-surface files the harness reaches are added. A file still at 0% stays if some action could reach it, and is removed if it can't be reached, since it would keep the number low whatever the harness does.
 
 ## 7. Harnesses and the gate

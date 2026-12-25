@@ -177,9 +177,8 @@ only reads the gaps' code.
        CLI targets (`fuzz-js`'s coverage.md, "TypeScript"), the `.ts` file
        for Jest fuzz tests (`fuzz-js`'s jest.md, "Coverage"). Fix the
        entry if not;
-     - if the path is right, find out why the file isn't compiled, linked
-       or loaded; for a C/C++ library, check the export's `-object`
-       arguments (the language skill).
+     - if the path is right, find out why the file isn't compiled or, in
+       JS, loaded.
    - If a file is macro-heavy C (macro branches count at every expansion)
      or also holds API the harness doesn't target: judge its gaps by lines
      and blocked branches, not the branch share.

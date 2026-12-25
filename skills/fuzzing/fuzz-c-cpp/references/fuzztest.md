@@ -119,7 +119,8 @@ CC=clang CXX=clang++ cmake -S . -B "$F/build/fuzztest" -DFUZZTEST_FUZZING_MODE=o
   -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=$UB" && cmake --build "$F/build/fuzztest" --target <test_target>
 ```
 
-`coverage`: unit-test mode (no `FUZZTEST_FUZZING_MODE`):
+`coverage`: unit-test mode (no `FUZZTEST_FUZZING_MODE`). After
+`<test_target>`, add the production targets (`build.md`, "Variants"):
 <!-- ci: fuzztest-coverage-build -->
 ```sh
 CC=clang CXX=clang++ cmake -S . -B "$F/build/coverage" -DCMAKE_BUILD_TYPE= -DBUILD_SHARED_LIBS=OFF \
@@ -283,7 +284,8 @@ done
   --counts --processes $(ls "$S" | wc -l) --root .
 ```
 
-Export as in `coverage.md`, "Export", with `<test_binary>`.
+For the export and for several harnesses, see `coverage.md`, "Export" and
+"Combining harnesses", with `<test_binary>` as `<binary>`.
 
 ## Triage
 

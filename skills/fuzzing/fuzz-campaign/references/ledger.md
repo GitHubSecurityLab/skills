@@ -42,8 +42,8 @@ Rules:
     oss-fuzz/                     copies of harnesses kept in google/oss-fuzz (baseline only)
     leaks/<harness>.supp          LeakSanitizer suppressions of queued leaks (fuzz-triage)
     coverage/<harness>/           snapshots r<round>.lcov (also .profdata or .exec), gate-*.lcov
-    coverage/project.scope        production files in the coverage build, one per line
-    coverage/merged/<n>.lcov
+    coverage/project.scope        paths of the production code, one per line
+    coverage/merged/<n>.lcov      all harnesses together (also .profdata or .exec)
     upstreaming/                  held-back.tsv, PR texts (upstreaming.md)
     sinks/<target>.tsv            sink sites (id, file, line, code, group, kind, note)
     runs/<id>/                    one per run (launcher.py): spec.json, meta.json, progress.tsv,
@@ -151,42 +151,40 @@ records.
 
 Use one merged LCOV snapshot for both summaries. No second replay is
 needed. In `CAMPAIGN.md` under **Coverage**, name the snapshot and
-revision. Show covered and total lines and branches, with percentages:
+revision. Show covered and total counts, with percentages:
 
-- **Project:** all production code in this build, regardless of the
-  selected targets.
-- **Combined target scopes:** files listed by any target, counting each
-  file once. Only combined target-scope branch coverage is compared
-  with `coverage_goal`. Do not skip a viable target or exclude relevant
-  scope files just to increase that percentage.
+- **Project:** lines of all production code in this build, regardless of
+  the selected targets.
+- **Combined target scopes:** lines and branches of the files listed by
+  any target, counting each file once. Only combined target-scope branch
+  coverage is compared with `coverage_goal`. Do not skip a viable target
+  or exclude relevant scope files just to increase that percentage.
 
-### Define the project file list
+### Define the project scope
 
-After the first coverage build, create `coverage/project.scope` from
-the build inputs. If an existing build has no list, create it before
-reporting or inspecting gaps. Use one repository-relative file path
-per line, matching the export.
+After the first coverage build, list the build's production code in
+`coverage/project.scope`: its directories, such as `src/`, or single
+files, one path from the repository root per line. Include bundled
+libraries and generated code. If a listed directory also holds tests,
+benchmarks, harnesses, examples or build tools, leave them out with lines
+such as `!src/test/` or `!*_test.cc`.
+- JS: list every file. The report has only modules that a harness loads,
+  and only a listed file shows up as missing.
 
-Include executable code in headers and bundled libraries. Exclude
-tests, harnesses, examples, build tools, external libraries and files
-with no executable code in this build.
-
-Keep this list when targets change. If the production files change,
-save the old list with its last snapshot before updating it.
+Keep this list when targets change. If it has to change, save the old
+one with its last snapshot.
 
 ### Report project coverage
 
 Run `coverage.py project` on the merged snapshot with `--root .` and
-`--scope .seclab/fuzz/coverage/project.scope`. Without a reliable file
-list or snapshot, report "not measured" and say why.
-
-The script checks lines and branches separately. Zero hits count as
-uncovered. If only some files have data, keep the `incomplete` warning
-instead of a percentage. If the metric is unavailable, report `n/a`.
-Never drop a file because its measurements are missing.
-
-Disclose exporter warnings about missing or mismatched data. The
-merged report alone can't reveal every omission.
+`--scope .seclab/fuzz/coverage/project.scope`. It counts all code that
+the build has under those paths. Code that no harness reaches counts as
+uncovered.
+- If it reports `incomplete` instead of a percentage: some paths have no
+  data. Correct a wrong path, and remove one that this build doesn't
+  compile. Keep a path that is only unmeasured, such as a JS module that
+  no harness loads.
+- Without a reliable snapshot, report "not measured" and say why.
 
 ### Inspect project-wide gaps
 

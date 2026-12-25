@@ -204,16 +204,12 @@ unless they start with `.seclab/`:
 3. **Threat model.** Invoke `security-threat-model` while the replays run.
    It picks its mode from the existing threat model, if any.
 4. **Recon and ranking.** Wait for the replays with `launcher.py wait`,
-   and show their progress with `launcher.py status`. Then merge their
-   snapshots into `coverage/merged/<n>.lcov` for ranking and the baseline
-   report (ledger.md, "Reporting coverage"):
-   - C/C++ and JS: `coverage.py merge` on the lcov snapshots;
-   - Java: merge the `.exec` files, then convert the result to lcov
-     (`fuzz-java`'s coverage.md, "Combining Java coverage"); JaCoCo's lcov
-     files can't be combined.
+   and show their progress with `launcher.py status`. Then export and
+   combine them (Develop's "Combined coverage") for ranking and the
+   baseline report (ledger.md, "Reporting coverage").
 
-   Rank on partial results only if the user says so: merge the finished
-   snapshots, and mark the harnesses still replaying as pending. Then
+   Rank on partial results only if the user says so: combine the finished
+   replays, and mark the harnesses still replaying as pending. Then
    follow [references/targets.md](references/targets.md), "Project-wide
    gaps", and the steps after it.
 5. **Targets checkpoint.** Show the threat model summary and the ranked
@@ -264,12 +260,15 @@ Return to step 1 to decide whether develop is over.
    after every target's inner loop, check that the coverage build
    (`coverage/`, `jazzer/`, or `ts/`) is current. If stale, rebuild all
    harnesses (`fuzz-harness`'s build.md, "Before reusing builds"). Replay
-   every harness's corpus on that build (the language skill's
-   coverage.md) and merge the snapshots with `coverage.py merge` (it
-   refuses snapshots from different builds). For Java, merge the `.exec`
-   files instead, then convert the result to lcov (`fuzz-java`'s
-   coverage.md, "Combining Java coverage"). Update both summaries in
-   the index (ledger.md, "Reporting coverage").
+   and export every harness's corpus on that build (the language skill's
+   coverage.md). Then combine the results:
+   - C/C++: merge the profiles and export once (`fuzz-c-cpp`'s
+     coverage.md, "Combining harnesses");
+   - Java: merge the `.exec` files and convert the result to lcov
+     (`fuzz-java`'s coverage.md, "Combining Java coverage");
+   - JS: `coverage.py merge` on the lcov snapshots.
+
+   Update both summaries in the index (ledger.md, "Reporting coverage").
 
 **The stopping rule** (Settings, `stop_rule`) limits when develop can
 pick new targets, not when the session ends. In autonomous mode, it's

@@ -85,14 +85,16 @@ feedback if the binary loads another copy of it, e.g. an installed one.
   this file.
 
 For the `coverage` variant, build every production executable and library
-enabled by the project's normal build, even if no harness links it.
-Include them when a recipe builds selected targets.
+enabled by the project's normal build, even if no harness links it. Leave
+out the project's tests and benchmarks: code that only they use would
+count as uncovered.
 
 ## Integrating with the build system
 
 **CMake** builds out of tree. `F` comes from `.seclab/fuzz/env.sh`
 (run.md); `<compile_flags>` and `<link_flags>` are the variant's columns
-in the table above:
+in the table above. `<targets>` are the harnesses and, for `coverage`,
+also the production targets:
 
 <!-- ci: c-cmake-build -->
 ```sh
@@ -101,7 +103,7 @@ cmake -S . -B "$F/build/<variant>" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
   -DCMAKE_BUILD_TYPE= -DCMAKE_C_FLAGS="<compile_flags> -fno-sanitize=function" -DCMAKE_CXX_FLAGS="<compile_flags>" \
   -DCMAKE_C_FLAGS_RELEASE= -DCMAKE_CXX_FLAGS_RELEASE= \
   -DBUILD_SHARED_LIBS=OFF -D<fuzzers_option>=ON -DFUZZING_ENGINE="<link_flags>"
-cmake --build "$F/build/<variant>" --target <harnesses>
+cmake --build "$F/build/<variant>" --target <targets>
 ```
 
 If a project sets `CMAKE_BUILD_TYPE=Release` when it's empty, the empty

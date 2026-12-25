@@ -7,8 +7,7 @@ sanitizers, with the fuzzing build's fuzzing-mode macro and patches.
 
 1. **Replay** the corpus in the coverage build, through the launcher,
    with run id `cov-<h>-<n>`. `L`, `F`, `H` and the environment are as in
-   `run.md`
-   next to this file:
+   `run.md` next to this file:
    <!-- ci: c-cov-replay -->
    ```sh
    $L start --id cov-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_PATH" \
@@ -36,27 +35,28 @@ sanitizers, with the fuzzing build's fuzzing-mode macro and patches.
    replay. For example, an error that names
    `__llvm_profile_counter_bias` means the build lacks the relocation
    flag.
-3. **Export** the profile to lcov (reads files only, no target code).
-   In `<objects>`, pass `-object=<path>` for each library containing
-   target code. For project reporting, include all production executables
-   and libraries (static or shared) from the coverage build, even those
-   no harness uses:
+3. **Export** the profile to lcov (reads files only, no target code):
    <!-- ci: c-cov-export -->
    ```sh
-   R="$F/runs/cov-$H-<n>"; mkdir -p "$F/coverage/$H"
-   llvm-profdata merge -sparse "$R"/profraw/*.profraw -o "$F/coverage/$H/r<round>.profdata"
-   llvm-cov export -format=lcov -instr-profile="$F/coverage/$H/r<round>.profdata" \
-     "$F/build/coverage/<binary>" <objects> > "$F/coverage/$H/r<round>.lcov"
+   R="$F/runs/cov-$H-<n>"; C="$F/coverage"; mkdir -p "$C/$H"
+   find "$F/build/coverage/" -name '*.o' | sort | sed 's/.*/"-object=&"/' > "$C/$H/objects.txt"
+   llvm-profdata merge -sparse "$R"/profraw/*.profraw -o "$C/$H/r<round>.profdata"
+   llvm-cov export -format=lcov -instr-profile="$C/$H/r<round>.profdata" \
+     "$F/build/coverage/<binary>" "@$C/$H/objects.txt" > "$C/$H/r<round>.lcov"
    ```
-   The binary's coverage map has only the code linked into it. It lacks a
-   shared library's code. It also lacks a static `.a`'s objects that the
-   binary doesn't reference, since the link drops them. Without
-   `-object`, the files of that code would be missing (`summary`: no
-   coverage data).
-   - If LLVM is older than 12: the export has no branch records (`BRDA`),
-     which need LLVM 12 or later.
-   - If `llvm-cov` warns that functions have mismatched data, mention
-     the warning in the summary: the export may omit those functions.
+   The binary has only the code linked into it. The object files in
+   `objects.txt` add the rest of the build: shared libraries, other
+   executables, and the files of a static library that this harness
+   doesn't use. Code that didn't run counts as uncovered.
+   - Don't pass a static library (`.a`) instead: if one of its files has
+     no code, `llvm-cov` drops the whole library without a warning.
+   - If `llvm-cov` warns that functions have mismatched data, even
+     thousands of them: right after a replay on this build, that's
+     harmless. They're C++ inline functions that an object file doesn't
+     use, or other harnesses' `LLVMFuzzerTestOneInput`.
+   - If it fails with "not recognized as a valid object file": the project
+     turns on link-time optimization. Turn it off in the coverage build.
+   - If LLVM is older than 12: the export has no branch records (`BRDA`).
 
    Then continue with `coverage.py` as the calling skill says.
 
@@ -68,22 +68,21 @@ empty input, and `-merge=1` refuses file arguments.
 **Inputs that reach a line**: `reach.py` finds them, for targeted inputs
 (`fuzz-coverage`'s corpus.md). It splits the `--replay` and `--export`
 strings into arguments as a shell would. So single-quote each path in
-them, as the block does, and in `<objects>`: `-object='<lib>'` for each
-library of step 3:
+them, as the block does:
 
 <!-- ci: c-reach -->
 ```sh
 python3 "$F/bin/reach.py" --harness $H --corpus "$F/corpus/$H" --file <file> --line <line> \
   --env PATH="$RUN_PATH" --env "LLVM_PROFILE_FILE={out}/%c%p-%m.profraw" --timeout <timeout_s> \
   --replay "'$F/build/coverage/<binary>' -merge=1 -rss_limit_mb=<memory_mb> -timeout=<input_timeout_s> -artifact_prefix={run}/artifacts/copy-{copy}/ {scratch}/out {dir}" \
-  --export "sh -c 'l=\$1; shift; llvm-profdata merge -sparse \"\$0\"/*.profraw -o \"\$0/p.profdata\" && llvm-cov export -format=lcov -instr-profile=\"\$0/p.profdata\" \"\$@\" > \"\$l\"' {out} {lcov} '$F/build/coverage/<binary>' <objects>"
+  --export "sh -c 'l=\$1; shift; llvm-profdata merge -sparse \"\$0\"/*.profraw -o \"\$0/p.profdata\" && llvm-cov export -format=lcov -instr-profile=\"\$0/p.profdata\" \"\$@\" > \"\$l\"' {out} {lcov} '$F/build/coverage/<binary>' '@$F/coverage/$H/objects.txt'"
 ```
 
 **The gate's state-leak check** is the block below, for `fuzz-harness`'s
 gate.md, "No state leaking between inputs". It replays a sample in one
 process (side `one`). Then it replays each input of the sample in a fresh
 process (side `fresh`). Both sides pass the inputs as files, which run
-exactly those inputs. `<objects>` is as in step 3:
+exactly those inputs:
 
 <!-- ci: c-leak-check -->
 ```sh
@@ -97,19 +96,41 @@ for side in one fresh; do
       for f; do "$b" $o "$a" "$f" || exit; done' sh "$B" "$side" "$S"/* > /dev/null ||
     { echo "inconclusive: the $side side didn't finish (status $?, log $F/runs/gate-$H-<n>-$side/copy-0/log)"; ok=0; break; }
   llvm-profdata merge -sparse "$F/runs/gate-$H-<n>-$side"/profraw/*.profraw -o "$G/$side.profdata"
-  llvm-cov export -format=lcov -instr-profile="$G/$side.profdata" "$B" <objects> > "$F/coverage/$H/gate-$side.lcov"
+  llvm-cov export -format=lcov -instr-profile="$G/$side.profdata" "$B" "@$F/coverage/$H/objects.txt" > "$F/coverage/$H/gate-$side.lcov"
 done
 [ $ok = 1 ] && python3 "$F/bin/coverage.py" overlap "$F/coverage/$H/gate-one.lcov" "$F/coverage/$H/gate-fresh.lcov" \
   --counts --processes $(ls "$S" | wc -l) --root .
 ```
 
 **One function,** with its branch counts:
-`llvm-cov show -instr-profile=<profdata> <binary> <objects> -name=<function> -show-branches=count`.
+`llvm-cov show -instr-profile=<profdata> <binary> "@$F/coverage/$H/objects.txt" -name=<function> -show-branches=count`.
 The command shows a template's instantiations apart.
 - If LLVM is 20 or older and `gaps` lists a template's branch as blocked:
   check that branch with this command. Those versions also export the
   instantiations' branches apart, so another instantiation may take the
   branch.
+
+## Combining harnesses
+
+Replay and export every harness on the current build, as above. Then
+merge their profiles and export once:
+
+<!-- ci: c-cov-combine -->
+```sh
+C="$F/coverage"; mkdir -p "$C/merged"; stale=
+for p in <profiles>; do
+  [ -z "$(find "$F/build/coverage/" -name '*.o' -newer "$p")" ] || { stale=1; echo "older than the build: $p"; }
+done
+find "$F/build/coverage/" -name '*.o' | sort | sed 's/.*/"-object=&"/' > "$C/merged/objects.txt"
+[ -z "$stale" ] && llvm-profdata merge -sparse <profiles> -o "$C/merged/<n>.profdata" &&
+  llvm-cov export -format=lcov -instr-profile="$C/merged/<n>.profdata" \
+    <binaries> "@$C/merged/objects.txt" > "$C/merged/<n>.lcov"
+```
+
+- `<profiles>`: each harness's latest `r<round>.profdata`.
+- `<binaries>`: each harness's binary, with `-object=` in front.
+- If a profile is older than the build: replay that harness again. The
+  report would lack the functions that changed since.
 
 ## FuzzTest
 

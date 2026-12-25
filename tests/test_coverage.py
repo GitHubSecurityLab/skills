@@ -370,6 +370,23 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("2 files in scope", out)
 
 
+    def test_without_a_scope_only_reached_files_are_listed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "a.lcov")
+            with open(path, "w") as handle:
+                handle.write("SF:src/big.c\nDA:1,0\nBRDA:1,0,0,-\nBRDA:1,0,1,-\nend_of_record\n"
+                             "SF:src/a.c\nDA:1,1\nend_of_record\n")
+            _, out, _ = run("summary", path)
+            self.assertIn("| src/a.c |", out)
+            self.assertNotIn("| src/big.c |", out)
+            self.assertIn("(1 files without covered lines not shown)", out)
+            self.assertIn("**Lines:** 1/2 (50.00%)", out)
+            scope = os.path.join(tmp, "s.scope")
+            with open(scope, "w") as handle:
+                handle.write("src/\n")
+            _, out, _ = run("summary", path, "--scope", scope)
+            self.assertIn("| src/big.c |", out)
+
     def test_several_scope_files_combine(self):
         # The campaign's combined scope: one --scope per target.
         with tempfile.TemporaryDirectory() as tmp:
@@ -385,65 +402,47 @@ class SummaryTests(unittest.TestCase):
 class ProjectSummaryTests(unittest.TestCase):
     def project(self, scope, data):
         with tempfile.TemporaryDirectory() as tmp:
-            inventory = os.path.join(tmp, "project.scope")
+            scope_file = os.path.join(tmp, "project.scope")
             snapshot = os.path.join(tmp, "merged.lcov")
-            with open(inventory, "w") as handle:
+            with open(scope_file, "w") as handle:
                 handle.write(scope)
-            source = os.path.join(tmp, "export.lcov")
-            with open(source, "w") as handle:
+            with open(snapshot, "w") as handle:
                 handle.write(data)
-            code, _, err = run("merge", source, "-o", snapshot)
-            self.assertEqual(code, 0, err)
-            return run("project", snapshot, "--root", "/work", "--scope", inventory)
+            return run("project", snapshot, "--root", "/work", "--scope", scope_file)
 
-    def test_project_counts_zero_hits_but_not_test_files_or_duplicate_paths(self):
+    def test_project_counts_every_file_in_scope_once(self):
         data = (
             "SF:/work/src/a.c\nDA:1,2\nBRDA:1,0,0,2\nend_of_record\n"
-            "SF:src/vendor/b.h\nDA:2,0\nBRDA:2,0,0,-\nend_of_record\n"
-            "SF:tests/a.c\nDA:1,1\nBRDA:1,0,0,1\nend_of_record\n"
+            "SF:/work/src/unlinked.c\nDA:1,0\nDA:2,0\nend_of_record\n"
+            "SF:/work/vendor/b.h\nDA:2,0\nend_of_record\n"
+            "SF:/work/tests/a.c\nDA:1,1\nend_of_record\n"
+            "SF:/usr/include/c.h\nDA:1,1\nend_of_record\n"
         )
-        code, out, err = self.project("src/a.c\n./src/a.c\nsrc/vendor/b.h # inline code\n", data)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(err, "")
-        self.assertIn("**Lines:** 1/2 (50.00%)", out)
-        self.assertIn("**Branches:** 1/2 (50.00%)", out)
+        code, out, err = self.project("src/\nsrc/a.c\n./vendor/b.h # inline code\n", data)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("## Project coverage (3 files)", out)
+        self.assertIn("**Lines:** 1/4 (25.00%)", out)
+        self.assertNotIn("Branches", out)
 
-    def test_project_withholds_totals_for_missing_or_empty_files(self):
-        data = "SF:a.c\nDA:1,1\nBRDA:1,0,0,1\nend_of_record\nSF:b.c\nLF:0\nBRF:0\nend_of_record\n"
-        code, out, err = self.project("a.c\nb.c\nc.c\n", data)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(out.count("incomplete (1/3 files with data; missing: b.c, c.c)"), 2)
-        self.assertIn("warning: missing line data: b.c, c.c", err)
+    def test_project_leaves_out_what_the_scope_excludes(self):
+        data = "".join("SF:/work/%s\nDA:1,%d\nend_of_record\n" % record for record in (
+            ("src/a.c", 1), ("src/testing.c", 0), ("src/a_test.c", 1), ("src/test/b.c", 1), ("src/fuzz/c.c", 1)))
+        for scope in ("src/\n!*_test.c\n!src/test/\n!src/fuzz/\n", "!*_test.c\n!./src/test\n!src/fuzz\nsrc/\n"):
+            with self.subTest(scope=scope):
+                code, out, err = self.project(scope, data)
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("## Project coverage (2 files)", out)
+                self.assertIn("**Lines:** 1/2 (50.00%)", out)
+
+    def test_project_gives_no_percentage_without_all_data(self):
+        data = "SF:a.c\nDA:1,1\nend_of_record\nSF:b.c\nLF:0\nend_of_record\n"
+        code, out, err = self.project("a.c\nb.c\nsrc/\n!fuzz/\n", data)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("**Lines:** incomplete (no data for 2 of 3 scope entries: b.c, src/)", out)
         self.assertNotIn("%", out)
 
-    def test_project_distinguishes_missing_branch_data_from_a_branchless_file(self):
-        data = "SF:a.c\nDA:1,1\nBRDA:1,0,0,1\nend_of_record\nSF:b.c\nDA:2,1\n"
-        for record, expected in (
-            ("BRF:0\nBRH:0\n", "1/1 (100.00%)"),
-            ("", "incomplete (1/2 files with data; missing: b.c)"),
-        ):
-            with self.subTest(record=record):
-                code, out, err = self.project("a.c\nb.c", data + record + "end_of_record\n")
-                self.assertEqual(code, 0, err)
-                self.assertIn("**Lines:** 2/2 (100.00%)", out)
-                self.assertIn("**Branches:** " + expected, out)
-                self.assertEqual(err, "" if record else "warning: missing branch data: b.c\n")
-
-    def test_project_with_line_data_only(self):
-        code, out, err = self.project("a.c", "SF:a.c\nDA:1,0\nend_of_record\n")
-        self.assertEqual(code, 0, err)
-        self.assertIn("**Lines:** 0/1 (0.00%)", out)
-        self.assertIn("**Branches:** n/a", out)
-
-    def test_branchless_file_does_not_hide_an_absent_file(self):
-        data = "SF:a.c\nDA:1,1\nBRF:0\nBRH:0\nend_of_record\n"
-        code, out, err = self.project("a.c\nb.c", data)
-        self.assertEqual(code, 0, err)
-        self.assertIn("**Branches:** incomplete (1/2 files with data; missing: b.c)", out)
-        self.assertIn("warning: missing branch data: b.c", err)
-
-    def test_project_rejects_empty_or_non_file_scope(self):
-        for scope in ("# no files", ".", "src/", "/work/src/a.c", "../a.c"):
+    def test_project_needs_the_production_code_listed(self):
+        for scope in ("# nothing", ".", "./", "!src/test/"):
             with self.subTest(scope=scope):
                 code, out, err = self.project(scope, "SF:src/a.c\nDA:1,1\nend_of_record\n")
                 self.assertNotEqual(code, 0)

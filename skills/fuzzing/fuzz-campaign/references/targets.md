@@ -45,10 +45,11 @@ unless they start with `.seclab/`:
    and each Refresh, inspect uncovered production code
    (`fuzz-campaign`'s ledger.md, "Inspect project-wide gaps"). Look for:
    - **modules no harness links:** production files built as executables
-     or libraries that no harness links. Exports may show zero hits or
-     no data; `summary --scope` marks missing data as incomplete, not 0%.
-     OSS-Fuzz coverage and Fuzz Introspector don't show these modules.
-     A module that only a pending harness links isn't a gap.
+     or libraries that no harness links. They show zero hits. A JS module
+     that no harness loads has no data: `summary --scope` marks it as
+     incomplete, not 0%. OSS-Fuzz coverage and Fuzz Introspector don't
+     show these modules. A module that only a pending harness links isn't
+     a gap.
    - **Untested public workflows:** Public APIs, modes or call sequences
      that existing harnesses do not exercise. Compare public interfaces
      (headers, exports or API documentation) with harness calls and
@@ -207,6 +208,6 @@ What the steps in this file write or change. Paths are relative to
   files and Sinks, `targets/<id>.scope` and `sinks/<id>.tsv`.
 - `CAMPAIGN.md`: Targets table (status `candidate`, rank order; scope
   branches when the scope is set).
-- `coverage/project.scope`: production file list, if missing.
+- `coverage/project.scope`: the production code's paths, if missing.
 - `decisions.md`: reasons for rejecting gap groups; measurement gaps.
 - `.seclab/threat-model.md`: changed assumptions, if any.
