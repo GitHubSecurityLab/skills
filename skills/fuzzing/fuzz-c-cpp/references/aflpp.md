@@ -13,8 +13,8 @@ keep their Apache-2.0 headers.
 - **Linux:** build a pinned release at user level, with the packages
   from `install.md`. Ubuntu's `afl++` package is outdated.
   1. `git clone --depth 1 --branch v5.03c https://github.com/AFLplusplus/AFLplusplus`
-  2. `LLVM_CONFIG=llvm-config-20 make all PREFIX=$HOME/.local`, then
-     `make install PREFIX=$HOME/.local` (the prefix is compiled in).
+  2. `LLVM_CONFIG=<llvm_bin>/llvm-config make all PREFIX=$HOME/.local`,
+     then `make install PREFIX=$HOME/.local` (the prefix is compiled in).
   3. `make all` skips LLVM mode when LLVM mode fails to build: check that
      `afl-clang-fast` and `afl-clang-lto` exist.
 - **macOS:** `brew install afl++` (uses Homebrew LLVM). 5.03c changed

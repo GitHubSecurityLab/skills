@@ -103,8 +103,7 @@ like many projects, sets `CMAKE_BUILD_TYPE=Release` when it's empty.
 Release's `-O3 -DNDEBUG` would then compile the assertions out.
 - **Clang 20 or later:** with clang 18, the link fails on `__sancov_cntrs`
   in a discarded section; with clang 19 and UBSan, it fails on
-  `__muloti4`. Ubuntu 24.04: `clang-20 lld-20 libclang-rt-20-dev
-  llvm-20`, with `/usr/lib/llvm-20/bin` as the LLVM directory.
+  `__muloti4`.
 
 `fuzztest`: fuzzing mode, which adds ASan and coverage instrumentation
 (Clang only):

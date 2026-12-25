@@ -126,14 +126,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04, ubuntu-26.04, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: LLVM
+      - name: LLVM (on Linux the newest packaged version, as in fuzz-c-cpp's install.md)
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-20 lld-20 llvm-20 libclang-rt-20-dev
-            echo LLVM_BIN=/usr/lib/llvm-20/bin >> "$GITHUB_ENV"
+            sudo apt-get update
+            v=$(apt-cache search --names-only '^clang-[0-9]+$' | sort -V | tail -n 1 | grep -oE '[0-9]+' | head -n 1)
+            sudo apt-get install -y --no-install-recommends clang-$v lld-$v llvm-$v libclang-rt-$v-dev
+            echo LLVM_BIN=/usr/lib/llvm-$v/bin >> "$GITHUB_ENV"
           else
             brew install llvm
             echo "LLVM_BIN=$(brew --prefix llvm)/bin" >> "$GITHUB_ENV"

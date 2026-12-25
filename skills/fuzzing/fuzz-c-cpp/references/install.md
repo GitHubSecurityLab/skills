@@ -3,11 +3,14 @@
 ## Check without running project code
 
 clang, `lld`, the sanitizer and libFuzzer runtimes, `llvm-profdata`,
-`llvm-cov` and `llvm-symbolizer` must all be the same LLVM version, from
-`<llvm_bin>`. That directory is:
-- Ubuntu: `/usr/lib/llvm-20/bin`;
+`llvm-cov` and `llvm-symbolizer` must all be the same LLVM version: 17 or
+later, for FuzzTest 20 or later (`fuzztest.md`). If an installed version
+fits, use it. `<llvm_bin>` is its directory:
+- Debian and Ubuntu: `/usr/lib/llvm-<v>/bin` for version `<v>`;
+- Fedora: `/usr/bin`;
 - macOS: `$(brew --prefix llvm)/bin`, i.e. `/opt/homebrew/opt/llvm/bin`
-  on Apple silicon and `/usr/local/opt/llvm/bin` on Intel Macs.
+  on Apple silicon and `/usr/local/opt/llvm/bin` on Intel Macs. Apple's
+  own clang has no libFuzzer runtime.
 
 Check their versions, and check that a libFuzzer binary links:
 
@@ -24,28 +27,35 @@ afl-fuzz --version         # AFL++, if used
 
 List only what's missing, for the project's build system. Who runs each
 command, and when `sudo` is allowed: `fuzz-harness`'s build.md,
-"Toolchain". On Ubuntu, `sudo apt-get update` goes before the first
+"Toolchain". With `apt-get`, `sudo apt-get update` goes before the first
 `apt-get install`, in the same command: fresh images, including the
 devcontainer, ship without package lists.
 
-| What | When | Ubuntu 24.04 | macOS (Homebrew) | Time |
+| What | When | Debian, Ubuntu | macOS (Homebrew) | Time |
 |---|---|---|---|---|
-| LLVM 20: clang, `lld`, runtimes, tools | always | `sudo apt-get install -y clang-20 lld-20 llvm-20 libclang-rt-20-dev`; tools in `/usr/lib/llvm-20/bin` | `brew install llvm` (needs the Xcode Command Line Tools); keg-only, use `$(brew --prefix llvm)/bin/clang` | under a minute |
+| LLVM: clang, `lld`, runtimes, tools | no installed version fits | `sudo apt-get install -y clang-<v> lld-<v> llvm-<v> libclang-rt-<v>-dev` | `brew install llvm` (needs the Xcode Command Line Tools) | under a minute |
 | CMake | `CMakeLists.txt` | `sudo apt-get install -y cmake ninja-build` | `brew install cmake ninja` | seconds |
 | Meson | `meson.build` | `sudo apt-get install -y meson ninja-build` | `brew install meson` | seconds |
 | autotools | `configure.ac` | `sudo apt-get install -y autoconf automake libtool pkg-config make` | `brew install autoconf automake libtool pkg-config` | seconds |
 | Bazel | `MODULE.bazel`, `WORKSPACE` | Bazelisk as `~/.local/bin/bazel` (below) | `brew install bazelisk` | seconds; the first build downloads Bazel |
-| AFL++ | Linux long runs | `sudo apt-get install -y build-essential llvm-20-dev`, then build a release (`aflpp.md`) | optional: `brew install afl++` | 1–3 minutes |
+| AFL++ | Linux long runs | `sudo apt-get install -y build-essential llvm-<v>-dev`, then build a release (`aflpp.md`) | optional: `brew install afl++` | 1–3 minutes |
 | The project's own dependencies | its README, CI files, OSS-Fuzz `Dockerfile` | as they say | as they say | varies |
 
 Times were measured on a clean Ubuntu 24.04 with a fast network; slower
 machines take a few times longer.
 
-- **LLVM 20 on Linux:** FuzzTest needs it (`fuzztest.md`). libFuzzer,
-  AFL++ 5.03c and the coverage build work with it too, so one version
-  serves every engine. Apple's clang has no libFuzzer runtime.
-- **AFL++ on Linux:** Ubuntu's `afl++` package is 4.09c, far behind: build
-  a release instead.
+- **`<v>`** is the installed LLVM version that fits. Without one, it's the
+  newest version that the system's packages offer. After
+  `sudo apt-get update`, this command shows it:
+  `apt-cache search --names-only '^clang-[0-9]+$' | sort -V | tail -n 1`.
+  One version serves every engine.
+  - If that's too old, as on Ubuntu 22.04: add LLVM's own repository
+    (https://apt.llvm.org), and install its stable version.
+- **Other Linux systems:** install the same tools with the system's
+  package manager. Fedora: `sudo dnf install -y clang lld llvm
+  compiler-rt`; AFL++ also needs `gcc-c++ make llvm-devel`.
+- **AFL++ on Linux:** packages are often far behind (4.09c on Ubuntu
+  24.04): build a release instead.
 
 Bazelisk on Linux:
 
@@ -53,6 +63,6 @@ Bazelisk on Linux:
 ```sh
 mkdir -p ~/.local/bin
 curl -fsSL -o ~/.local/bin/bazel \
-  "https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-linux-$(dpkg --print-architecture)"
+  "https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')"
 chmod +x ~/.local/bin/bazel
 ```

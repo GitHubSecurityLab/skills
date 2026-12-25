@@ -563,16 +563,18 @@ def c_libfuzzer(ctx: Context) -> None:
     ctx.expect(len(ctx.findings("seeds-record-1")) == 2 and ctx.files(".seclab/fuzz/corpus/record") == before_replay,
                "the seed replay reports both crashing seeds in one pass without modifying the corpus")
     ctx.sh('rm "$F/corpus/$H/bad-seed-2"')
+    # An input without the magic, for the progress check below: the round adds one only if it doesn't crash before.
+    ctx.sh('printf "no record" > "$F/corpus/$H/no-magic"')
     ctx.block("c-cov-replay", n=1, timeout_s=120, **common)
     ctx.expect_state("cov-record-1", "finished")
     ctx.expect(len(ctx.findings("cov-record-1")) == 1, "the replay records the crashing input as a finding")
     ctx.block("c-cov-export", n=1, round=1, binary="fuzz_record")
     ctx.expect_covered("$F/coverage/$H/r1.lcov", "src/record.c")
-    # The gate's progress check: fuzzing covers scope branches the seeds didn't; no growth shows as +0.
+    # The gate's progress check: the corpus covers scope branches the seeds didn't; no growth shows as +0.
     ctx.sh('mkdir -p "$F/targets" && echo src/record.c > "$F/targets/record.scope"')
     grown = lambda out: re.search(r"^- \*\*Branches:\*\*.*\(([+-]\d+) covered\)", out, re.M)
     out = ctx.block("gate-progress", h="record", id="record", round=0, next=1).stdout
-    ctx.expect(grown(out) and int(grown(out).group(1)) > 0, "fuzzing grows the scope's branches over the seeds' (%s)"
+    ctx.expect(grown(out) and int(grown(out).group(1)) > 0, "the corpus grows the scope's branches over the seeds' (%s)"
                % (grown(out).group(0) if grown(out) else "no Branches line"))
     out = ctx.block("gate-progress", h="record", id="record", round=0, next=0).stdout
     ctx.expect(grown(out) and grown(out).group(1) == "+0", "a snapshot without growth shows +0 covered")
