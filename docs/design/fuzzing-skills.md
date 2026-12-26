@@ -218,6 +218,7 @@ Triage makes each finding reproducible and understood before anything is fixed o
 
 A bug is handled right away only if it blocks fuzzing:
 - **Blocking bugs,** which keep a harness from making progress (a crash on the seeds, or one that keeps ending runs early), are handled right away: where the engine can skip a given stack on request (Jazzer), they're skipped and their fix is queued; otherwise they're fixed, memory corruption or not, so no input is kept from the code behind them, and without a safe fix the target is set aside.
+- **An oversized allocation without a safe fix** is the exception in C/C++: its harness gets an allocation limit, which makes such allocations fail, and keeps fuzzing. That changes neither the project nor the inputs. But it also hides other oversized allocations from the harness, so it's a last resort and never the default.
 - **Other bugs wait** for one batch of fixes, validated together, when develop ends, or for analysis if a long run found them. Develop's budget then goes to targets, and duplicates show up before a bug gets fixed twice.
 - **The fixes come before any long-run commands,** also when the user takes them while develop continues: a known bug would end or flood the runs and keep inputs from the code behind it.
 - **Reports wait until develop ends,** blocking bugs' included: they don't help fuzzing, and later findings can still change a bug's verdict or fix.

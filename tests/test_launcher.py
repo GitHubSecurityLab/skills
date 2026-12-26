@@ -688,6 +688,12 @@ class StatusLineTests(LauncherTestCase):
         fork = "#4096: cov: 20 ft: 30 corp: 5 exec/s 100 oom/timeout/crash: 0/0/0 time: 5s job: 2 dft_time: 0\n"
         self.assertEqual(self.last_status_line(fork + "#3 0x1 in main\n"), fork.strip())
 
+    def test_warnings_dont_hide_the_status_line(self):
+        # With an allocation limit, ASan prints a warning for each allocation that fails.
+        status = "#524288\tpulse  cov: 412 ft: 1530 corp: 210/21Kb lim: 2048 exec/s: 450 rss: 733Mb"
+        warnings = "==1==WARNING: AddressSanitizer failed to allocate 0xffffffff bytes\n" * 2000
+        self.assertEqual(self.last_status_line(status + "\n" + warnings), status)
+
     def test_ansi_codes_are_stripped(self):
         log = "\x1b[1;92m[+] \x1b[0mAll set and ready to roll!\n\x1b[1;94m[*] \x1b[0mEntering queue cycle 1\x1b[0m\n"
         self.assertEqual(self.last_status_line(log), "[*] Entering queue cycle 1")

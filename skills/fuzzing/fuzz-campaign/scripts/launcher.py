@@ -548,7 +548,7 @@ def last_status_line(log_path: str) -> str:
     try:
         size = os.path.getsize(log_path)
         with open(log_path, "rb") as handle:
-            handle.seek(max(0, size - 65536))
+            handle.seek(max(0, size - LOG_TAIL_BYTES))  # a shorter tail may hold nothing but ASan warnings
             tail = ANSI_CODE.sub("", handle.read().decode("utf-8", errors="replace"))
     except OSError:
         return ""

@@ -543,6 +543,17 @@ def c_libfuzzer(ctx: Context) -> None:
     ctx.expect(re.search("assertion", ctx.log("poc-record-5"), re.I),
                "a C++ reproducer fails with the standard library's bounds check")
 
+    # An allocation limit (run.md): the oversized allocation that ends a round then fails, and the round goes on.
+    build_c_toy(ctx, ("libfuzzer",), harness="fuzz_table")
+    limit = documented("fuzz-c-cpp", "run.md", r'`(ASAN_OPTIONS="\$ASAN_OPTIONS:max_allocation_size_mb=<limit>")`')
+    ctx.set(H="table")
+    ctx.sh('mkdir -p "$F/corpus/$H" && printf 1234 > "$F/corpus/$H/seed" && cp "$F/dict/record.dict" "$F/dict/$H.dict"')
+    for n, setting in ((1, ""), (2, limit.replace("<limit>", "256") + "\n")):
+        ctx.block("c-develop", round=n, run_s=10, add=("$L start", setting), **dict(common, binary="fuzz_table"))
+    ctx.expect([os.path.basename(f)[:4] for f in ctx.findings("r1-table")] == ["oom-"], "an oversized allocation ends a round")
+    ctx.expect_state("r2-table", "finished")
+    ctx.set(H="record")
+
     # Long run: three copies, prepared, then started from the spec.
     ctx.block("c-long", n=1, copies=3, run_s=20, tree=ctx.repo, tree_build=os.path.join(ctx.F, "build"), **common)
     with open(os.path.join(ctx.F, "runs", "record-long1", "spec.json")) as handle:

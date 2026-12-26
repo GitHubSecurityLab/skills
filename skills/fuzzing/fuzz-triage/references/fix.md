@@ -107,8 +107,10 @@ unless they start with `.seclab/`:
      cause.
    - If no safe fix is possible, follow "When no safe fix is possible"
      below.
-4. **Check the fix.** Run these checks for this fix before committing,
-   and write each result into the bucket's Fix section:
+4. **Check the fix.** If a harness has an allocation limit because of
+   this bug, remove the limit first: it would hide a fix that doesn't
+   work. Run these checks for this fix before committing, and write each
+   result into the bucket's Fix section:
    - The reproducer, and the regression test made from it, now pass.
      This check decides.
    - If the harness is unchanged since the inputs were found: on the
@@ -166,7 +168,7 @@ unless they start with `.seclab/`:
    - Hand new findings to `fuzz-triage`, including "Rule out our own
      fixes" and "Route". Add any corrections and new blocking fixes to
      this set through step 6 rather than starting a separate validation.
-   - If a blocker can't be skipped or fixed, record "cut short at
+   - If the target is set aside because of a blocker, record "cut short at
      <bucket> after <n> s" on the failed row and leave validation
      incomplete.
 
@@ -198,18 +200,19 @@ patch when:
 - the fix needs the maintainers' knowledge of the intended behaviour.
 
 In interactive mode, ask the user before going without a fix, with the
-reason. They may know the intended behaviour or accept the large
-refactor; then go back to step 3. For a blocking bug, also say that the
-target is then set aside. Autonomous mode doesn't ask (`fuzz-campaign`'s
-autonomous.md).
+reason and, for a blocking bug, what then happens to the target
+(`SKILL.md`, "Blocking bugs"). They may know the intended behaviour or
+accept the large refactor; then go back to step 3. Autonomous mode
+doesn't ask (`fuzz-campaign`'s autonomous.md).
 
 The report then says why: "Suggested fix: none" and the reason
 (report.md). Set the bucket's Progress to `needs-decision`. If the bug
-blocks fuzzing and the engine can't skip it, the target is set aside
-(`SKILL.md`, "Blocking bugs").
+blocks fuzzing, continue with `SKILL.md`, "Blocking bugs".
 
 Never "fix" by suppressing the symptom: catching the exception, removing
-the check that fires, raising a limit, or disabling a sanitizer.
+the check that fires, raising a limit, or disabling a sanitizer. The
+allocation limit in "Blocking bugs" isn't a fix either: the bug stays
+`needs-decision`.
 
 ## The fix's branch
 
@@ -327,3 +330,4 @@ What the steps in this file write or change. Paths are relative to
 - The fix's branch, `seclab/fix-<bucket>`.
 - `crashes/<bucket>.md`: Evidence (HEAD, latest release), Fixed upstream,
   Fix. `CAMPAIGN.md`: Open crashes (Progress).
+- `targets/<id>.md`: Harness (allocation limit removed).

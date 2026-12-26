@@ -358,7 +358,21 @@ Where the engine can skip a given stack on request, such as Jazzer with
 `--ignore` (`fuzz-java`'s triage.md), a blocking bug is skipped that way,
 with its fix queued. Otherwise the bug is fixed right away, memory
 corruption or not. If it can't be skipped and has no safe fix (fix.md,
-"When no safe fix is possible"), the target is set aside.
+"When no safe fix is possible"), the target is set aside, except for an
+oversized allocation in C/C++.
+
+**Oversized allocations without a safe fix:** the harness gets an
+allocation limit, which makes such allocations fail, and keeps fuzzing
+(`fuzz-c-cpp`'s run.md, "Allocation limit"):
+- The limit also hides other oversized allocations. So set it only for
+  this harness, record it with the bucket in the target file's Harness
+  block, and remove it once the bug is fixed.
+- The coverage build ignores the limit, since it has no ASan. If a replay
+  runs out of memory only there, count it as this bug. It isn't blocking,
+  and it's the one crash that doesn't fail the gate. If it ends the
+  state-leak check, run the check again, which draws a new sample.
+- If allocations still end the runs, raise the limit as run.md says. If
+  that doesn't help, the target is set aside.
 
 The harness never filters a bug's inputs, and there's no other "unblock"
 patch. A filter lets the bug's variants through, or hides other bugs in
@@ -417,7 +431,7 @@ What the steps in this file write or change. Paths are relative to
 - `crashes/<bucket>.md`. The bucket file's layout: `fuzz-campaign`'s
   ledger.md, "`crashes/<bucket>.md`".
 - `crashes/<bucket>/`: kept inputs, minimized input, reproducer.
-- `leaks/<h>.supp`.
+- `leaks/<h>.supp`. `targets/<id>.md`: Harness (allocation limit).
 - `CAMPAIGN.md`: Open crashes; In progress, Next actions for lines left
   over in it, and Settings' `autonomy` (`fuzz-campaign`'s ledger.md, "The
   In progress stack").

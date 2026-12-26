@@ -49,6 +49,25 @@ RUN_PATH=<llvm_bin>:/usr/bin:/bin
   has its own variables. They're in the run-level `env` of the spec in
   `aflpp.md` next to this file.
 
+### Allocation limit
+
+If a harness has an allocation limit (`fuzz-triage`, "Blocking bugs"),
+each of its commands adds it right after loading `env.sh`:
+`ASAN_OPTIONS="$ASAN_OPTIONS:max_allocation_size_mb=<limit>"`.
+- `<limit>` is an eighth of `memory_mb`, e.g. 256 for 2048, so that
+  several allocations below it still fit into `memory_mb` together.
+- Larger allocations return NULL. Only C++'s plain `new`, which the
+  standard containers use, ends the run instead.
+- Raise the limit, but keep it below `memory_mb`, if a valid seed needs
+  more or a plain `new` still ends the runs.
+- Reproduce oversized allocations without the limit, and the harness's
+  other findings with it.
+- A crash after a failed allocation is a bug of its own: the code doesn't
+  check for NULL.
+- In the reproducer of such a crash (`regression.md`) and in an AFL++ spec
+  (`aflpp.md`), set `max_allocation_size_mb=<limit>` and
+  `allocator_may_return_null=1` instead of the values there.
+
 ## Develop runs (gate, rounds)
 
 A develop run is one libFuzzer process, which writes new inputs into the
