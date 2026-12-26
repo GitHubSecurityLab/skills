@@ -118,6 +118,8 @@ ENGINE_FRAME = re.compile(r"^(fuzzer::|fuzztest::|centipede::)|(^|/)Fuzzer[A-Za-
 UNSYMBOLIZED = re.compile(r"\+0x[0-9a-fA-F]+$")
 JAVA_SKIP = re.compile(
     r"^(com\.code_intelligence\.jazzer\.|java\.|javax\.|jdk\.|sun\.|kotlin\.|"
+    # Scala's standard library, but not the parsers that share its package, such as scala-xml.
+    r"scala\.(?!(?:xml|util\.parsing|meta|tools)\.)|"
     r"org\.junit\.|junit\.|org\.opentest4j\.|org\.apache\.maven\.surefire\.|"
     r"org\.gradle\.|worker\.org\.gradle\.)"
 )

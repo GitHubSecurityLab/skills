@@ -760,6 +760,15 @@ class JavaChainTests(unittest.TestCase):
         # A name in JS or C++ can have a "·" of its own.
         self.assertFalse(cb.is_harness_frame(("col·lecció", "src/a.js:1", ""), "jazzer.js"))
 
+    def test_scalas_standard_library_is_skipped(self):
+        # But not the parsers that share its package: a campaign may fuzz them.
+        for library, expected in (("scala.collection.immutable.List.apply", ["lib.Store$.second"]),
+                                  ("scala.util.Either.get", ["lib.Store$.second"]),
+                                  ("scala.util.parsing.combinator.Parsers$NoSuccess.get", ["scala.util.parsing.combinator.Parsers$NoSuccess.get", "lib.Store$.second"]),
+                                  ("scala.xml.parsing.FactoryAdapter.loadDocument", ["scala.xml.parsing.FactoryAdapter.loadDocument", "lib.Store$.second"])):
+            result = cb.analyze("== Java Exception: java.lang.IndexOutOfBoundsException: 7\n\tat %s(X.scala:79)\n\tat lib.Store$.second(Store.scala:12)\n" % library)
+            self.assertEqual(names(result), expected)
+
     def test_what_only_looks_like_a_cause_without_a_class_name(self):
         frame = "\tat com.example.State.check(State.java:3)\n"
         for rest in ("Caused by: a missing key\n" + frame,  # a line of the message
