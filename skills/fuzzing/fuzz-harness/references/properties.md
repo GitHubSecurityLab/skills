@@ -52,7 +52,9 @@ print the same line:
 - numbers and quoted text don't count, so name a mode in words
   (`msgpack`, not `emitter 4`);
 - give each check in the harness's file its own text;
-- put values (sizes, outputs, the input) on the lines after it.
+- put values (sizes, outputs, the input) on the lines after it. If the
+  library's error contains parts of the input, such as a JSON path, leave
+  those out.
 
 C/C++ prints it to stderr first, then the values, then calls `abort()`;
 FuzzTest streams it into the `EXPECT_*` or `ASSERT_*`; Java and JS start

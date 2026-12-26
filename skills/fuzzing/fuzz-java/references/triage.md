@@ -79,10 +79,10 @@ $L start --id repro-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_P
 `crash_buckets.py` groups the standalone reports as `DEDUP_TOKEN` does:
 by the deepest `Caused by:`, or by a detector's `FuzzerSecurityIssue*` if
 the chain has one. So a library that wraps every failure in one
-exception doesn't merge distinct bugs. When findings reported from hooks
-should be grouped by the project frames below them, add
-`--ignore 'HarnessHooks'` to the `crash_buckets.py` command. Use your
-hook class's name in place of `HarnessHooks` if it differs.
+exception doesn't merge distinct bugs. A failed check's `PROPERTY:` line
+counts, too. To group findings by the project frames below other code,
+such as your hooks or a dependency, add `--ignore '<class or package>'`
+to the `crash_buckets.py` command.
 
 **Skipping a blocking finding** while its fix is queued (`fuzz-triage`,
 "Blocking bugs"): pass its `DEDUP_TOKEN` as `--ignore=<token>` to develop

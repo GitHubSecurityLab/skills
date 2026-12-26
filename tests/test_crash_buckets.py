@@ -71,7 +71,10 @@ java/overflow-junit (the finding's excerpt of a JUnit run under Maven).
 and cuts the stack at different functions. linux/property-callback, the same
 day in the CI image (Ubuntu 24.04, aarch64, clang 20): expat 2.11.0 calls the
 harness's handler, whose check fails; clang merged its two checks' abort()
-calls, so the frame has no line.
+calls, so the frame has no line. java/property-cause, the same day (macOS
+arm64, Jazzer 0.30.0, Zulu JDK 21): the finding's excerpt of a JUnit run under
+Maven whose check, JUnit 5's assertDoesNotThrow, keeps org.json's exception as
+its cause.
 """
 
 import contextlib
@@ -814,6 +817,26 @@ class PropertyTests(unittest.TestCase):
         for values in (" expected:<[y]abc> but was:<[x]abc>", " expected: java.lang.Long<1> but was: java.lang.Integer<1>",
                        " expected [yabc] but found [xabc]"):  # JUnit 4 (twice) and TestNG
             self.assertEqual(self.sig(text.replace(" ==> expected: <1> but was: <4>", values)), expected)
+
+    def test_a_java_check_can_keep_the_librarys_exception_as_its_cause(self):
+        result = analyze_fixture("java", "property-cause.log")
+        self.assertEqual(cb.signature(result, 3), (
+            "org.json.JSONException", "PROPERTY: round-trip: compact output does not parse (WriterTest.java)",
+            "org.json.JSONTokener.syntaxError", "org.json.JSONTokener.nextValue", "org.json.JSONObject.<init>"))
+        self.assertEqual(result["location"], "JSONTokener.java:507")
+
+        def sig(cause, *frames):
+            return self.sig("== Java Exception: java.lang.AssertionError: PROPERTY: round-trip: output does not parse\n"
+                            "\tat toy.PageTest.check(PageTest.java:9)\n"
+                            "Caused by: %s\n%s" % (cause, "".join("\tat %s\n" % frame for frame in frames)))
+        # An exception from the JDK leaves only the harness's functions, and those count.
+        self.assertNotEqual(*(sig("java.lang.NullPointerException", "toy.PageTest.%s(PageTest.java:5)" % part)
+                              for part in ("header", "body")))
+        # If the cause is a failed check too, in a callback, that one names the bucket.
+        reader = "lib.Reader.next(Reader.java:3)"
+        self.assertIn("PROPERTY: events: ", sig("java.lang.AssertionError: PROPERTY: events: key is empty", reader)[1])
+        # A recursion in the library is the same one, whichever check runs into it.
+        self.assertEqual(sig("java.lang.StackOverflowError", reader, reader), ("stack-overflow", "lib.Reader.next"))
 
     def test_numbers_and_quoted_text_dont_count(self):
         text = self.text("native", "property-1.log")

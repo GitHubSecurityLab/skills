@@ -60,10 +60,12 @@ numbers, addresses and quoted text don't count. Other frames, such as those of
 a library that called the harness back, still count.
 
 Java and JS put the text in the reported exception's message: its first line
-counts, without the values that assertions append. Native harnesses print it
-on a line before they abort, trap or exit, and FuzzTest before its own failure
-report. Other reports, such as a memory error, a stack overflow or a timeout,
-ignore it.
+counts, without the values that assertions append. If a Java check keeps the
+library's exception as its cause, that exception's kind and frames count next
+to the text, as in any other crash. Native harnesses print the text on a line
+before they abort, trap or exit, and FuzzTest before its own failure report.
+Other reports, such as a memory error, a stack overflow or a timeout, ignore
+it.
 
 Logs without a recognized report are listed as "no crash detected" (useful for
 State non-reproducible).
@@ -490,7 +492,8 @@ def _java_result(chain: list, extra_skip) -> dict:
     bugs behind one wrapper exception stay apart; a FuzzerSecurityIssue in the
     chain (a detector finding, Jazzer's stack overflow) wins."""
     issue = next((c for c in chain if "FuzzerSecurityIssue" in c[0]), None)
-    cls, message, frames = issue or chain[-1]
+    reported = issue or chain[-1]
+    cls, message, frames = reported
     kind = _java_kind(cls, message)
     if issue and kind == "stack-overflow":
         # Jazzer's trace is one turn of the recursion, so its functions recur. The
@@ -498,7 +501,12 @@ def _java_result(chain: list, extra_skip) -> dict:
         frames = 2 * frames + chain[-1][2]
     if not frames:
         frames = next((c[2] for c in reversed(chain) if c[2]), [])
-    return _result(kind, frames, "jazzer", extra_skip, message or "")
+    result = _result(kind, frames, "jazzer", extra_skip, message or "")
+    check = next((c for c in reversed(chain) if (c[1] or "").startswith(PROPERTY)), reported)
+    if check is not reported and kind != "stack-overflow":
+        # A failed check that keeps the library's exception as its cause: both count.
+        result.update(message=check[1], check=check[2])
+    return result
 
 
 def _junit_result(lines: list, index: int, extra_skip) -> dict:
@@ -626,8 +634,8 @@ def _assertion(result: dict, before: list) -> str:
 
 def _property(result: dict, before: list) -> tuple:
     """The signature's names for a failed check in the harness: its PROPERTY text
-    with the file it failed in, then the functions of other code, such as a
-    library that called the harness back. () for another crash."""
+    with the file it failed in, then the functions of its cause or of other code,
+    such as a library that called the harness back. () for another crash."""
     kind, engine, text = result["kind"], result["engine"], ""
     if engine in ("jazzer", "jazzer.js"):
         text = result["message"]
@@ -641,9 +649,12 @@ def _property(result: dict, before: list) -> tuple:
     if not text.startswith(PROPERTY):
         return ()
     # The innermost frame's file, even if --ignore skips the harness.
-    path = next((_call(f)[1] for f in result["frames"] if _keep(f, engine, None)), "")
+    frames = result.get("check", result["frames"])
+    path = next((_call(f)[1] for f in frames if _keep(f, engine, None)), "")
     if "." in path:  # not Java's "Unknown Source"
         text += " (%s)" % os.path.basename(path)
+    if "check" in result:  # its cause's functions count as in any other crash
+        return (text, *(_call(f)[0] for f in result["top"]))
     others = [_call(f) for f in result["top"] if not is_harness_frame(f, engine)]
     # Unsymbolized frames have no file, so none of them counts.
     return (text, *(function for function, file in others if file != path))
