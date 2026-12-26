@@ -32,7 +32,8 @@ there (`F` and `P` as in `run.md`).
   files.
 - Why CommonJS: it loads whatever the project's own module settings are.
   ESM output with `bundler` resolution keeps extensionless imports, which
-  Node can't load.
+  Node can't load. `--moduleResolution null` drops the project's setting:
+  with `nodenext`, `tsc` would write ES modules.
 - A config of ours extends the project's. Its `files` lists the modules
   the target imports, and tsc adds what they import. It compiles nothing
   else, since test runners also search `.seclab/` and would run compiled
@@ -45,7 +46,8 @@ if [ -f "$C" ]; then
   printf '{"extends": "%s", "include": [], "files": ["%s"]}\n' "$C" "$P/<entry>" > "$F/build/tsconfig.json"
   "$P/node_modules/.bin/tsc" -p "$F/build/tsconfig.json" --noEmit false --emitDeclarationOnly false \
     --noEmitOnError false --incremental --tsBuildInfoFile "$F/build/ts/tsbuildinfo" --rootDir "$P" \
-    --outDir "$F/build/ts" --sourceMap --module commonjs || echo "tsc exited $?: check the .js files"
+    --outDir "$F/build/ts" --sourceMap --module commonjs --moduleResolution null ||
+    echo "tsc exited $?: check the .js files"
   echo '{"type": "commonjs"}' > "$F/build/ts/package.json"
 else
   echo "no $C: give the config that compiles the target's sources"; false
@@ -63,7 +65,7 @@ fi
   `["%s", "%s"]`, and pass one `"$P/<module>"` argument per module.
 
 `tsc` exits 2 on a type error, or on a project option that only fits ESM
-(TypeScript 5 with `bundler`). It still writes the files: the command
+(such as `verbatimModuleSyntax`). It still writes the files: the command
 overrides the project's `noEmitOnError`. The build starts from an empty
 `$F/build/ts` and keeps its build info there: a project's own build info
 could make `tsc` skip files, and would be overwritten. So every file there

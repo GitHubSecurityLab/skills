@@ -1449,16 +1449,20 @@ def js_ts(ctx: Context) -> None:
     out = ctx.block("js-ts-build", entry="src/record.ts", tsconfig="tsconfig.build.json", ok=(1,)).stdout
     ctx.expect("no %s/tsconfig.build.json" % ctx.repo in out and os.listdir(os.path.join(ctx.F, "build", "ts")) == [],
                "a missing config stops the build (%s)" % out.strip())
-    # A project with noEmitOnError and its own build-info file: a type error still rebuilds the .js files.
+    # A project with noEmitOnError and its own build-info file: a type error still rebuilds the .js files. With
+    # nodenext, they're CommonJS too, although the package is ESM.
     with open(os.path.join(ctx.repo, "tsconfig.json")) as handle:
         config = json.load(handle)
-    config["compilerOptions"].update(noEmitOnError=True, incremental=True, tsBuildInfoFile="cache/tsbuildinfo")
+    config["compilerOptions"].update(noEmitOnError=True, incremental=True, tsBuildInfoFile="cache/tsbuildinfo",
+                                     module="nodenext", moduleResolution="nodenext")
     with open(os.path.join(ctx.repo, "tsconfig.json"), "w") as handle:
         json.dump(config, handle)
     ctx.sh("""printf 'export const rebuilt: number = "yes";\\n' >> src/util.ts""")
     ctx.block("js-ts-build", entry="src/record.ts", tsconfig="tsconfig.json")
     with open(os.path.join(ctx.F, "build", "ts", "src", "util.js")) as handle:
-        ctx.expect("rebuilt" in handle.read(), "a type error under noEmitOnError still rebuilds the .js files")
+        util = handle.read()
+    ctx.expect("rebuilt" in util, "a type error under noEmitOnError still rebuilds the .js files")
+    ctx.expect("exports.field = field" in util, "a nodenext project's build is CommonJS")
     ctx.expect(not os.path.exists(os.path.join(ctx.repo, "cache")), "the build leaves the project's build info alone")
     ctx.sh("git checkout -q tsconfig.json src/util.ts")
     ctx.set(H="record-ts")
