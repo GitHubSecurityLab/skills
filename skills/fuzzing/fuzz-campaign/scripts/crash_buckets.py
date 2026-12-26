@@ -19,9 +19,10 @@ crash inputs, one log per input. Recognized reports:
   - Jazzer (Java) timeouts: the thread dump's thread that ran the input
   - stack overflows (Node's "RangeError: Maximum call stack size exceeded"
     too): grouped by the project functions that recur in the stack (or else
-    the harness's), not by where it ran out; stacks that share such a
-    function are one recursion. A stack that shows the fuzz entry point isn't
-    deep: a large frame filled it, and its top frames count
+    the harness's, or the runtime's if the stack shows no others), not by
+    where it ran out; stacks that share such a function are one recursion. A
+    stack that shows the fuzz entry point isn't deep: a large frame filled it,
+    and its top frames count
   - Jazzer.js: "==PID== Uncaught Exception: ..." or a bug detector title,
     with "at fn (file:line:col)" frames (file:// URLs for ES modules), or
     without a stack (thrown strings and other non-Error values; prototype
@@ -141,8 +142,9 @@ HARNESS_DIR_FILES = re.compile(r"(^|/)fuzz(ing)?/[^/]+$")
 # Line patterns
 
 NATIVE_FRAME = re.compile(r"^\s*#(\d+)\s+0x[0-9a-fA-F]+\s+(?:in\s+)?(.*)$")
-# Module prefixes: "java.base/", "java.base@21.0.1/", and "app//" (JDK 21 thread dumps).
-JAVA_FRAME = re.compile(r"^\s*at\s+(?:[\w.\-@]*/)*([\w$.<>]+)\(([^)]*)\)\s*$")
+# A module prefix: "java.base/", or in thread dumps "java.base@21.0.1/" and "app//".
+JAVA_FRAME = re.compile(r"^\s*at\s+((?:[\w.\-@]*/)*)([\w$.<>]+)\(([^)]*)\)\s*$")
+JDK_MODULE = re.compile(r"(^|/)(java|jdk)\.")
 JAVA_THREAD = re.compile(r'^(Thread\[|")')
 # "at fn (path:line:col)", whose path may have spaces (CommonJS paths aren't
 # encoded), or "at path:line:col", whose path has spaces only if absolute.
@@ -439,7 +441,7 @@ def _java_fuzzing_thread(lines: list) -> list:
             current = []
         frame = JAVA_FRAME.match(line)
         if frame:
-            current.append((frame.group(1), frame.group(2), ""))
+            current.append(frame.group(2, 3, 1))
     if current:
         threads.append(current)
     for frames in threads:
@@ -480,7 +482,7 @@ def _java_chain(lines: list, index: int, cls: str, message) -> list:
             continue
         frame = JAVA_FRAME.match(line)
         if frame:
-            chain[-1][2].append((frame.group(1), frame.group(2), ""))
+            chain[-1][2].append(frame.group(2, 3, 1))
             continue
         if re.match(r"^\s+\.\.\. \d+ more\s*$", line):
             continue
@@ -502,8 +504,10 @@ def _java_result(chain: list, extra_skip) -> dict:
         # Jazzer's trace is one turn of the recursion, so its functions recur. The
         # JVM's has more turns, or none if the stack ran out in Jazzer's own code.
         frames = 2 * frames + chain[-1][2]
-    if not frames:
-        frames = next((c[2] for c in reversed(chain) if c[2]), [])
+    if not _project_frames(frames, "jazzer", extra_skip):
+        # The cause has no stack, or only the JDK's frames and then "... 2 more":
+        # the exception around it shows the project's.
+        frames = next((c[2] for c in reversed(chain) if _project_frames(c[2], "jazzer", extra_skip)), frames)
     result = _result(kind, frames, "jazzer", extra_skip, message or "")
     check = next((c for c in reversed(chain) if (c[1] or "").startswith(PROPERTY)), reported)
     if check is not reported and kind != "stack-overflow":
@@ -561,7 +565,7 @@ def _fuzztest_bug_result(lines: list, index: int) -> dict:
 def _keep(frame: tuple, engine: str, extra_skip, dependencies: bool = False) -> bool:
     function, location, module = frame
     if engine == "jazzer":
-        if JAVA_SKIP.search(function):
+        if JAVA_SKIP.search(function) or JDK_MODULE.search(module):
             return False
         return not (extra_skip and any(r.search(function) for r in extra_skip))
     if engine == "jazzer.js":
@@ -744,7 +748,7 @@ def _recursion(result: dict, roots=()) -> set:
         # by the input. Java has no such frames.
         return set()
     harness = [frame for frame in result["frames"] if is_harness_frame(frame, engine)]
-    for frames in (result["top"], harness):
+    for frames in (result["top"] or result["frames"], harness):
         # Whole frames, with the line: an overload that calls another isn't a recursion.
         counts = collections.Counter(frames)
         recurring = {_call(frame, roots) for frame in frames if counts[frame] > 1}

@@ -82,6 +82,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -584,6 +585,11 @@ class JavaTests(unittest.TestCase):
         self.assertEqual(result["kind"], "timeout")
         self.assertEqual(names(result), ["toy.SlowParser.spin", "toy.SlowParser.parse"])
         self.assertEqual(cb.signature(result, 3), ("timeout", "toy.SlowParser.parse"))
+        # A hang in the JDK, whose frames have their module's name.
+        with open(os.path.join(FIX, "java", "timeout-jdk21.log"), encoding="utf-8") as handle:
+            text = handle.read().replace("at app//toy.SlowParser.spin(", "at java.xml@21.0.12.1/com.sun.org.apache.xerces.internal.impl."
+                                         "XMLEntityScanner.load(XMLEntityScanner.java:1720)\n\tat app//toy.SlowParser.spin(")
+        self.assertEqual(names(cb.analyze(text)), names(result))
         self.assertEqual(cb.analyze("  at app//a.B.c(B.java:1)\n"), cb.analyze("  at app//a.B.c(B.java:1)\n"))
         self.assertTrue(cb.JAVA_FRAME.match("\tat java.base@21.0.12.1/java.lang.Thread.run(Thread.java:1583)"))
 
@@ -649,6 +655,54 @@ class JavaChainTests(unittest.TestCase):
         self.assertEqual(names(a)[0], "com.example.Fields.get")
         self.assertEqual(a["location"], "Fields.java:12")
         self.assertNotEqual(cb.signature(a, 3), cb.signature(b, 3))
+
+    def test_an_exception_from_the_jdk_is_named_by_the_projects_function(self):
+        # The JVM names the module of the JDK's frames, whatever their package.
+        result = cb.analyze(
+            "== Java Exception: javax.crypto.BadPaddingException: Given final block not properly padded.\n"
+            "\tat java.base/com.sun.crypto.provider.CipherCore.unpad(CipherCore.java:861)\n"
+            "\tat java.base/javax.crypto.Cipher.doFinal(Cipher.java:2265)\n"
+            "\tat lib.Cookies.decrypt(Cookies.java:14)\n")
+        self.assertEqual(cb.signature(result, 3), ("javax.crypto.BadPaddingException", "lib.Cookies.decrypt"))
+        # URI.create() wraps the parser's exception, which shows only the JDK's frames.
+        text = (
+            "== Java Exception: lib.ApiException: bad link\n"
+            "\tat lib.Api.open(Api.java:20)\n"
+            "\tat toy.ApiTest.fuzzerTestOneInput(ApiTest.java:7)\n"
+            "Caused by: java.lang.IllegalArgumentException: Illegal character in path at index 1: a b\n"
+            "\tat java.base/java.net.URI.create(URI.java:932)\n"
+            "\tat lib.Links.host(Links.java:8)\n"
+            "\tat lib.Api.open(Api.java:18)\n"
+            "\t... 1 more\n"
+            "Caused by: java.net.URISyntaxException: Illegal character in path at index 1: a b\n"
+            "\tat java.base/java.net.URI$Parser.fail(URI.java:2995)\n"
+            "\tat java.base/java.net.URI.create(URI.java:930)\n"
+            "\t... 3 more\n")
+        result = cb.analyze(text)
+        self.assertEqual(cb.signature(result, 3), ("java.net.URISyntaxException", "lib.Links.host", "lib.Api.open"))
+        self.assertEqual(result["location"], "Links.java:8")
+        self.assertEqual(names(cb.analyze(text, [re.compile(r"^lib\.")])), ["toy.ApiTest.fuzzerTestOneInput"])
+
+    def test_a_recursion_within_the_jdk_is_named_by_its_functions(self):
+        # It fills the stack, so none of the project's functions shows.
+        result = cb.analyze(
+            "== Java Exception: com.code_intelligence.jazzer.api.FuzzerSecurityIssueLow: Stack overflow (use '-Xss1843k' to reproduce)\n"
+            "\tat java.base/java.util.ArrayList.hashCodeRange(ArrayList.java:627)\n"
+            "\tat java.base/java.util.ArrayList.hashCode(ArrayList.java:614)\n"
+            "Caused by: java.lang.StackOverflowError\n"
+            "\tat java.base/java.util.ArrayList.hashCodeRange(ArrayList.java:627)\n")
+        self.assertEqual(cb.signature(result, 3), ("stack-overflow", "java.util.ArrayList.hashCode", "java.util.ArrayList.hashCodeRange"))
+        # If they show, a helper that they call twice isn't the recursion.
+        result = cb.analyze(
+            "== Java Exception: java.lang.IllegalStateException: too deep\n"
+            "\tat lib.Rules.match(Rules.java:16)\n"
+            "\tat java.base/java.util.ArrayList.forEach(ArrayList.java:1596)\n"
+            "\tat lib.Rules.matchAll(Rules.java:12)\n"
+            "\tat java.base/java.util.ArrayList.forEach(ArrayList.java:1596)\n"
+            "\tat lib.Rules.load(Rules.java:8)\n"
+            "Caused by: java.lang.StackOverflowError\n"
+            "\tat java.base/java.util.regex.Pattern$Loop.match(Pattern.java:5078)\n")
+        self.assertEqual(cb.signature(result, 3), ("stack-overflow", "lib.Rules.match", "lib.Rules.matchAll", "lib.Rules.load"))
 
     def test_standalone_and_junit_agree(self):
         cause, frame = "java.lang.ArrayIndexOutOfBoundsException: Index 5", "com.example.Fields.get(Fields.java:12)"
