@@ -267,7 +267,7 @@ offers them for `projects/<name>/`.
 |---|---|
 | `libclang_rt.fuzzer_osx.a` not found | Apple's clang; use Homebrew LLVM |
 | duplicate symbol `main` | A library or tool object defines `main`; leave it out of the fuzz target |
-| `-Werror` fails on new warnings, or a `coverage` link on `argument unused during compilation: '-mllvm -runtime-counter-relocation'` | Add `-Wno-error` to the fuzz and coverage variants only |
+| `-Werror` fails on new warnings, or a `coverage` link on `argument unused during compilation: '-mllvm -runtime-counter-relocation'` | For the fuzz and coverage variants only: empty the build directory, and start the configure and build commands with `export CCC_OVERRIDE_OPTIONS="#+-Wno-error";`. Clang then adds `-Wno-error` after the project's own flags |
 | undefined `__asan_*` at link | Link with the same `-fsanitize=` flags as the compile |
 | undefined `__ubsan_vptr_type_cache` or `__ubsan_handle_dynamic_type_cache_miss*` at link (Linux) | A C harness linked with `clang` against C++ objects: add `-fsanitize-link-c++-runtime` to the link flags |
 | `-Wl,-z,defs` or `--no-undefined` errors | Remove them for sanitizer builds |
