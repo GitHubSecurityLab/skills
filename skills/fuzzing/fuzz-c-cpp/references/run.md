@@ -26,7 +26,7 @@ For libFuzzer and FuzzTest, fill in this block and add it to
 variables with `--env`:
 <!-- ci: c-env -->
 ```sh
-ASAN_OPTIONS=allocator_may_return_null=1:detect_leaks=<detect_leaks>:detect_stack_use_after_return=1:handle_abort=1:handle_segv=2:handle_sigbus=2:print_scariness=1:symbolize=1
+ASAN_OPTIONS=allocator_may_return_null=1:detect_leaks=<detect_leaks>:detect_stack_use_after_return=1:handle_abort=1:handle_segv=2:handle_sigbus=2:handle_sigtrap=1:print_scariness=1:symbolize=1
 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:print_summary=1:symbolize=1
 PATH=<llvm_bin>:$PATH
 RUN_PATH=<llvm_bin>:/usr/bin:/bin
@@ -40,6 +40,9 @@ RUN_PATH=<llvm_bin>:/usr/bin:/bin
   FuzzTest would replace. A `SEGV` would then show a wrong address, and a
   stack overflow would look like a `SEGV`. If the project handles these
   signals itself, as WebAssembly and JIT runtimes do, leave both out.
+- `handle_sigtrap=1` is for checks that fail with `__builtin_trap()`. On
+  ARM64, libFuzzer before LLVM 22 would otherwise end there without a
+  report or a crash file.
 - `<llvm_bin>`: the LLVM `bin` directory (`install.md`, "Check without
   running project code"). Runs need it for `llvm-symbolizer`, and the
   shell for `llvm-profdata` and `llvm-cov`.

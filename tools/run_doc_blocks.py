@@ -552,6 +552,13 @@ def c_libfuzzer(ctx: Context) -> None:
         ctx.block("c-develop", round=n, run_s=10, add=("$L start", setting), **dict(common, binary="fuzz_table"))
     ctx.expect([os.path.basename(f)[:4] for f in ctx.findings("r1-table")] == ["oom-"], "an oversized allocation ends a round")
     ctx.expect_state("r2-table", "finished")
+
+    # A failed check that ends in a trap still leaves a report and a crash file.
+    build_c_toy(ctx, ("libfuzzer",), harness="fuzz_trap")
+    ctx.set(H="trap")
+    ctx.sh('mkdir -p "$F/corpus/$H" && printf 1234 > "$F/corpus/$H/seed" && cp "$F/dict/record.dict" "$F/dict/$H.dict"')
+    ctx.block("c-develop", round=1, run_s=10, **dict(common, binary="fuzz_trap"))
+    ctx.expect(ctx.findings("r1-trap") and "fuzz_trap.c" in ctx.log("r1-trap"), "a trap leaves a report and a crash file")
     ctx.set(H="record")
 
     # Long run: three copies, prepared, then started from the spec.

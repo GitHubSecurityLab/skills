@@ -85,7 +85,7 @@ LANGUAGE_LINES = 150
 LONG_FILES = {
     "skills/fuzzing/fuzz-c-cpp/references/build.md": (277, "variants, recipes, coverage production builds, in-tree builds, instrumentation checks"),
     "skills/fuzzing/fuzz-c-cpp/references/aflpp.md": (267, "AFL++'s builds, checks and long runs, read only for AFL++ long runs"),
-    "skills/fuzzing/fuzz-c-cpp/references/run.md": (212, "libFuzzer and AFL++ commands for each kind of run, seed replay included"),
+    "skills/fuzzing/fuzz-c-cpp/references/run.md": (215, "libFuzzer and AFL++ commands for each kind of run, seed replay included"),
     "skills/fuzzing/fuzz-c-cpp/references/fuzztest.md": (416, "FuzzTest's whole path, coverage and triage included, read only for FuzzTest projects"),
     "skills/fuzzing/fuzz-java/references/build.md": (190, "Maven, and Gradle with one module or several"),
     "skills/fuzzing/fuzz-java/references/harness.md": (247, "parameter styles, seeds, the bug-detector table and the hook API"),
