@@ -130,8 +130,9 @@ unless they start with `.seclab/`:
    scope:
    `python3 .seclab/fuzz/bin/coverage.py summary .seclab/fuzz/coverage/merged/<latest>.lcov --scope .seclab/fuzz/targets/<id>.scope --root .`.
    If you measured scope coverage, its uncovered branches may reorder the
-   top candidates. The scope's branch coverage (0% without data) is the
-   first value of the target's Scope branches in the index.
+   top candidates. The scope's branch coverage is the first value of the
+   target's Scope branches in the index: `not measured` without data, or
+   if a harness that may cover the scope hasn't been measured yet.
 6. **Sinks** for the same top candidates, leaving out the sinks and
    hotspots the threat model marks unreachable: at most `sink_groups`
    groups (Settings) per target in every language, those on the threat

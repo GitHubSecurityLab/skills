@@ -106,8 +106,8 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
   loop), `long-run` (`fuzz-coverage` left the loop), `set-aside` (an
   effort limit, or a blocking bug without a fix; the reason in its file),
   `done` (analysis found nothing left worth the cost).
-- Scope branches: when the scope was set (the baseline; 0% without
-  one) → now.
+- Scope branches: when the scope was set (the baseline; `not measured`
+  without one) → now.
 
 ## Harnesses
 | Harness | Target | Path | Engine(s) | Gate | Workflow |
