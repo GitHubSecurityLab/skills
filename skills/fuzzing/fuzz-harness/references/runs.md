@@ -48,9 +48,10 @@ begin with `. .seclab/fuzz/env.sh;`, which sets `F` (the absolute path of
   `$L next-id cov-<h>` prints `cov-<h>-4` after `cov-<h>-3`.
 - **The command** comes from the language skill, with absolute paths and
   these placeholders, which the launcher fills per copy: `{run}` (the run
-  directory), `{scratch}` (the copy's working directory), `{tmp}`, `{copy}`
-  (its number). It runs without a shell; a command that needs one uses
-  `sh -c '...'` with the placeholders in double quotes.
+  directory), `{scratch}` (the copy's own directory), `{tmp}`, `{copy}`
+  (its number). It starts in `{scratch}`, unless `--cwd <dir>` names
+  another directory. It runs without a shell; a command that needs one
+  uses `sh -c '...'` with the placeholders in double quotes.
 - **Findings** go to `{run}/artifacts/copy-{copy}/`, for every command that
   runs inputs: libFuzzer, Jazzer and the Jazzer.js CLI with
   `-artifact_prefix`, Jest with `-exact_artifact_path`, FuzzTest with
@@ -138,10 +139,10 @@ $L stop <id>              # TERM, a grace period, then KILL
 
 ## Environment pitfalls
 
-- **Tool caches:** `HOME` and the working directory are the copy's
-  scratch. A command therefore passes the real caches as absolute paths,
-  runs Java and JS builds offline, and names the build file or project
-  directory, as the language skill's run.md commands do.
+- **Tool caches:** `HOME` and, without `--cwd`, the working directory are
+  the copy's scratch. A command therefore passes the real caches as
+  absolute paths, runs Java and JS builds offline, and names the build
+  file or project directory, as the language skill's run.md commands do.
 - **Codex** blocks network access in its default sandbox, which breaks
   dependency installs.
 - **Limits of the launcher's hygiene:** it catches relative paths,

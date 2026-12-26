@@ -250,6 +250,13 @@ class ValidityTests(ReachTestCase):
         runs = os.path.join(self.ws, "runs") + os.sep
         self.assertTrue(all(m.startswith(runs) and m.endswith("/out/marker") for m in markers), markers)
 
+    def test_cwd_is_the_replays_working_directory(self):
+        self.put("x", b"X")
+        directory, self.fake = os.path.split(self.fake)  # the replay finds the script only from there
+        code, out, err = self.run_reach("--cwd", directory)
+        self.assertEqual(code, 0, err)
+        self.assertIn("reached: ", out)
+
     def test_dir_in_an_env_value(self):
         # FuzzTest replays the directory named by FUZZTEST_REPLAY={dir}.
         self.put("a", b"a")

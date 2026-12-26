@@ -307,6 +307,13 @@ class CopyEnvironmentTests(LauncherTestCase):
         self.assertFalse(os.path.exists(os.path.join(rdir, "copy-0", "work")))
         self.assertTrue(os.path.exists(os.path.join(rdir, "copy-0", "log")))
 
+    def test_cwd_replaces_only_the_working_directory(self):
+        code, _, err = self.run_main("start", "--id", "cwd-1", "--harness", "h", "--timeout", "10", "--cwd", self.repo,
+                                     "--", "sh", "-c", 'pwd -P; echo "$HOME"')
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(self.rdir("cwd-1"), "copy-0", "log")) as handle:
+            self.assertEqual(handle.read().splitlines(), [self.repo, os.path.join(self.rdir("cwd-1"), "copy-0", "work", "home")])
+
     def test_long_runs_keep_scratch(self):
         _, next_out, _ = self.run_main("next-id", "h-long")
         self.assertEqual(next_out.strip(), "h-long-1")
@@ -474,6 +481,8 @@ class IdAndCpuTests(LauncherTestCase):
             ({"findings": ["artifacts"]}, "absolute"),
             ({"corpus": "corpus-{copy}"}, "absolute"),
             ({"corpus": ["{run}/corpus"]}, "corpus"),
+            ({"cwd": "packages/a"}, "absolute"),
+            ({"cwd": 5}, "cwd"),
             ({"env": {"AFL_NO_UI": 1}}, "env"),
             ({"env": ["AFL_NO_UI=1"]}, "env"),
             ({"command": "true"}, "command"),
@@ -498,7 +507,7 @@ class IdAndCpuTests(LauncherTestCase):
                 self.assertEqual(code, lc.EXIT_USAGE, (spec, err))
                 self.assertIn(message, err, spec)
                 self.assertFalse(os.path.exists(os.path.join(rdir, "meta.json")), spec)
-            for option, value in (("--findings", "arts"), ("--corpus", "corpus")):
+            for option, value in (("--findings", "arts"), ("--corpus", "corpus"), ("--cwd", "packages/a")):
                 code, _, err = self.run_main("start", "--id", "r1-h", "--harness", "h", "--timeout", "5",
                                              option, value, "--", "true")
                 self.assertEqual(code, lc.EXIT_USAGE, option)

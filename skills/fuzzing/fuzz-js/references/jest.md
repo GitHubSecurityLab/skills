@@ -79,8 +79,8 @@ on Jest 29.7 and 30.3, and fails on 30.4 and later.
 
    <!-- ci: jest-own-run -->
    ```sh
-   $L start --id jest-list-<n> --harness $H --timeout 120 --env PATH="$RUN_PATH" -- \
-     sh -c 'cd "$1" && "$1/node_modules/.bin/jest" --listTests' sh "$P"
+   $L start --id jest-list-<n> --harness $H --timeout 120 --cwd "$P" --env PATH="$RUN_PATH" -- \
+     "$P/node_modules/.bin/jest" --listTests
    grep -c '\.fuzz\.[jt]s$' "$F/runs/jest-list-<n>/copy-0/log" || :
    ```
 

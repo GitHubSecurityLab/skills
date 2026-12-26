@@ -6,8 +6,9 @@ the coverage build, read the line's hit count from the exported lcov, and
 narrow down to the smallest input that reaches it.
 
     reach.py --harness <h> --corpus <dir> [--corpus <dir>]... --file F --line L
-             --replay '<command>' --export '<command>' [--env K=V]... [--max 3]
-             [--ok-exit 0] [--timeout <s>] [--skip-cpu-check]
+             --replay '<command>' --export '<command>' [--env K=V]...
+             [--cwd <dir>] [--max 3] [--ok-exit 0] [--timeout <s>]
+             [--skip-cpu-check]
 
 Like launcher.py, it never decides what to run: the replay and export
 commands come from the language skill. It fills these placeholders:
@@ -328,6 +329,8 @@ class Searcher:
             cmd.append("--skip-cpu-check")
         for item in self.args.env or []:
             cmd += ["--env", fill(item, values)]
+        if self.args.cwd:
+            cmd += ["--cwd", self.args.cwd]
         cmd += ["--"] + argv
         _code, stdout, stderr, stopped = run_launcher(cmd)
         if stopped:
@@ -491,6 +494,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--replay", required=True, help="replay command with {dir}, {files} or {names}, and {out}")
     parser.add_argument("--export", required=True, help="export command writing {lcov} (may use {out})")
     parser.add_argument("--env", action="append", help="K=V for the replay (repeatable; {out} and {dir} are filled)")
+    parser.add_argument("--cwd", metavar="DIR", help="the replay's working directory (default: its scratch)")
     parser.add_argument("--max", type=int, default=3, help="inputs to report (default 3)")
     parser.add_argument("--ok-exit", default="0", help="exit codes of a valid replay, e.g. 0,1 for Jest")
     parser.add_argument("--timeout", type=int, default=600, help="kill limit per step, and for each export, in seconds (default 600)")

@@ -5,8 +5,9 @@ Every run of project code goes through this launcher. It runs the command it
 is given (it never decides what to run), as one or more copies, each with:
   - an empty environment plus PATH, LANG, --env values and SECLAB_RUN
     (which marks its processes as the copy's);
-  - its own scratch directory as working directory, HOME and TMPDIR inside
-    it (and JAVA_TOOL_OPTIONS pointing Java there);
+  - its own scratch directory as working directory (unless --cwd names
+    another), HOME and TMPDIR inside it (and JAVA_TOOL_OPTIONS pointing
+    Java there);
   - stdin from /dev/null, its own process group, and a bounded log.
 
 Commands:
@@ -22,8 +23,9 @@ unresolved), meta.json (trees, times, copies, states, findings),
 progress.tsv (samples at the start, every 5 minutes and at the end),
 artifacts/copy-<i>/ (findings), copy-<i>/log and copy-<i>/work/ (scratch).
 
-Placeholders the launcher replaces in commands, --env values, --findings and
---corpus: {run}, {scratch}, {tmp}, {copy}. Other braces are left alone.
+Placeholders the launcher replaces in commands, --env values, --cwd,
+--findings and --corpus: {run}, {scratch}, {tmp}, {copy}. Other braces are
+left alone.
 
 Standard library only, Python 3.9+.
 """
@@ -842,7 +844,7 @@ class Supervisor:
         try:
             proc = subprocess.Popen(
                 argv,
-                cwd=values["scratch"],
+                cwd=substitute(entry["cwd"], values),
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=log_fd,
@@ -1171,8 +1173,11 @@ def build_spec(args, workspace: str) -> dict:
         check_location(path, "--findings")
     if args.corpus:
         check_location(args.corpus, "--corpus")
+    if args.cwd:
+        check_location(args.cwd, "--cwd")
     entry = {
         "command": command,
+        "cwd": args.cwd or "{scratch}",
         "env": env,
         "findings": args.findings or ["{run}/artifacts/copy-{copy}"],
         "corpus": args.corpus if args.corpus is not None else "{run}/corpus",
@@ -1203,8 +1208,8 @@ def check_env(env, where: str) -> None:
 
 
 def check_location(path: str, where: str) -> None:
-    """A findings or corpus directory: the launcher creates and reads it
-    from its own working directory, while the copy runs in scratch."""
+    """A findings, corpus or working directory: the launcher's own working
+    directory isn't the copy's."""
     if not os.path.isabs(substitute(path, copy_paths("/run", 0))):
         raise LauncherError(
             "%s %r isn't an absolute path: the launcher's working directory isn't the copy's. Use an absolute "
@@ -1239,6 +1244,9 @@ def check_spec(spec) -> None:
             raise LauncherError("%s needs a command, a list of strings (the argv)" % where)
         entry.setdefault("env", {})
         check_env(entry["env"], where + " env")
+        if not isinstance(entry.setdefault("cwd", "{scratch}"), str):
+            raise LauncherError("%s cwd must be one directory (a string)" % where)
+        check_location(entry["cwd"], where + " cwd")
         findings = entry.setdefault("findings", ["{run}/artifacts/copy-{copy}"])
         if not strings(findings):
             raise LauncherError("%s findings must be a list of directories" % where)
@@ -1846,6 +1854,7 @@ AFL++ mix; a run-level "env" applies to every copy, a copy's own overrides):
                "env": {"AFL_NO_UI": "1"},
                "findings": ["{run}/out/main/crashes", "{run}/out/main/hangs"],
                "corpus": "{run}/out/main/queue"}, ...]}
+A copy's "cwd" is its working directory (default: "{scratch}").
 
 states (a run's state sums up its copies, e.g. "2 running, 1 found-crash,
 1 finding"):
@@ -1908,6 +1917,7 @@ def build_parser() -> argparse.ArgumentParser:
     kind.add_argument("--timeout", type=float, help="self-ending run (replay, merge, reproduction): kill limit in seconds")
     p.add_argument("--copies", type=int, help="run N copies of the command (default 1)")
     p.add_argument("--env", action="append", metavar="K=V", help="environment variable for the command (repeatable)")
+    p.add_argument("--cwd", metavar="DIR", help="the command's working directory (default: the copy's scratch)")
     p.add_argument("--findings", action="append", metavar="DIR", help="where the command writes findings (repeatable; default {run}/artifacts/copy-{copy})")
     p.add_argument("--corpus", help="the command's output corpus directory (default {run}/corpus)")
     p.add_argument("--tree", action="append", help="a tree the run's binaries come from (repeatable; default: the repository)")
