@@ -68,7 +68,10 @@ of a recursive descent parser (value -> array or object -> value) on one
 random nesting of both: java/overflow-1 and -2 (standalone) and
 java/overflow-junit (the finding's excerpt of a JUnit run under Maven).
 -XX:MaxJavaStackTraceDepth=40, or 43 for -2, instead of 1024, keeps them short
-and cuts the stack at different functions.
+and cuts the stack at different functions. linux/property-callback, the same
+day in the CI image (Ubuntu 24.04, aarch64, clang 20): expat 2.11.0 calls the
+harness's handler, whose check fails; clang merged its two checks' abort()
+calls, so the frame has no line.
 """
 
 import contextlib
@@ -240,6 +243,7 @@ class FrameFilterTests(unittest.TestCase):
         self.assertEqual(result["location"], "config.cc:7")
         self.assertTrue(cb.native_skipped("f", "", "/usr/lib/x86_64-linux-gnu/libz.so.1+0x1234", None))
         self.assertTrue(cb.native_skipped("f", "", "/System/Library/Frameworks/CoreFoundation+0x10", None))
+        self.assertTrue(cb.native_skipped("start", "", "dyld:arm64e+0x31d78", None))
 
 
 class UnsymbolizedTests(unittest.TestCase):
@@ -727,7 +731,7 @@ class FuzzTestTests(unittest.TestCase):
 
 class PropertyTests(unittest.TestCase):
     """A check that fails in the harness groups by its PROPERTY line, not by the
-    harness's frames, which every check behind one helper shares."""
+    harness's functions, which are often the same for all checks."""
 
     def text(self, *parts):
         with open(os.path.join(FIX, *parts), encoding="utf-8") as handle:
@@ -752,6 +756,32 @@ class PropertyTests(unittest.TestCase):
         ):
             self.assertEqual(self.sig(self.text(*parts)), (kind, expected), parts)
 
+    def test_a_harness_can_have_any_file_name(self):
+        native = self.text("native", "property-1.log")
+        for name in ("fuzz-date.c", "async_target.c"):  # as in git and libcoap
+            self.assertEqual(self.sig(native.replace("prop_fuzzer.c", name)),
+                             ("deadly signal", "PROPERTY: round-trip: json output differs (%s)" % name))
+        jest = self.text("js", "property-jest-1.log").replace("src/prop.fuzz.js", "test/parser.test.js")
+        self.assertEqual(self.sig(jest), ("Error", "PROPERTY: round-trip: json output differs (parser.test.js)"))
+        java = self.text("java", "property-1.log").replace("PropFuzzTest", "ParserTest")
+        self.assertEqual(self.sig(java),
+                         ("java.lang.AssertionError", "PROPERTY: round-trip: json output differs (ParserTest.java)"))
+
+    def test_a_library_that_called_the_harness_back_counts_too(self):
+        # The handler is named start, as in expat's examples and as dyld's own frame.
+        self.assertEqual(self.sig(self.text("linux", "property-callback.log")),
+                         ("deadly signal", "PROPERTY: events: element ends outside the input (fuzz-xml.c)",
+                          "doContent", "contentProcessor", "doProlog"))
+        text = (
+            "==1== Uncaught Exception: Error: PROPERTY: events: name is not UTF-8\n"
+            "    at check (/p/test/check.js:4:28)\n"
+            "    at parser.onopentag (/p/test/xml.js:9:29)\n"
+            "    at emit (/p/src/sax.js:631:35)\n"
+        )
+        for rest in ("    at module.exports.fuzz (/p/test/xml.js:16:10)\n", ""):  # Jazzer.js cuts a deep stack
+            self.assertEqual(self.sig(text + rest),
+                             ("Error", "PROPERTY: events: name is not UTF-N (check.js)", "parser.onopentag", "emit"))
+
     def test_standalone_jazzer_reports_the_message(self):
         text = (
             "== Java Exception: java.lang.AssertionError: PROPERTY: round-trip: json output differs\n"
@@ -770,7 +800,7 @@ class PropertyTests(unittest.TestCase):
         for parts in (("js", "property-1.log"), ("java", "property-1.log")):
             text = self.text(*parts).replace("PROPERTY: round-trip: json output differs", "round-trip failed")
             result = cb.analyze("PROPERTY: round-trip: json output differs\n" + text)
-            self.assertEqual(result["property"], "", parts)
+            self.assertEqual(result["property"], (), parts)
 
     def test_without_the_line_the_harness_frames_decide(self):
         text = self.text("native", "property-1.log").replace("PROPERTY: ", "")
@@ -781,6 +811,9 @@ class PropertyTests(unittest.TestCase):
         expected = ("org.opentest4j.AssertionFailedError", "PROPERTY: round-trip: length differs (PropFuzzTest.java)")
         self.assertEqual(self.sig(text), expected)
         self.assertEqual(self.sig(text.replace("expected: <1> but was: <4>", "expected: <7> but was: <9>")), expected)
+        for values in (" expected:<[y]abc> but was:<[x]abc>", " expected: java.lang.Long<1> but was: java.lang.Integer<1>",
+                       " expected [yabc] but found [xabc]"):  # JUnit 4 (twice) and TestNG
+            self.assertEqual(self.sig(text.replace(" ==> expected: <1> but was: <4>", values)), expected)
 
     def test_numbers_and_quoted_text_dont_count(self):
         text = self.text("native", "property-1.log")
@@ -793,10 +826,16 @@ class PropertyTests(unittest.TestCase):
     def test_the_same_text_in_another_harness_file_is_another_bucket(self):
         text = self.text("native", "property-1.log")
         self.assertNotEqual(self.sig(text), self.sig(text.replace("prop_fuzzer.c", "other_fuzzer.c")))
+        self.assertEqual(self.sig(text.replace("fail prop_fuzzer.c:10", "fail fuzz_util.h:10")),
+                         ("deadly signal", "PROPERTY: round-trip: json output differs (fuzz_util.h)"))
+        # A frame has no line where clang merged several checks' abort() calls.
+        self.assertEqual(self.sig(text), self.sig(text.replace("fail prop_fuzzer.c:10", "fail prop_fuzzer.c")))
 
-    def test_project_frames_win(self):
-        text = self.text("linux", "abort-buildid-1.log")
-        self.assertEqual(self.sig("PROPERTY: round-trip: output differs\n" + text), self.sig(text))
+    def test_a_check_can_trap_or_exit(self):
+        text = self.text("native", "property-1.log")
+        for report in ("AddressSanitizer: ILL on unknown address 0x1", "AddressSanitizer: TRAP on unknown address 0x1",
+                       "MemorySanitizer: ABRT on unknown address 0x1", "libFuzzer: fuzz target exited"):
+            self.assertEqual(self.sig(text.replace("libFuzzer: deadly signal", report, 1))[1:], self.sig(text)[1:])
 
     def test_only_a_line_before_the_report_counts(self):
         # After the report's first line come the engine's lines, which may echo the input.
@@ -813,13 +852,18 @@ class PropertyTests(unittest.TestCase):
         self.assertEqual(self.sig(abort % (line, "")), ("ABRT", "PROPERTY: round-trip: output differs (x_fuzz_test.cc)"))
         self.assertEqual(self.sig(abort % ("", line)), ("ABRT", "check"))
 
+    def test_a_crash_after_a_failed_expect_is_another_bug(self):
+        text = self.text("fuzztest", "abort.log")
+        expect = "/p/x_fuzz_test.cc:12: Failure\nExpected: (a) == (b)\nPROPERTY: round-trip: output differs\n"
+        self.assertEqual(self.sig(expect + text), self.sig(text))
+
     def test_fuzztest_streams_the_line_into_the_failing_check(self):
         text = self.text("fuzztest", "property.log").replace(
             "    Which is: Document(1 node)\n", "    Which is: Document(1 node)\nPROPERTY: round-trip: re-parsed document differs\n")
         self.assertEqual(self.sig(text),
                          ("fuzztest failure", "PROPERTY: round-trip: re-parsed document differs (parser_fuzz_test.cc)"))
 
-    def test_caps_findings_and_logs_without_a_crash_ignore_it(self):
+    def test_other_findings_and_logs_without_a_crash_ignore_it(self):
         line = "PROPERTY: round-trip: output differs\n"
         allocation = (
             "==1==ERROR: AddressSanitizer: requested allocation size 0x80000000 (0x80001000 after adjustments "
@@ -827,10 +871,11 @@ class PropertyTests(unittest.TestCase):
             "    #0 0x1 in malloc\n"
             "    #1 0x2 in check /p/fuzz/x_fuzzer.c:9:3\n"
         )
-        for report in (self.text("fuzztest", "timeout.log"), self.text("fuzztest", "rss-limit.log"), allocation):
+        for report in (self.text("fuzztest", "timeout.log"), self.text("fuzztest", "rss-limit.log"), allocation,
+                       self.text("linux", "unsymbolized-heap-1.log")):
             self.assertEqual(self.sig(line + report), self.sig(report))
         self.assertEqual(cb.analyze(line + "INFO: Done 1 runs\n")["kind"], "no crash detected")
-        self.assertEqual(cb.analyze(line + "INFO: Done 1 runs\n")["property"], "")
+        self.assertEqual(cb.analyze(line + "INFO: Done 1 runs\n")["property"], ())
         empty = self.text("native", "property-1.log").replace("round-trip: json output differs", "")
         self.assertEqual(self.sig(empty)[1:], ("fail", "check", "LLVMFuzzerTestOneInput"))
 
@@ -885,18 +930,6 @@ class PropertyTests(unittest.TestCase):
                 handle.write(deep)
             _, out, _ = run(p_deep)
             self.assertNotIn("llvm-symbolizer", out)
-
-    def test_unsymbolized_non_abort_and_shared_library_ignore_property(self):
-        line = "PROPERTY: round-trip: msgpack empty root\n"
-        heap = line + self.text("linux", "unsymbolized-heap-1.log")
-        self.assertEqual(cb.analyze(heap)["property"], "")
-        for lib in ("/work/libfoo.so+0x1234", "/work/libfoo.so.1.2+0x1234", "/work/libfoo.dylib:arm64+0x1234"):
-            shared_abort = (
-                line + "==42==ERROR: AddressSanitizer: ABRT on unknown address 0x1\n"
-                "    #0 0x1  (%s)\n"
-                "    #1 0x2  (/work/ucl_emitter_fuzzer+0x17f100)\n" % lib
-            )
-            self.assertEqual(cb.analyze(shared_abort)["property"], "", lib)
 
 
 class AssertionTests(unittest.TestCase):

@@ -51,19 +51,22 @@ functions and their files), a second fingerprint: a bucket with several
 locations may hold distinct bugs. A report with neither a stack nor
 a location (a Jazzer.js timeout) groups by its kind alone.
 
-A check that fails in the harness leaves only harness frames, the same for
-every check behind one helper. If its message starts with "PROPERTY: <check>:
-<how it failed>" (fuzz-harness's properties.md), that text, normalized as
-kinds are (numbers, addresses and quoted text don't count), and the harness
-file it failed in replace the frames in the signature (also for unsymbolized
-native aborts/traps with no shared-library frames, which still warn to
-symbolize). Java and JS take it
-from the reported exception's message (its first line, without JUnit 5's
-" ==> " values); native harnesses and FuzzTest from the first line starting
-with it before the report. Project frames, timeouts and out-of-memory
-reports keep their own signature. Logs without a
-recognized report are listed as "no crash detected" (useful for State
-non-reproducible).
+The harness's function names don't tell which of its checks failed, and its
+line numbers change whenever it's edited. So if a failed check's message starts
+with "PROPERTY: <check>: <how it failed>" (fuzz-harness's properties.md), the
+signature has that text and the file the check failed in instead of those
+frames, whatever the file is named. The text is normalized as kinds are:
+numbers, addresses and quoted text don't count. Other frames, such as those of
+a library that called the harness back, still count.
+
+Java and JS put the text in the reported exception's message: its first line
+counts, without the values that assertions append. Native harnesses print it
+on a line before they abort, trap or exit, and FuzzTest before its own failure
+report. Other reports, such as a memory error, a stack overflow or a timeout,
+ignore it.
+
+Logs without a recognized report are listed as "no crash detected" (useful for
+State non-reproducible).
 
 Standard library only, Python 3.9+. Reads files; never runs target code.
 """
@@ -84,7 +87,7 @@ import urllib.parse
 
 NATIVE_SKIP_FUNCS = re.compile(
     r"^(__asan|__ubsan|__msan|__lsan|__sanitizer|_?__interceptor_|__interception|"
-    r"_sigtramp|__sigtramp|_start$|start$|__libc_start|__GI_|abort$|raise$|"
+    r"_sigtramp|__sigtramp|_start$|__libc_start|__GI_|abort$|raise$|"
     r"pthread_kill|__pthread_kill|__assert_rtn|__assert_fail|__cxa_|"
     r"std::|__cxxabi|fuzzer::|fuzztest::|centipede::|absl::|testing::|RUN_ALL_TESTS$|"
     r"operator new|operator delete|malloc$|calloc$|realloc$|free$|"
@@ -108,7 +111,6 @@ NATIVE_SKIP_MODULES = re.compile(
 )
 ENGINE_FRAME = re.compile(r"^(fuzzer::|fuzztest::|centipede::)|(^|/)Fuzzer[A-Za-z]*\.cpp(:|$)")
 UNSYMBOLIZED = re.compile(r"\+0x[0-9a-fA-F]+$")
-SHARED_LIB_FRAME = re.compile(r"\.(?:so(?:\.[^/+:]+)*|dylib)(?::[^/+]+)?\+0x[0-9a-fA-F]+$")
 JAVA_SKIP = re.compile(
     r"^(com\.code_intelligence\.jazzer\.|java\.|javax\.|jdk\.|sun\.|kotlin\.|"
     r"org\.junit\.|junit\.|org\.opentest4j\.|org\.apache\.maven\.surefire\.|"
@@ -168,7 +170,8 @@ SIGNAL_ACCESS = re.compile(r"The signal is caused by a (READ|WRITE) memory acces
 ZERO_PAGE = re.compile(r"(?i)hint: (address|pc) points to the zero page")
 # How a failed check in the harness starts its message (fuzz-harness's properties.md).
 PROPERTY = "PROPERTY: "
-PROPERTY_UNSYMBOLIZED_KINDS = {"ABRT", "deadly signal", "ILL", "TRAP"}
+# How a native check stops the run after that.
+CHECK_STOP = re.compile(r"(ABRT|ILL|TRAP|deadly signal|fuzz target exited)$")
 # Standard C/C++ assertion failure messages printed before SIGABRT:
 # glibc/libstdc++, macOS/FreeBSD, musl, OpenBSD/NetBSD/Cygwin, and libc++ hardening.
 ASSERT_PATTERNS = (
@@ -178,9 +181,6 @@ ASSERT_PATTERNS = (
     re.compile(r'\bassertion\s+"(.+)"\s+failed:\s*file\s+"[^"]+",\s*line\s+\d+'),
     re.compile(r":\d+:\s*(?:libc\+\+\s+Hardening\s+)?assertion\s+(.+?)\s+failed(?::|$)"),
 )
-# The caps' findings, grouped by where the time or memory went, never by a check;
-# ASan reports its own memory caps as an allocation size or an RSS limit.
-CAP_KIND = re.compile(r"timeout|out[- ]of[- ]memory|OutOfMemory|requested allocation size|RSS limit")
 
 ADDRESS = re.compile(r"0x[0-9a-fA-F]+")
 NUMBER = re.compile(r"\b\d+\b")
@@ -608,11 +608,6 @@ def _first_location(frames: list) -> str:
     return next((frame[1] for frame in frames if frame[1]), "")
 
 
-def _is_unsymbolized_executable_frame(frame: tuple) -> bool:
-    function, location, _module = frame
-    return not location and bool(UNSYMBOLIZED.search(function)) and not SHARED_LIB_FRAME.search(function)
-
-
 def _assertion(result: dict, before: list) -> str:
     """A C/C++ assertion expression printed before an ABRT/deadly signal,
     kept unnormalized because assert() prints the compile-time expression."""
@@ -629,37 +624,29 @@ def _assertion(result: dict, before: list) -> str:
     return ""
 
 
-def _property(result: dict, before: list) -> str:
-    """The signature element of a failed check: its PROPERTY text and the file
-    it failed in, or "" unless only harness frames are left (or it's a FuzzTest
-    property failure, or an unsymbolized native abort/trap with no
-    shared-library frames). Java and JS put the text in the exception's
-    message; native harnesses and FuzzTest print it on a line before the
-    report, whose lines after it are the engine's and may echo the input."""
-    kind, top, engine = result["kind"], result["top"], result["engine"]
-    if CAP_KIND.search(kind):
-        return ""
-    harness_only = bool(top) and all(is_harness_frame(f, engine) for f in top)
-    unsymbolized_abort = (
-        engine in ("sanitizer", "libfuzzer")
-        and kind in PROPERTY_UNSYMBOLIZED_KINDS
-        and bool(top)
-        and all(is_harness_frame(f, engine) or _is_unsymbolized_executable_frame(f) for f in top)
-    )
-    if kind != "fuzztest failure" and not (harness_only or unsymbolized_abort):
-        return ""
+def _property(result: dict, before: list) -> tuple:
+    """The signature's names for a failed check in the harness: its PROPERTY text
+    with the file it failed in, then the functions of other code, such as a
+    library that called the harness back. () for another crash."""
+    kind, engine, text = result["kind"], result["engine"], ""
     if engine in ("jazzer", "jazzer.js"):
-        text = result.get("message") or ""
-    else:
+        text = result["message"]
+    elif kind == "fuzztest failure" or CHECK_STOP.search(kind) and not any(map(GTEST_FAILURE.match, before)):
+        # A failed EXPECT_* doesn't stop a FuzzTest: a crash after it is another bug.
+        # The engine's lines after the report's first may echo the input.
         text = next((line for line in before if line.startswith(PROPERTY)), "")
-    # JUnit 5's assertions append " ==> expected: <a> but was: <b>".
-    text = _normalize(text[len(PROPERTY) :].split(" ==> ")[0]) if text.startswith(PROPERTY) else ""
-    if not text:
-        return ""
-    match = re.match(r"^(.*?):\d+(?::\d+)?$", _first_location(top))
-    if not match:
-        return PROPERTY + text
-    return "%s%s (%s)" % (PROPERTY, text, os.path.basename(match.group(1).replace("\\", "/")))
+    # Assertions append their values: " ==> expected: <a> but was: <b>" (JUnit 5),
+    # " expected:<a> but was:<b>" (JUnit 4), " expected [a] but found [b]" (TestNG).
+    text = _normalize(re.split(r" ==> | expected(?::| \[)", text)[0])
+    if not text.startswith(PROPERTY):
+        return ()
+    # The innermost frame's file, even if --ignore skips the harness.
+    path = next((_call(f)[1] for f in result["frames"] if _keep(f, engine, None)), "")
+    if "." in path:  # not Java's "Unknown Source"
+        text += " (%s)" % os.path.basename(path)
+    others = [_call(f) for f in result["top"] if not is_harness_frame(f, engine)]
+    # Unsymbolized frames have no file, so none of them counts.
+    return (text, *(function for function, file in others if file != path))
 
 
 def _leak_result(lines: list, index: int, extra_skip) -> dict:
@@ -781,10 +768,8 @@ def normalize_location(location: str, roots=()) -> str:
 
 
 def signature(result: dict, depth: int, roots=()) -> tuple:
-    if result.get("property"):
-        # A failed check in the harness: the harness's frames are the same for
-        # every check behind one helper, its PROPERTY text isn't.
-        return (result["kind"], result["property"])
+    if result["property"]:
+        return (result["kind"],) + result["property"][: depth + 1]
     if result["recursion"]:
         return (result["kind"],) + tuple(sorted({function for function, _file in result["recursion"]}))
     top = result["top"]

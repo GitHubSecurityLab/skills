@@ -41,10 +41,9 @@ documented exceptions; otherwise that catch swallows the failure.
 **The PROPERTY line.** A failed check's message starts with one line,
 `PROPERTY: <check>: <how it failed>`, e.g.
 `PROPERTY: round-trip: msgpack output does not parse: incomplete container`.
-The check's stack holds only harness frames, the same for every check
-behind one helper, so `crash_buckets.py` groups the failures by this line
-instead (`fuzz-triage`, "Group"). Write it so that inputs that fail the
-same way print the same line:
+`crash_buckets.py` groups the failures by this line, not by the stack
+(`fuzz-triage`, "Group"). Write it so that inputs that fail the same way
+print the same line:
 - always include `: <how it failed>`, the mode the input selected if it
   runs other code (an output format), and the library's error where there
   is one: omitting them (e.g. a generic

@@ -137,9 +137,10 @@ unless they start with `.seclab/`:
      known bucket with one of these functions is likely the same bug.
    - **Timeouts:** by the frame next to the harness. The bucket lists each
      hang's innermost function as its location.
-   - **Checks that fail in the harness,** which leave only harness frames:
-     by the check's `PROPERTY:` line and the harness file (`fuzz-harness`'s
-     properties.md, "The PROPERTY line").
+   - **Checks that fail in the harness:** by the check's `PROPERTY:` line
+     and file instead of the harness's frames (`fuzz-harness`'s
+     properties.md, "The PROPERTY line"). Other functions, such as those of
+     a library that called the harness back, still count.
 
    **Bucket IDs.** Use the 8-character hex ID from `crash_buckets.py`'s
    `Bucket` column as `<bucket>`: never invent a descriptive slug, and
