@@ -1695,7 +1695,9 @@ def js(ctx: Context) -> None:
     before_replay = ctx.files(".seclab/fuzz/corpus/record-cli")
     ctx.block("js-cli-seed-replay", n=1, timeout_s=300, **cli)
     ctx.expect_state("seeds-record-cli-1", "finished")
-    ctx.expect(len(ctx.findings("seeds-record-cli-1")) == 2 and ctx.files(".seclab/fuzz/corpus/record-cli") == before_replay,
+    # Jazzer.js sometimes saves a crashing input a second time, as timeout-<hash> next to crash-<hash>.
+    crashing = {os.path.basename(f).split("-")[1] for f in ctx.findings("seeds-record-cli-1")}
+    ctx.expect(len(crashing) == 2 and ctx.files(".seclab/fuzz/corpus/record-cli") == before_replay,
                "the JS CLI seed replay reports both crashing seeds in one pass without modifying the corpus")
     ctx.sh('rm "$F/corpus/$H/bad-seed-1" "$F/corpus/$H/bad-seed-2"')
     leak_check_crash(ctx, "js-cli-leak-check", "seeds/ok", finding, sample_size=8, timeout_s=120, **cli)
