@@ -157,13 +157,17 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
   --env FUZZTEST_REPRODUCERS_OUT_DIR="{run}/artifacts/copy-{copy}" \
   --env ASAN_OPTIONS="$ASAN_OPTIONS" --env UBSAN_OPTIONS="$UBSAN_OPTIONS" --env PATH="$RUN_PATH" -- \
   "$F/build/fuzztest/<test_binary>" --fuzz=<fuzz_test> --fuzz_for=<run_s>s \
-  --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb>
+  --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb> --stack_limit_kb=0
 ```
 
 - **macOS: `--rss_limit_mb=0`** here and in every FuzzTest replay.
   FuzzTest's tag `2026-06-29` reads macOS's peak RSS, which is in bytes,
   as KiB, so any limit aborts at the first input. Upstream fixed this
   after that tag.
+- **`--stack_limit_kb=0`** in every run on the `fuzztest` build. On
+  Linux, FuzzTest otherwise aborts once the code has used 128 KiB of
+  stack, which would report harmless recursion in many parsers. ASan
+  still reports real stack overflows.
 - **One flat corpus directory** per fuzz test serves as both `IN_DIR` and
   `OUT_DIR`. The run reads `IN_DIR` at the start and writes new inputs to
   `OUT_DIR`. Inputs read from `IN_DIR` aren't written again, so the
@@ -187,7 +191,7 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
     --env FUZZTEST_TESTSUITE_OUT_DIR="{run}/corpus" --env FUZZTEST_REPRODUCERS_OUT_DIR="{run}/artifacts/copy-{copy}" \
     --env ASAN_OPTIONS="$ASAN_OPTIONS" --env UBSAN_OPTIONS="$UBSAN_OPTIONS" --env PATH="$RUN_PATH" -- \
     "$F/build/fuzztest/<test_binary>" --fuzz=<fuzz_test> \
-    --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb>
+    --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb> --stack_limit_kb=0
   ```
   The result keeps FuzzTest's edges, not every source branch. A branch
   compiled without an edge of its own, such as a select instruction, can
@@ -309,7 +313,7 @@ input's. `crash_buckets.py` reads all of these reports.
   $L start --id repro-$H-<n> --harness $H --timeout <timeout_s> --env FUZZTEST_REPLAY="<finding>" \
     --env ASAN_OPTIONS="$ASAN_OPTIONS" --env UBSAN_OPTIONS="$UBSAN_OPTIONS" --env PATH="$RUN_PATH" -- \
     "<build>/fuzztest/<test_binary>" --gtest_filter=<fuzz_test> \
-    --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb>
+    --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb> --stack_limit_kb=0
   ```
 - **A leak has no reproducer:** FuzzTest checks for leaks only once, at
   exit, after the test has passed. So a run with no finding whose log ends
@@ -328,7 +332,7 @@ input's. `crash_buckets.py` reads all of these reports.
       b=$1; dir=$2; log=$3; shift 3
       for f in "$dir"/*; do FUZZTEST_REPLAY=$f "$b" "$@" > "$log" 2>&1 || { echo "failed: $f"; cat "$log"; }; done' \
     sh "<build>/fuzztest/<test_binary>" "<corpus>" "{scratch}/replay.log" --gtest_filter=<fuzz_test> \
-    --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb>
+    --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb> --stack_limit_kb=0
   ```
   Each input that leaks gets a `failed: <file>` line, then its report.
   Reproduce one of them as above: it's then a finding like any other.
@@ -345,7 +349,7 @@ input's. `crash_buckets.py` reads all of these reports.
       --env FUZZTEST_REPRODUCERS_OUT_DIR="$out" --env ASAN_OPTIONS="$ASAN_OPTIONS" \
       --env UBSAN_OPTIONS="$UBSAN_OPTIONS" --env PATH="$RUN_PATH" -- \
       "<build>/fuzztest/<test_binary>" --fuzz=<fuzz_test> \
-      --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb> > /dev/null || :  # 134: smaller crash
+      --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb> --stack_limit_kb=0 > /dev/null || :  # 134: smaller crash
     next=$(ls -S "$out" | tail -n 1)
     [ -n "$next" ] && [ "$(wc -c < "$out/$next")" -lt "$(wc -c < "$m")" ] || break
     cp "$out/$next" "$m"
@@ -384,7 +388,7 @@ $L start --prepare --id $H-long<n> --harness $H --copies <copies> --time <run_s>
   --env FUZZTEST_REPRODUCERS_OUT_DIR="{run}/artifacts/copy-{copy}" \
   --env ASAN_OPTIONS="$ASAN_OPTIONS" --env UBSAN_OPTIONS="$UBSAN_OPTIONS" --env PATH="$RUN_PATH" -- \
   "<tree_build>/fuzztest/<test_binary>" --fuzz=<fuzz_test> --fuzz_for=<run_s>s \
-  --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb>
+  --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb> --stack_limit_kb=0
 ```
 
 - Copies don't share inputs while they run, since FuzzTest has no

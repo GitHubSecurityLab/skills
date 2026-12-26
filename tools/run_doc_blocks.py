@@ -1905,6 +1905,9 @@ def c_fuzztest(ctx: Context) -> None:
     ctx.block("fuzztest-develop", round=1, run_s=120, **common)
     ctx.expect_state("r1-record", "found-crash")
     ctx.expect(len(ctx.files(".seclab/fuzz/corpus/record")) >= 1, "the round wrote inputs to the flat corpus")
+    if linux:  # the only system where FuzzTest checks the stack
+        used = int(re.search(r"Max stack used: (\d+)", ctx.log("r1-record")).group(1))
+        ctx.expect(used > 128 * 1024, "the fuzz test uses more stack than FuzzTest allows by default (%d bytes)" % used)
     finding = ctx.findings("r1-record")[0]
 
     ctx.block("fuzztest-repro", n=1, timeout_s=120, finding=finding, ok=(1, 134), **common)
@@ -1996,6 +1999,11 @@ def c_fuzztest(ctx: Context) -> None:
     ctx.block("fuzztest-develop", round=1, run_s=10, **dict(common, fuzz_test="RecordTest.WritesWild"))
     ctx.expect("SEGV on unknown address 0x000041414140" in ctx.log("r1-wild") and ctx.findings("r1-wild"),
                "a wild write is reported with its address, and has a reproducer")
+    ctx.set(H="overflow")
+    ctx.sh('mkdir -p "$F/corpus/$H"')
+    ctx.block("fuzztest-develop", round=1, run_s=10, **dict(common, fuzz_test="RecordTest.OverflowsStack"))
+    ctx.expect("AddressSanitizer: stack-overflow" in ctx.log("r1-overflow") and ctx.findings("r1-overflow"),
+               "a stack overflow is reported as one, and has a reproducer")
 
     # A memory leak: FuzzTest checks for leaks only at exit, so the run records no finding. Replaying its
     # corpus one file per process names the inputs that leak, those starting with "LK" (the seed is one).
@@ -2022,6 +2030,8 @@ def c_fuzztest(ctx: Context) -> None:
     inputs = ctx.files(".seclab/fuzz/corpus/leaking")
     ctx.expect(0 < len(named) < len(inputs) and all(b"LK" in open(f, "rb").read() for f in named),
                "the replay names only inputs that leak (%d of %d)" % (len(named), len(inputs)))
+    stopped = ctx.sh('grep -l "Code under test used" "$F"/runs/*/copy-*/log', check=False).stdout
+    ctx.expect(not stopped, "no run stops at FuzzTest's stack limit %s" % stopped)
 
 
 def check(blocks: dict) -> list:
