@@ -64,8 +64,8 @@ unless they start with `.seclab/`:
 
 ## Engine versions
 
-Use the latest AFL++ release, and the FuzzTest release that `fuzztest.md`
-names. If the project already pins one, keep its version and say so.
+Use the latest release of AFL++ and FuzzTest. If the project already pins
+one, keep its version and say so.
 
 ## Engine output locations in the project tree
 

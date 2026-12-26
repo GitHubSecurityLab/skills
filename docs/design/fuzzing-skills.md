@@ -121,7 +121,7 @@ The skills give no security guarantee: their rules steer the agent, and their sc
 
 The protections have known gaps:
 - **No confinement.** The fuzzed code can read any file, find and use the ssh-agent socket, write to absolute paths and use the network, unless a Java or JS detector blocks it. OS-level confinement would need profiles per engine and ecosystem, tested inside agents that already sandbox.
-- **Not every resource is capped:** memory isn't for AFL++'s ASan instance, a JVM beyond its heap, or FuzzTest on macOS, and disk isn't at all.
+- **Not every resource is capped:** memory isn't for AFL++'s ASan instance or a JVM beyond its heap, and disk isn't at all.
 - **Detectors run real code.** They report only what they recognize; any other dangerous call really runs.
 
 ## 6. Threat model and targets

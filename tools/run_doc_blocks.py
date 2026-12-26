@@ -1948,7 +1948,7 @@ def c_fuzztest(ctx: Context) -> None:
     ctx.env_block("c-ub")
     build_fuzztest_toy(ctx)
     ctx.sh('mkdir -p "$F/corpus/$H"')
-    # FuzzTest 2026-06-29 reads macOS's peak RSS (bytes) as KiB: no limit there (fuzztest.md).
+    # FuzzTest up to 2026-06-29 reads macOS's peak RSS (bytes) as KiB: no limit there (fuzztest.md).
     common = dict(test_binary="record_fuzz_test", fuzz_test="RecordTest.ParsesWithoutCrashing",
                   memory_mb=2048 if linux else 0, input_timeout_s=10, build="$F/build")
 

@@ -1,8 +1,7 @@
 # FuzzTest
 
-Docs: https://github.com/google/fuzztest/tree/main/doc. Checked by
-building and running tag `2026-06-29`. `doc/flags-reference.md` is
-incomplete: check `<test_binary> --helpfull`.
+Docs: https://github.com/google/fuzztest/tree/main/doc.
+`doc/flags-reference.md` is incomplete: check `<test_binary> --helpfull`.
 
 ## When
 
@@ -62,11 +61,12 @@ FUZZ_TEST(ParserTest, ParseSerializeRoundTrips)
 For CMake, follow the project's style. The flags macro,
 `fuzztest_setup_fuzzing_flags()`, goes in the **top-level**
 `CMakeLists.txt`: right after FuzzTest is made available, and before any
-of the project's own `add_subdirectory()` or `add_library()`:
+of the project's own `add_subdirectory()` or `add_library()`. `<release>`
+is the latest release's tag:
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(fuzztest GIT_REPOSITORY https://github.com/google/fuzztest.git GIT_TAG 2026-06-29 GIT_SHALLOW TRUE)
+FetchContent_Declare(fuzztest GIT_REPOSITORY https://github.com/google/fuzztest.git GIT_TAG <release> GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(fuzztest)
 fuzztest_setup_fuzzing_flags()   # no-op unless fuzzing mode is on
 enable_testing()
@@ -81,16 +81,9 @@ gtest_discover_tests(parser_fuzz_test)
 The macro sets flags only for its own directory and the directories below
 it. A library in a sibling directory, or one defined before the macro,
 stays uninstrumented. If the top-level `CMakeLists.txt` can't be edited,
-pass the macro's flags as cache variables instead, in the `fuzztest`
-build below:
-- add `-g -DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION -UNDEBUG
-  -fsanitize=address -fsanitize-coverage=inline-8bit-counters
-  -fsanitize-coverage=trace-cmp -DADDRESS_SANITIZER` to
-  `-DCMAKE_C_FLAGS` and `-DCMAKE_CXX_FLAGS`;
-- add `-fsanitize=address` to `-DCMAKE_EXE_LINKER_FLAGS`.
-
-These are the macro's flags in tag `2026-06-29`
-(`cmake/FuzzTestFlagSetup.cmake`); check them again after an upgrade.
+add the flags that the macro sets in fuzzing mode to `-DCMAKE_C_FLAGS`,
+`-DCMAKE_CXX_FLAGS` and `-DCMAKE_EXE_LINKER_FLAGS` of the `fuzztest` build
+below. The release's `cmake/FuzzTestFlagSetup.cmake` lists them.
 
 Either way, check the library's objects (`build.md`), and make the
 library static: FuzzTest reads only the first module's counters (warning:
@@ -138,7 +131,9 @@ CC=clang CXX=clang++ cmake -S . -B "$F/build/coverage" -DCMAKE_BUILD_TYPE= -DBUI
   `-DNDEBUG`.
 
 Bazel (untested in CI):
-1. Add `bazel_dep(name = "fuzztest", version = "20260629.0")`.
+1. Add `bazel_dep(name = "fuzztest", version = "<version>")`, with the
+   latest version in the Bazel Central Registry
+   (https://registry.bazel.build/modules/fuzztest).
 2. Generate the configs with
    `bazel run @fuzztest//bazel:setup_configs > fuzztest.bazelrc`, and
    import `fuzztest.bazelrc` from `.bazelrc`.
@@ -162,10 +157,10 @@ $L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus
   --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb> --stack_limit_kb=0
 ```
 
-- **macOS: `--rss_limit_mb=0`** here and in every FuzzTest replay.
-  FuzzTest's tag `2026-06-29` reads macOS's peak RSS, which is in bytes,
-  as KiB, so any limit aborts at the first input. Upstream fixed this
-  after that tag.
+- **On macOS, with FuzzTest's release `2026-06-29` or older:
+  `--rss_limit_mb=0`** here and in every FuzzTest replay. These releases
+  read macOS's peak RSS, which is in bytes, as KiB, so any limit aborts at
+  the first input.
 - **`--stack_limit_kb=0`** in every run on the `fuzztest` build. On
   Linux, FuzzTest otherwise aborts once the code has used 128 KiB of
   stack, which would report harmless recursion in many parsers. ASan
@@ -181,10 +176,9 @@ $L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus
 - Each copy stops at its first finding; `--continue_after_crash` only
   works with Bazel's Centipede engine.
 - **Minimizing a corpus, and merging a long run's** (undocumented
-  upstream; re-check after an upgrade): minimize the union of the
-  persistent corpus and the long run's corpus, on the current build. The
-  minimizing run stops by itself, and its result replaces the persistent
-  corpus (`fuzz-campaign`):
+  upstream): minimize the union of the persistent corpus and the long
+  run's corpus, on the current build. The minimizing run stops by itself,
+  and its result replaces the persistent corpus (`fuzz-campaign`):
   <!-- ci: fuzztest-merge -->
   ```sh
   U="$F/runs/merge-$H-<n>.union"; mkdir -p "$U"
@@ -231,7 +225,7 @@ $L start --id cov-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_PAT
   --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb>
 ```
 
-- On macOS, `--rss_limit_mb=0` (Run, above).
+- On macOS, `--rss_limit_mb` may have to be 0 (Run, above).
 - The replay prints one `[.] Replaying ...` line per input. Check exit
   status 0 and that `profraw/*.profraw` exists before exporting.
 - If **it aborts** on a crashing input (exit 134, no profile), replay one
@@ -304,12 +298,12 @@ before the banner; any stack after the banner is the watchdog's, not the
 input's. `crash_buckets.py` reads all of these reports.
 
 - **Reproduce** a reproducer from `runs/<id>/artifacts/copy-<i>/` in the
-  fuzzing build. On macOS, pass `--rss_limit_mb=0` (Run, above). To run
-  it 100 times in one process, use `FUZZTEST_REPLAY` set to a directory of
-  100 copies of the file. For several inputs (a sink try, `fuzz-coverage`'s
-  corpus.md), set it to a directory that holds them: they run once each,
-  until one crashes, and the last `[.] Replaying` line names it. A leak
-  shows only at exit ("A leak has no reproducer", below).
+  fuzzing build. On macOS, `--rss_limit_mb` may have to be 0 (Run, above).
+  To run it 100 times in one process, use `FUZZTEST_REPLAY` set to a
+  directory of 100 copies of the file. For several inputs (a sink try,
+  `fuzz-coverage`'s corpus.md), set it to a directory that holds them:
+  they run once each, until one crashes, and the last `[.] Replaying` line
+  names it. A leak shows only at exit ("A leak has no reproducer", below).
   <!-- ci: fuzztest-repro -->
   ```sh
   $L start --id repro-$H-<n> --harness $H --timeout <timeout_s> --env FUZZTEST_REPLAY="<finding>" \
