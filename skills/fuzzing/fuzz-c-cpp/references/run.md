@@ -26,7 +26,7 @@ For libFuzzer and FuzzTest, fill in this block and add it to
 variables with `--env`:
 <!-- ci: c-env -->
 ```sh
-ASAN_OPTIONS=allocator_may_return_null=1:detect_leaks=<detect_leaks>:detect_stack_use_after_return=1:handle_abort=1:print_scariness=1:symbolize=1
+ASAN_OPTIONS=allocator_may_return_null=1:detect_leaks=<detect_leaks>:detect_stack_use_after_return=1:handle_abort=1:handle_segv=2:handle_sigbus=2:print_scariness=1:symbolize=1
 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:print_summary=1:symbolize=1
 PATH=<llvm_bin>:$PATH
 RUN_PATH=<llvm_bin>:/usr/bin:/bin
@@ -36,6 +36,10 @@ RUN_PATH=<llvm_bin>:/usr/bin:/bin
   shortcuts to reject"). It's also `0` in a sandbox that blocks `ptrace`
   (Codex's default sandbox): LeakSanitizer stops there with
   "LeakSanitizer has encountered a fatal error".
+- `handle_segv=2:handle_sigbus=2` keep ASan's signal handlers, which
+  FuzzTest would replace. A `SEGV` would then show a wrong address, and a
+  stack overflow would look like a `SEGV`. If the project handles these
+  signals itself, as WebAssembly and JIT runtimes do, leave both out.
 - `<llvm_bin>`: the LLVM `bin` directory (`install.md`, "Check without
   running project code"). Runs need it for `llvm-symbolizer`, and the
   shell for `llvm-profdata` and `llvm-cov`.

@@ -1990,6 +1990,13 @@ def c_fuzztest(ctx: Context) -> None:
     out = ctx.block("fuzztest-reach", file="src/record.cc", line=line, timeout_s=120, **common).stdout
     ctx.expect("reached: " in out, "reach.py finds an input that reaches src/record.cc:%d" % line)
 
+    # ASan keeps its signal handlers, so its report has the crash's address. FuzzTest still writes a reproducer.
+    ctx.set(H="wild")
+    ctx.sh('mkdir -p "$F/corpus/$H"')
+    ctx.block("fuzztest-develop", round=1, run_s=10, **dict(common, fuzz_test="RecordTest.WritesWild"))
+    ctx.expect("SEGV on unknown address 0x000041414140" in ctx.log("r1-wild") and ctx.findings("r1-wild"),
+               "a wild write is reported with its address, and has a reproducer")
+
     # A memory leak: FuzzTest checks for leaks only at exit, so the run records no finding. Replaying its
     # corpus one file per process names the inputs that leak, those starting with "LK" (the seed is one).
     ctx.set(H="leaking")

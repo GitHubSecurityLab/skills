@@ -290,12 +290,12 @@ For the export and for several harnesses, see `coverage.md`, "Export" and
 
 A report starts with `=== BUG FOUND!` and the failing arguments
 (`argument 0: ...`). Then come a regression test draft and the path of
-the reproducer, which is in FuzzTest's own serialization. For a signal,
-such as an `abort()` or a failed `assert`, its stack follows. A timeout
-or memory limit prints `[!] Per-input timeout exceeded` or
-`[!] RSS limit exceeded` before the banner; any stack after the banner is
-the watchdog's, not the input's. `crash_buckets.py` reads all of these
-reports.
+the reproducer, which is in FuzzTest's own serialization. ASan's reports,
+`SEGV`s included, come before the banner. For another signal, such as an
+`abort()` or a failed `assert`, the stack follows. A timeout or memory
+limit prints `[!] Per-input timeout exceeded` or `[!] RSS limit exceeded`
+before the banner; any stack after the banner is the watchdog's, not the
+input's. `crash_buckets.py` reads all of these reports.
 
 - **Reproduce** a reproducer from `runs/<id>/artifacts/copy-<i>/` in the
   fuzzing build. On macOS, pass `--rss_limit_mb=0` (Run, above). To run
