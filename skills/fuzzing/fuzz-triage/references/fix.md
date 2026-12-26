@@ -117,8 +117,9 @@ unless they start with `.seclab/`:
      fixed build, replay the bucket's kept inputs
      (`crashes/<bucket>/inputs/`) and one input of every other open
      bucket of the harness, as `SKILL.md`, "Reproduce" and "Group", say.
-     - An input of this bucket that still crashes is another bug: a new
-       bucket.
+     - If an input of this bucket still crashes, the fix may have missed a
+       path of this bug, such as another path of a recursion. Then go back
+       to step 3. Otherwise, it's another bug: a new bucket.
      - Another bucket that stops crashing is a duplicate candidate.
        Confirm it by root cause, with its reproducer passing with the fix
        and failing without it (a fix can also mask a bug).

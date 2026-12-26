@@ -17,8 +17,10 @@ crash inputs, one log per input. Recognized reports:
     "[!] RSS limit exceeded"); else a property failure's check
   - Jazzer (Java) timeouts: the thread dump's thread that ran the input
   - stack overflows (Node's "RangeError: Maximum call stack size exceeded"
-    too): grouped by the project functions that recur in the stack, not by
-    where it ran out
+    too): grouped by the project functions that recur in the stack (or else
+    the harness's), not by where it ran out; stacks that share such a
+    function are one recursion. A stack that shows the fuzz entry point isn't
+    deep: a large frame filled it, and its top frames count
   - Jazzer.js: "==PID== Uncaught Exception: ..." or a bug detector title,
     with "at fn (file:line:col)" frames (file:// URLs for ES modules), or
     without a stack (thrown strings and other non-Error values; prototype
@@ -44,8 +46,9 @@ The signature is the crash type plus the top N remaining function names
 where the alarm fired varies, and a report without a stack uses its
 location. Each bucket also lists its crash locations (the first frame with
 one, without column, relative to the --root trees; for a timeout, the
-innermost function and its file), a second fingerprint: a bucket with
-several locations may hold distinct bugs. A report with neither a stack nor
+innermost function and its file; for a stack overflow, the recurring
+functions and their files), a second fingerprint: a bucket with several
+locations may hold distinct bugs. A report with neither a stack nor
 a location (a Jazzer.js timeout) groups by its kind alone.
 
 A check that fails in the harness leaves only harness frames, the same for
@@ -68,6 +71,7 @@ Standard library only, Python 3.9+. Reads files; never runs target code.
 from __future__ import annotations
 
 import argparse
+import collections
 import hashlib
 import json
 import os
@@ -293,12 +297,13 @@ def native_stacks(lines: list, start: int) -> list:
 # Report recognition
 
 
-def analyze(text: str, extra_skip=None) -> dict:
+def analyze(text: str, extra_skip=None, roots=()) -> dict:
     """Return {'kind', 'frames' (all), 'top' (filtered), 'location', 'engine',
-    'property'}."""
+    'recursion', 'property'}."""
     lines = text.splitlines()
     result, start = _first_report(lines, extra_skip)
     before = lines[:start]
+    result["recursion"] = _recursion(result, roots)
     result["property"] = _property(result, before)
     if not result["property"]:
         expr = _assertion(result, before)
@@ -448,7 +453,7 @@ def _java_kind(cls: str, message: str) -> str:
         if first.startswith("Out of memory"):
             return "out-of-memory"
         return first
-    return cls
+    return "stack-overflow" if cls == "java.lang.StackOverflowError" else cls
 
 
 def _java_chain(lines: list, index: int, cls: str, message) -> list:
@@ -486,9 +491,14 @@ def _java_result(chain: list, extra_skip) -> dict:
     chain (a detector finding, Jazzer's stack overflow) wins."""
     issue = next((c for c in chain if "FuzzerSecurityIssue" in c[0]), None)
     cls, message, frames = issue or chain[-1]
+    kind = _java_kind(cls, message)
+    if issue and kind == "stack-overflow":
+        # Jazzer's trace is one turn of the recursion, so its functions recur. The
+        # JVM's has more turns, or none if the stack ran out in Jazzer's own code.
+        frames = 2 * frames + chain[-1][2]
     if not frames:
         frames = next((c[2] for c in reversed(chain) if c[2]), [])
-    return _result(_java_kind(cls, message), frames, "jazzer", extra_skip, message or "")
+    return _result(kind, frames, "jazzer", extra_skip, message or "")
 
 
 def _junit_result(lines: list, index: int, extra_skip) -> dict:
@@ -716,6 +726,45 @@ def _strip_params(function: str) -> str:
     return _strip_return_type(name)
 
 
+def _call(frame: tuple, roots=()) -> tuple:
+    """(function, file) of a frame, without the line."""
+    function, location, _module = frame
+    return _strip_params(function) or function, re.sub(r":\d+$", "", normalize_location(location, roots))
+
+
+def _recursion(result: dict, roots=()) -> set:
+    """The functions that recur in a stack overflow's stack, each with its file:
+    where the stack runs out varies with the input, the recursion doesn't."""
+    engine = result["engine"]
+    if "stack-overflow" not in result["kind"]:
+        return set()
+    if engine != "jazzer" and any(_entry_point(frame[0], engine) for frame in result["frames"]):
+        # The stack isn't deep: a large frame filled it, such as an array sized
+        # by the input. Java has no such frames.
+        return set()
+    harness = [frame for frame in result["frames"] if is_harness_frame(frame, engine)]
+    for frames in (result["top"], harness):
+        # Whole frames, with the line: an overload that calls another isn't a recursion.
+        counts = collections.Counter(frames)
+        recurring = {_call(frame, roots) for frame in frames if counts[frame] > 1}
+        if recurring:
+            return recurring
+    return set()
+
+
+def join_recursions(results: list) -> None:
+    """A parser recurs through parse_array for nested arrays and through
+    parse_object for nested objects, but both stacks have its parse_value:
+    stacks that share a recurring function are one recursion. Give each stack
+    overflow the functions of its whole recursion."""
+    whole: dict = {}  # each function's recursion
+    for result in results:
+        calls = result["recursion"].union(*(whole.get(call, ()) for call in result["recursion"]))
+        whole.update(dict.fromkeys(calls, calls))
+    for result in results:
+        result["recursion"] = set().union(*(whole[call] for call in result["recursion"]))
+
+
 def normalize_location(location: str, roots=()) -> str:
     """`path:line` without the column, relative to the first matching root."""
     if not location:
@@ -736,14 +785,9 @@ def signature(result: dict, depth: int, roots=()) -> tuple:
         # A failed check in the harness: the harness's frames are the same for
         # every check behind one helper, its PROPERTY text isn't.
         return (result["kind"], result["property"])
+    if result["recursion"]:
+        return (result["kind"],) + tuple(sorted({function for function, _file in result["recursion"]}))
     top = result["top"]
-    if "stack-overflow" in result["kind"] or "StackOverflowError" in result["kind"]:
-        # Where the stack runs out varies with the input; the recursion
-        # doesn't: the project functions that recur in the stack.
-        names = [_strip_params(function) or function for function, _loc, _mod in top]
-        recurring = sorted({name for name in names if names.count(name) > 1})
-        if recurring:
-            return (result["kind"],) + tuple(recurring)
     if result["kind"] == "timeout" and top:
         # Where the alarm fired varies; the frame next to the harness doesn't.
         top = top[-1:]
@@ -754,14 +798,17 @@ def signature(result: dict, depth: int, roots=()) -> tuple:
 
 
 def fingerprint(result: dict, roots=()) -> str:
-    """The second fingerprint: the crash location, or for a timeout the
-    innermost function and its file (the line varies with the alarm)."""
-    if result["kind"] == "timeout" and result["top"] and result["engine"] != "fuzztest":
-        function, location, _module = result["top"][0]
-        path = re.sub(r":\d+$", "", normalize_location(location, roots))
-        name = _strip_params(function) or function
-        return "%s in %s" % (name, path) if path else name
-    return normalize_location(result["location"], roots)
+    """The second fingerprint: the crash location. For a timeout the innermost
+    function, and for a stack overflow the recurring ones, with their files:
+    the line varies with the alarm and with the depth."""
+    calls = result["recursion"]
+    if result["kind"] == "timeout" and result["engine"] != "fuzztest":
+        calls = [_call(frame, roots) for frame in result["top"][:1]]
+    if not calls:
+        return normalize_location(result["location"], roots)
+    functions = " > ".join(sorted({function for function, _file in calls}))
+    files = ", ".join(sorted({file for _function, file in calls if file}))
+    return "%s in %s" % (functions, files) if files else functions
 
 
 def bucket_id(sig: tuple) -> str:
@@ -794,15 +841,18 @@ def read_text(path: str):
 def build_buckets(paths: list, depth: int, extra_skip, roots=()) -> tuple:
     buckets: dict = {}
     skipped = []
+    results = []
     for path in iter_logs(paths):
         text = read_text(path)
         if text is None:
             skipped.append(path)
             continue
-        result = analyze(text, extra_skip)
+        result = analyze(text, extra_skip, roots)
+        results.append((path, result, fingerprint(result, roots)))
+    join_recursions([result for _path, result, _location in results])
+    for path, result, location in results:
         sig = signature(result, depth, roots)
         key = bucket_id(sig)
-        location = fingerprint(result, roots)
         entry = buckets.setdefault(
             key,
             {
@@ -816,6 +866,8 @@ def build_buckets(paths: list, depth: int, extra_skip, roots=()) -> tuple:
             },
         )
         entry["logs"].append(path)
+        if result["recursion"]:
+            entry["recursion"] = True
         if location:
             entry["locations"][location] = entry["locations"].get(location, 0) + 1
         if any(UNSYMBOLIZED.search(f) for f in sig[1:]) or (
@@ -884,6 +936,12 @@ def print_markdown(buckets: list, skipped: list, show: int) -> None:
         notes.append(
             "A timeout bucket groups hangs by the frame next to the harness and lists the "
             "innermost function of each: several functions may be distinct hangs; check each one's loop."
+        )
+    if any(b.get("recursion") for b in buckets):
+        notes.append(
+            "Stack overflows that share a recurring function are one bucket, named by all functions that "
+            "recur. A known stack-overflow bucket with one of these functions is likely the same bug, even "
+            "if its ID differs. If all they share is a general function, such as forEach, they may be distinct bugs."
         )
     if any(not b["frames"] and not b["locations"] and len(b["logs"]) > 1 and b["kind"] != "no crash detected"
            and "fuzzer runtime" not in b["kind"] for b in buckets):

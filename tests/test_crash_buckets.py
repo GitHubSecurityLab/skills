@@ -63,6 +63,12 @@ Jest 29.7 fuzz test in regression mode), the directory's prefix replaced
 with /work/toy; java/property-1 and -2 (an AssertionError) and
 java/property-junit-assert (JUnit 5's assertEquals with a message), each one
 finding's excerpt of a Jazzer 0.30.0 JUnit run under Maven on Zulu JDK 21.
+Real output captured on 2026-12-26 (macOS arm64, Jazzer 0.30.0, Zulu JDK 21)
+of a recursive descent parser (value -> array or object -> value) on one
+random nesting of both: java/overflow-1 and -2 (standalone) and
+java/overflow-junit (the finding's excerpt of a JUnit run under Maven).
+-XX:MaxJavaStackTraceDepth=40, or 43 for -2, instead of 1024, keeps them short
+and cuts the stack at different functions.
 """
 
 import contextlib
@@ -348,6 +354,62 @@ class StackOverflowTests(unittest.TestCase):
         self.assertEqual(sigs["array-1.log"], sigs["array-3.log"])
         self.assertEqual(sigs["object.log"], ("stack-overflow", "parse_object", "parse_value"))
 
+    ARRAY = ["parse_array /p/toml.c:20:9"] * 9
+    TABLE = ["parse_table /p/toml.c:40:9", "parse_keyval /p/toml.c:60:9"] * 9
+
+    def report(self, *args, stacks):
+        """The script's output; a stack is a list of "function /file:line"."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for index, stack in enumerate(stacks):
+                with open(os.path.join(tmp, "%d.log" % index), "w") as handle:
+                    handle.write("==1==ERROR: AddressSanitizer: stack-overflow on address 0x1\n")
+                    handle.writelines("    #%d 0x1 in %s\n" % frame for frame in enumerate(stack))
+            return run(*args, "--root", "/p", tmp)[1]
+
+    def buckets(self, *stacks, args=()):
+        """(functions, locations) of each bucket."""
+        buckets = json.loads(self.report("--json", *args, stacks=stacks))["buckets"]
+        return sorted((" > ".join(bucket["frames"]), sorted(bucket["locations"])) for bucket in buckets)
+
+    def test_one_recursion_is_one_bucket_however_the_input_nests(self):
+        _, out, _ = run(os.path.join(FIX, "stack-overflow"))
+        self.assertIn("| stack-overflow | parse_array > parse_object > parse_value | parse_array > parse_value in rec.c (3); "
+                      "parse_object > parse_value in rec.c (1) | 4 |", out)
+        self.assertIn("likely the same bug", out)
+
+    def test_another_stack_can_show_that_two_belong_together(self):
+        array = ("parse_array", ["parse_array in toml.c"])
+        table = ("parse_keyval > parse_table", ["parse_keyval > parse_table in toml.c"])
+        self.assertEqual(self.buckets(self.ARRAY, self.TABLE), [array, table])
+        both = self.ARRAY + self.TABLE[1::2]
+        for stacks in ((self.ARRAY, self.TABLE, both), (both, self.TABLE, self.ARRAY)):
+            self.assertEqual([functions for functions, _ in self.buckets(*stacks)], ["parse_array > parse_keyval > parse_table"])
+
+    def test_a_function_is_its_name_and_file(self):
+        value = ["parse_array /p/json.c:5:9", "parse_value /p/json.c:9:9"] * 9
+        self.assertEqual(len(self.buckets(self.ARRAY, value)), 2)
+        # The same function in two checkouts, each with other stacks.
+        elsewhere = [frame.replace("/p/", "/w/") for frame in self.ARRAY + self.TABLE]
+        self.assertEqual(len(self.buckets(self.ARRAY, elsewhere)), 2)
+        self.assertEqual(len(self.buckets(self.ARRAY, elsewhere, args=("--root", "/w"))), 1)
+
+    def test_an_overload_that_calls_another_is_not_a_recursion(self):
+        self.assertEqual(self.buckets(["skip /p/toml.c:3:9", "skip /p/toml.c:7:9", *self.ARRAY]),
+                         [("parse_array", ["parse_array in toml.c"])])
+
+    def test_a_large_frame_is_not_a_recursion(self):
+        # The stack shows the entry point: an array filled it, not the two levels.
+        stack = ["read_text /p/toml.c:99:9", *self.ARRAY[:2], "LLVMFuzzerTestOneInput /p/fuzz/toml.c:5:3"]
+        self.assertEqual(self.buckets(self.ARRAY, stack),
+                         [("parse_array", ["parse_array in toml.c"]), ("read_text > parse_array > parse_array", ["toml.c:99"])])
+        self.assertNotIn("likely the same bug", self.report(stacks=[stack]))
+
+    def test_a_recursion_in_the_harness(self):
+        # A recursive compare: the project's function on top varies.
+        compare = ["equal /p/fuzz/toml_fuzzer.c:30:9"] * 9
+        self.assertEqual(self.buckets(["toml_type /p/toml.c:7:3", *compare], ["toml_size /p/toml.c:8:3", *compare]),
+                         [("equal", ["equal in fuzz/toml_fuzzer.c"])])
+
     def test_without_recursion_the_top_frames_count(self):
         text = (
             "==1==ERROR: AddressSanitizer: stack-overflow on address 0x1\n"
@@ -593,6 +655,16 @@ class JavaChainTests(unittest.TestCase):
         result = cb.analyze(oom)
         self.assertEqual(result["kind"], "out-of-memory")
         self.assertEqual(names(result), ["com.example.Table.alloc"])
+
+    def test_a_recursion_is_the_same_wherever_the_jvm_cut_the_stack(self):
+        expected = ("stack-overflow", "toy.Nested.array", "toy.Nested.object", "toy.Nested.value")
+        for name in ("overflow-1.log", "overflow-2.log", "overflow-junit.log"):
+            self.assertEqual(cb.signature(analyze_fixture("java", name), 3), expected, name)
+        # If the stack ran out in Jazzer's own code, the cause has no frames of the project.
+        with open(os.path.join(FIX, "java", "overflow-1.log"), encoding="utf-8") as handle:
+            text = handle.read()
+        head, _, _ = text.partition("Caused by: java.lang.StackOverflowError\n")
+        self.assertEqual(cb.signature(cb.analyze(head + "Caused by: java.lang.StackOverflowError\nDEDUP_TOKEN: 1\n"), 3), expected)
 
 
 class JUnitModeTests(unittest.TestCase):

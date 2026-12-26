@@ -129,13 +129,17 @@ unless they start with `.seclab/`:
    python3 .seclab/fuzz/bin/crash_buckets.py $(seq -f '.seclab/fuzz/runs/repro-<h>-%g/copy-0/log' <first> <last>) --root . [--root <worktree>]
    ```
    `crash_buckets.py` groups by crash type and by the top frames outside
-   sanitizer, engine, runtime and harness code. For stack overflows, it
-   uses the functions that recur instead of the top frames. For timeouts,
-   it uses the frame next to the harness instead, and lists each hang's
-   innermost function as its location. For a check that fails in the
-   harness, which leaves only harness frames, it uses the check's
-   `PROPERTY:` line and the harness file instead (`fuzz-harness`'s
-   properties.md, "The PROPERTY line").
+   sanitizer, engine, runtime and harness code. Three kinds of crashes are
+   grouped differently:
+   - **Stack overflows:** by the functions that recur. Stacks that share
+     one go into one bucket, which lists each stack's recurring functions
+     as its location. The ID changes when a stack adds a function, so a
+     known bucket with one of these functions is likely the same bug.
+   - **Timeouts:** by the frame next to the harness. The bucket lists each
+     hang's innermost function as its location.
+   - **Checks that fail in the harness,** which leave only harness frames:
+     by the check's `PROPERTY:` line and the harness file (`fuzz-harness`'s
+     properties.md, "The PROPERTY line").
 
    **Bucket IDs.** Use the 8-character hex ID from `crash_buckets.py`'s
    `Bucket` column as `<bucket>`: never invent a descriptive slug, and
@@ -150,11 +154,7 @@ unless they start with `.seclab/`:
    Match this pass's buckets against the known ones in `crashes/`: check
    `crashes/<hex>.md` and any suffixed buckets `crashes/<hex>-*.md` by
    crash location, or by the full crash report and deeper stack when
-   locations match or are `-`. Keep at most 10 inputs per bucket in
-   `crashes/<bucket>/inputs/`, starting with one per crash location;
-   later replays use these. Buckets are provisional: a bucket listing
-   several crash locations may hold distinct bugs, or one bug from builds
-   whose lines shifted. Compare its locations in step 5.
+   locations match or are `-`.
    - A leak whose allocation stacks show frames of the fuzzing engine,
      but none of the project or the harness, is an engine leak, not a
      target bug. `crash_buckets.py` lists it as
@@ -168,6 +168,14 @@ unless they start with `.seclab/`:
      testcase that step 2 gives `needs investigation` gets a bucket of its
      own (suffixed if the `no crash detected` ID is taken), and an input
      that crashed in another attempt belongs to that crash's bucket.
+
+   **Keep up to 10 inputs per bucket** in `crashes/<bucket>/inputs/`, to
+   test the fix on later. Start with one per crash location, then add any
+   others. If there are more than 10 locations, keep one for each.
+
+   **Buckets are provisional.** If a bucket lists several crash locations,
+   it may hold several bugs. It can also be one bug: a recursion can take
+   several paths, and lines shift between builds. Step 5 decides.
 
    Write each new bucket's file, `crashes/<bucket>.md`, now, with what
    grouping knows: the harness, kind, top frames, inputs, reproduction

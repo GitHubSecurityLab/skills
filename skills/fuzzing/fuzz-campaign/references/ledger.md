@@ -33,7 +33,7 @@ Rules:
     targets/<target>.md           one per target (template below)
     targets/<target>.scope        scope files, one path from the repository root per line (coverage.py --scope)
     crashes/<bucket>.md           one per crash bucket (template below)
-    crashes/<bucket>/             inputs/ (at most 10), minimized input, reproducer, regression test, logs
+    crashes/<bucket>/             inputs/, minimized input, reproducer, regression test, logs
     reports/<id>.md               report drafts
     build/<variant>/              build directories (in-tree-only builds: links to worktrees under
                                   <checkout>/../<repo>.seclab-worktrees/)
