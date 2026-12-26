@@ -240,6 +240,21 @@ class SummaryTests(unittest.TestCase):
         self.assertNotIn("Change (points)", out)
         self.assertIn("different code", err)
 
+    def test_summary_gives_the_change_when_a_function_first_runs(self):
+        # Until g runs, llvm-cov 20 can leave it out, and with it the line of a macro in a.h.
+        prev = "SF:/w/a.h\nFN:3,f\nFNDA:1,f\nDA:3,1\nDA:4,0\nDA:5,1\nend_of_record\n"
+        new = prev + "SF:/w/a.h\nDA:9,1\nend_of_record\nSF:/w/g.c\nFN:1,g\nFNDA:1,g\nDA:1,1\nend_of_record\n"
+        edited = prev.replace("DA:4,0\n", "")  # the same functions ran, but f has a line less
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [os.path.join(tmp, name) for name in ("prev.lcov", "next.lcov", "a.scope")]
+            for text, expected in ((new, "previous 2/3 (66.67%); change +8.33 points (+1 covered)"),
+                                   (edited, "**Different code:** 1 file has other lines or branches")):
+                for path, content in zip(paths, (prev, text, "a.h\n")):
+                    with open(path, "w") as handle:
+                        handle.write(content)
+                _, out, _ = run("summary", paths[1], "--prev", paths[0], "--root", "/w", "--scope", paths[2])
+                self.assertIn(expected, out)
+
     def test_the_same_lines_and_branches_are_the_same_code(self):
         # JS snapshots from before coverage.py read Istanbul's JSON have no
         # function ends, and one entry for two functions of the same name.

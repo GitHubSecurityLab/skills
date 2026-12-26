@@ -558,13 +558,21 @@ def cmd_project(args) -> int:
     return 0
 
 
+def _ran(files: dict) -> set:
+    """The names of the functions that ran."""
+    return {name for cov in files.values() for name, (_start, _end, hits) in cov.functions.items() if hits}
+
+
 def cmd_summary(args) -> int:
     scope = load_scope(args.scope)
-    files, unmatched = filter_scope(load(args.lcov, args.root), scope)
-    prev_files = {}
-    if args.prev:
-        prev_files, _ = filter_scope(load(args.prev, args.root), scope)
-    differs = sorted(d for d in set(files) & set(prev_files) if not _same_code(files[d], prev_files[d]))
+    report = load(args.lcov, args.root)
+    prev_report = load(args.prev, args.root) if args.prev else {}
+    files, unmatched = filter_scope(report, scope)
+    prev_files, _ = filter_scope(prev_report, scope)
+    # Before LLVM 22, llvm-cov leaves out some functions until they run. So if other functions
+    # ran, two reports of one build can have other lines and branches.
+    same = _same_code if _ran(report) == _ran(prev_report) else _same_build
+    differs = sorted(d for d in set(files) & set(prev_files) if not same(files[d], prev_files[d]))
     # A file only the new snapshot has counts as reached (JS loads files lazily); one only the
     # previous snapshot has would drop its coverage from the totals.
     gone = sorted(set(prev_files) - set(files))
