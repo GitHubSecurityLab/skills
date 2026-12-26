@@ -461,10 +461,10 @@ def _java_fuzzing_thread(lines: list) -> list:
             current.append(frame)
     if current:
         threads.append(current)
-    for frames in threads:
-        if any(f[0].startswith("com.code_intelligence.jazzer.driver.FuzzTargetRunner") for f in frames):
-            return frames
-    return [f for frames in threads for f in frames]
+    # The thread that ran the input has frames of Jazzer's driver. The one that prints the
+    # dump has one, too. If that's another thread, it's the only frame there.
+    driver = [frames for frames in threads if any(".jazzer.driver.FuzzTargetRunner." in f[0] for f in frames)]
+    return max(driver, key=lambda frames: len(frames) > 1, default=[f for frames in threads for f in frames])
 
 
 def _java_kind(cls: str, message: str) -> str:

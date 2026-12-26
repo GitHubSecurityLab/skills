@@ -606,6 +606,12 @@ class JavaTests(unittest.TestCase):
             text = handle.read().replace("at app//toy.SlowParser.spin(", "at java.xml@21.0.12.1/com.sun.org.apache.xerces.internal.impl."
                                          "XMLEntityScanner.load(XMLEntityScanner.java:1720)\n\tat app//toy.SlowParser.spin(")
         self.assertEqual(names(cb.analyze(text)), names(result))
+        # The thread that prints the dump may come first, and the project may have threads of its own.
+        others = ("Thread[#668,Thread-3,5,main]\n\tat app//com.code_intelligence.jazzer.driver.FuzzTargetRunner.dumpAllStackTraces(FuzzTargetRunner.java:547)\n\n"
+                  "Thread[#31,worker,5,main]\n\tat app//toy.Worker.poll(Worker.java:9)\n\n")
+        self.assertEqual(names(cb.analyze(text.replace("Thread[#1,", others + "Thread[#1,"))), names(result))
+        # With Jazzer's native launcher, the fuzzing thread prints the dump, and its own stack may be cut off.
+        self.assertEqual(names(cb.analyze("==7== ERROR: libFuzzer: timeout after 2 seconds\n\n" + others)), [])
         self.assertEqual(cb.analyze("  at app//a.B.c(B.java:1)\n"), cb.analyze("  at app//a.B.c(B.java:1)\n"))
         self.assertTrue(cb.JAVA_FRAME.match("\tat java.base@21.0.12.1/java.lang.Thread.run(Thread.java:1583)"))
 
