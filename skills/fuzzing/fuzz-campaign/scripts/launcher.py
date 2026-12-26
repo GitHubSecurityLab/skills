@@ -5,8 +5,9 @@ Every run of project code goes through this launcher. It runs the command it
 is given (it never decides what to run), as one or more copies, each with:
   - an empty environment plus PATH, LANG, --env values and SECLAB_RUN
     (which marks its processes as the copy's);
-  - its own scratch directory as working directory, HOME and TMPDIR inside
-    it (and JAVA_TOOL_OPTIONS pointing Java there);
+  - its own scratch directory as working directory (unless --cwd names
+    another), HOME and TMPDIR inside it (and JAVA_TOOL_OPTIONS pointing
+    Java there);
   - stdin from /dev/null, its own process group, and a bounded log.
 
 Commands:
@@ -15,14 +16,16 @@ Commands:
   wait    wait for a run to end, at most --max seconds
   status  list runs, or show one
   stop    stop a run
+  next-id print the next free run id <prefix>-<n>
 
 Runs live in <workspace>/runs/<id>/: spec.json (what to run, placeholders
 unresolved), meta.json (trees, times, copies, states, findings),
 progress.tsv (samples at the start, every 5 minutes and at the end),
 artifacts/copy-<i>/ (findings), copy-<i>/log and copy-<i>/work/ (scratch).
 
-Placeholders the launcher replaces in commands, --env values, --findings and
---corpus: {run}, {scratch}, {tmp}, {copy}. Other braces are left alone.
+Placeholders the launcher replaces in commands, --env values, --cwd,
+--findings and --corpus: {run}, {scratch}, {tmp}, {copy}. Other braces are
+left alone.
 
 Standard library only, Python 3.9+.
 """
@@ -49,8 +52,10 @@ from datetime import datetime, timezone
 
 POLL_SECONDS = 0.5
 STOP_GRACE_SECONDS = 10.0  # TERM, then KILL after this long
-DEADLINE_GRACE_SECONDS = 5.0  # a timed run's deadline is --time plus at least this
-JVM_GRACE_SECONDS = 15.0  # both graces for a JVM, which starts and stops slowly
+# A timed copy's deadline is --time plus this: a backstop, since engines stop at their own limit. It
+# lets the work at exit finish: LeakSanitizer symbolizes its whole report before it prints a line.
+DEADLINE_GRACE_SECONDS = 60.0
+JVM_GRACE_SECONDS = 15.0  # the stop grace for a JVM, which stops slowly
 PROGRESS_SECONDS = 300.0  # progress sample and foreground progress line
 LOG_CHECK_SECONDS = 5.0
 LOG_MAX_BYTES = 64 * 1024 * 1024  # trim a copy's log above this size ...
@@ -65,7 +70,7 @@ NOT_FINDINGS = re.compile(r"^(README\.txt|slow-unit-.*|\..*)$")
 # stack frames ("#11 0x... in ..."), and AFL++'s.
 STATUS_LINE = re.compile(r"^(#\d+\s+(INITED|NEW|REDUCE|pulse|DONE|RELOAD)\b|#\d+: cov: |\[\*\]\s|\[\+\]\s|\[!\]\s)")
 ANSI_CODE = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-Z\\-_])")
-LONG_RUN_ID = re.compile(r"-long\d+$")
+LONG_RUN_ID = re.compile(r"-long-?\d+$")
 RUN_MARK = "SECLAB_RUN"  # in each copy's environment: <run id>/<copy>/<random>, see owned_member
 # A process identity that can't be read here (a sandbox): never taken for "exited".
 UNKNOWN = "unknown"
@@ -448,6 +453,29 @@ def run_dir(workspace: str, run_id: str) -> str:
     return os.path.join(os.path.abspath(workspace), "runs", run_id)
 
 
+def next_run_id(workspace: str, prefix: str) -> str:
+    """<prefix>-<n>, one past the highest n among the runs named <prefix>-<n>
+    or <prefix>-<n>-<suffix>. A directory counts without a meta.json: the gate
+    saves its tree into its run's directory before the run starts."""
+    root = os.path.join(os.path.abspath(workspace), "runs")
+    names = os.listdir(root) if os.path.isdir(root) else []
+    pattern = re.compile(r"^%s-(\d+)(-|$)" % re.escape(prefix))
+    numbers = [int(m.group(1)) for m in map(pattern.match, names) if m]
+    return "%s-%d" % (prefix, max(numbers, default=0) + 1)
+
+
+def is_long_run(run_id: str, harness: str = "") -> bool:
+    """True for a long run (<h>-long<n> or <h>-long-<n>), without matching a
+    develop run whose harness name ends in -long or -long<n>."""
+    if harness:
+        escaped = re.escape(harness)
+        if re.match(r"^%s-long-?\d+$" % escaped, run_id):
+            return True
+        if re.search(r"(?:^|-)%s(?:-\d+)?$" % escaped, run_id):
+            return False
+    return bool(LONG_RUN_ID.search(run_id))
+
+
 def substitute(text: str, values: dict) -> str:
     return PLACEHOLDER.sub(lambda m: values[m.group(1)], text)
 
@@ -522,7 +550,7 @@ def last_status_line(log_path: str) -> str:
     try:
         size = os.path.getsize(log_path)
         with open(log_path, "rb") as handle:
-            handle.seek(max(0, size - 65536))
+            handle.seek(max(0, size - LOG_TAIL_BYTES))  # a shorter tail may hold nothing but ASan warnings
             tail = ANSI_CODE.sub("", handle.read().decode("utf-8", errors="replace"))
     except OSError:
         return ""
@@ -816,7 +844,7 @@ class Supervisor:
         try:
             proc = subprocess.Popen(
                 argv,
-                cwd=values["scratch"],
+                cwd=substitute(entry["cwd"], values),
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=log_fd,
@@ -1053,13 +1081,13 @@ class Supervisor:
         self.sample()
         limit = self.spec.get("time")
         timeout = self.spec.get("timeout")
-        deadline = None
+        # How long each copy may run, from its own start: starting the copies
+        # one after another takes time.
+        allowed = None
         if limit is not None:
-            jvm = runs_jvm([c["command"] for c in self.spec["copies"]])
-            grace = JVM_GRACE_SECONDS if jvm else DEADLINE_GRACE_SECONDS
-            deadline = clock + limit + max(grace, min(60.0, 0.05 * limit))
+            allowed = limit + DEADLINE_GRACE_SECONDS
         elif timeout is not None:
-            deadline = clock + timeout
+            allowed = timeout
         stop_marker = os.path.join(self.rdir, "stop")
         next_progress = clock + PROGRESS_SECONDS
         next_log_check = clock + LOG_CHECK_SECONDS
@@ -1068,9 +1096,10 @@ class Supervisor:
             if self.stop_requested or os.path.exists(stop_marker):
                 for index in list(self.procs):
                     self.request_stop(index, "stopped")
-            elif deadline is not None and awake() >= deadline:
+            elif allowed is not None:
                 for index in list(self.procs):
-                    self.request_stop(index, "timeout" if timeout is not None else "deadline")
+                    if awake() >= self.awake_at[index] + allowed:
+                        self.request_stop(index, "timeout" if timeout is not None else "deadline")
             self.reap()
             if awake() >= next_log_check:
                 for copy in self.meta["copies"]:
@@ -1087,7 +1116,7 @@ class Supervisor:
         self.meta["ended"] = now()
         self.save()
         self.sample()
-        if not LONG_RUN_ID.search(self.run_id):
+        if not is_long_run(self.run_id, self.spec["harness"]):
             for copy in self.meta["copies"]:
                 shutil.rmtree(copy_paths(self.rdir, copy["index"])["scratch"], ignore_errors=True)
         return self.result_code()
@@ -1144,8 +1173,11 @@ def build_spec(args, workspace: str) -> dict:
         check_location(path, "--findings")
     if args.corpus:
         check_location(args.corpus, "--corpus")
+    if args.cwd:
+        check_location(args.cwd, "--cwd")
     entry = {
         "command": command,
+        "cwd": args.cwd or "{scratch}",
         "env": env,
         "findings": args.findings or ["{run}/artifacts/copy-{copy}"],
         "corpus": args.corpus if args.corpus is not None else "{run}/corpus",
@@ -1176,8 +1208,8 @@ def check_env(env, where: str) -> None:
 
 
 def check_location(path: str, where: str) -> None:
-    """A findings or corpus directory: the launcher creates and reads it
-    from its own working directory, while the copy runs in scratch."""
+    """A findings, corpus or working directory: the launcher's own working
+    directory isn't the copy's."""
     if not os.path.isabs(substitute(path, copy_paths("/run", 0))):
         raise LauncherError(
             "%s %r isn't an absolute path: the launcher's working directory isn't the copy's. Use an absolute "
@@ -1212,6 +1244,9 @@ def check_spec(spec) -> None:
             raise LauncherError("%s needs a command, a list of strings (the argv)" % where)
         entry.setdefault("env", {})
         check_env(entry["env"], where + " env")
+        if not isinstance(entry.setdefault("cwd", "{scratch}"), str):
+            raise LauncherError("%s cwd must be one directory (a string)" % where)
+        check_location(entry["cwd"], where + " cwd")
         findings = entry.setdefault("findings", ["{run}/artifacts/copy-{copy}"])
         if not strings(findings):
             raise LauncherError("%s findings must be a list of directories" % where)
@@ -1343,11 +1378,30 @@ def refuse_live(run_id: str, rdir: str, workspace: str) -> None:
         raise LauncherError("run %s is still running (%s); pick a new id" % (run_id, meta.get("state", "")))
 
 
+def check_long_run_start(workspace: str, run_id: str, detach: bool) -> None:
+    """Catch accidental launches during autonomous handover, not authenticate the caller."""
+    if not detach and sys.stdin is not None and sys.stdin.isatty():
+        return
+    try:
+        with open(os.path.join(workspace, "CAMPAIGN.md"), encoding="utf-8") as ledger:
+            modes = re.findall(r"^\s*\|\s*autonomy\s*\|([^|\n]*)\|", ledger.read(), re.M)
+    except FileNotFoundError:
+        return  # Standalone launcher, no campaign.
+    if len(modes) != 1 or modes[0].strip() != "interactive":
+        raise LauncherError(
+            "long run %s requires the user's foreground terminal; "
+            "hand over the prepared command and stop, don't retry" % run_id
+        )
+
+
 def cmd_start(args) -> int:
     workspace = os.path.abspath(args.workspace or default_workspace())
+    original_id = ""
     if args.spec:
         spec = read_json(args.spec)
         if args.id and isinstance(spec, dict):
+            if isinstance(spec.get("id"), str):
+                original_id = spec["id"]
             spec["id"] = args.id
         check_spec(spec)
     else:
@@ -1359,21 +1413,25 @@ def cmd_start(args) -> int:
     rdir = run_dir(workspace, spec["id"])
     check_rerun_paths(spec, rdir)
     refuse_live(spec["id"], rdir, workspace)
+    if os.path.exists(os.path.join(rdir, "meta.json")):
+        raise LauncherError("run %s has already started (%s); pick a new id" % (spec["id"], rdir))
+    # Self-ending jobs such as merge-h-long1 can include the source run's id.
+    long_run = spec.get("timeout") is None and any(
+        is_long_run(name, spec["harness"]) for name in (original_id, spec["id"])
+    )
+    if getattr(args, "prepare", False):
+        os.makedirs(rdir, exist_ok=True)
+        write_json(os.path.join(rdir, "spec.json"), spec)
+        say("prepared %s; %s:" % (spec["id"], "hand this command to the user" if long_run else "start it with"))
+        say("  " + shlex.join(["python3", os.path.abspath(__file__), "--workspace", workspace, "start", "--spec", os.path.join(rdir, "spec.json")]))
+        return 0
+    if long_run:
+        check_long_run_start(workspace, spec["id"], args.detach)
     if args.detach and process_identity(os.getpid()) in (None, UNKNOWN):
         raise LauncherError(
             "process identities can't be read here (a sandbox?): status, wait and stop couldn't tell a detached "
             "run from a reused PID. Run it in the foreground, without --detach"
         )
-    if getattr(args, "prepare", False):
-        if os.path.exists(os.path.join(rdir, "meta.json")):
-            raise LauncherError("run %s has already started (%s); pick a new id" % (spec["id"], rdir))
-        os.makedirs(rdir, exist_ok=True)
-        write_json(os.path.join(rdir, "spec.json"), spec)
-        say("prepared %s; start it with:" % spec["id"])
-        say("  " + shlex.join(["python3", os.path.abspath(__file__), "--workspace", workspace, "start", "--spec", os.path.join(rdir, "spec.json")]))
-        return 0
-    if os.path.exists(os.path.join(rdir, "meta.json")):
-        raise LauncherError("run %s has already started (%s); pick a new id" % (spec["id"], rdir))
     wanted = len(spec["copies"])
     meta = {
         "id": spec["id"],
@@ -1457,6 +1515,13 @@ def cmd_start(args) -> int:
 def cmd_supervise(args) -> int:
     workspace = os.path.abspath(args.workspace or default_workspace())
     return Supervisor(workspace, args.id, foreground=False).run()
+
+
+def cmd_next_id(args) -> int:
+    workspace = os.path.abspath(args.workspace or default_workspace())
+    run_dir(workspace, args.prefix)  # refuses a prefix no run id may start with
+    say(next_run_id(workspace, args.prefix))
+    return 0
 
 
 def print_result(rdir: str, meta=None) -> None:
@@ -1553,7 +1618,7 @@ def cmd_status(args) -> int:
                 meta = live_view(rdir)
             except (OSError, ValueError):
                 continue
-            if not (args.all or is_running(meta) or LONG_RUN_ID.search(name)):
+            if not (args.all or is_running(meta) or is_long_run(name, meta.get("harness") or "")):
                 continue
             cores = sum(1 for c in meta.get("copies", []) if c.get("state", "").startswith(("running", "unverified")))
             row = [name, meta.get("harness", ""), meta["state"], elapsed(meta), cores, dir_size(rdir)]
@@ -1743,16 +1808,20 @@ launcher creates the run directory, each copy's scratch (copy-<i>/work, with
 home/, tmp/ and an empty out/), and the findings and corpus directories
 (absolute paths); commands create any other output directory.
 
-Timed runs (--time) fuzz: the deadline is --time plus a short grace.
-Self-ending runs (--timeout) replay, merge or reproduce: --timeout is a kill
-limit. Both count time awake, not time the machine sleeps (elapsed times
-shown are by the wall clock). Foreground runs print a progress line every
-5 minutes and the result at the end; INT, TERM and HUP stop the copies
-(TERM, then KILL after 10 s; 15 s for a JVM, whose timed runs also get at
-least 15 s past --time), unless the caller ignores INT or HUP (nohup).
-Stopping, and the end of a copy, signal the copy's process group: a process
-that leaves it (setsid, a daemon) isn't stopped.
-Run ids are never reused: a retry takes the next number.
+Timed runs (--time) fuzz: each copy's deadline is 60 s past --time, a
+backstop for an engine that doesn't stop at its own limit (60 s lets
+LeakSanitizer's report at exit finish).
+Self-ending runs (--timeout) replay, merge or reproduce: --timeout is each
+copy's kill limit. Both are measured from the copy's start, in time awake,
+not time the machine sleeps (elapsed times shown are by the wall clock).
+Foreground runs print a progress line every 5 minutes and the result at the
+end; INT, TERM and HUP stop the copies (TERM, then KILL after 10 s; 15 s for
+a JVM), unless the caller ignores INT or HUP (nohup). Stopping, and the end
+of a copy, signal the copy's process group: a process that leaves it
+(setsid, a daemon) isn't stopped.
+Run ids are never reused: a retry takes the next number, which next-id prints.
+In an autonomous campaign, prepare long runs for the user. Starting one
+requires a foreground terminal, not --detach or redirected input.
 
 exit status:
   a single-copy self-ending run returns its command's status (124 if it
@@ -1785,6 +1854,7 @@ AFL++ mix; a run-level "env" applies to every copy, a copy's own overrides):
                "env": {"AFL_NO_UI": "1"},
                "findings": ["{run}/out/main/crashes", "{run}/out/main/hangs"],
                "corpus": "{run}/out/main/queue"}, ...]}
+A copy's "cwd" is its working directory (default: "{scratch}").
 
 states (a run's state sums up its copies, e.g. "2 running, 1 found-crash,
 1 finding"):
@@ -1847,6 +1917,7 @@ def build_parser() -> argparse.ArgumentParser:
     kind.add_argument("--timeout", type=float, help="self-ending run (replay, merge, reproduction): kill limit in seconds")
     p.add_argument("--copies", type=int, help="run N copies of the command (default 1)")
     p.add_argument("--env", action="append", metavar="K=V", help="environment variable for the command (repeatable)")
+    p.add_argument("--cwd", metavar="DIR", help="the command's working directory (default: the copy's scratch)")
     p.add_argument("--findings", action="append", metavar="DIR", help="where the command writes findings (repeatable; default {run}/artifacts/copy-{copy})")
     p.add_argument("--corpus", help="the command's output corpus directory (default {run}/corpus)")
     p.add_argument("--tree", action="append", help="a tree the run's binaries come from (repeatable; default: the repository)")
@@ -1874,6 +1945,11 @@ def build_parser() -> argparse.ArgumentParser:
     with_workspace(p)
     p.add_argument("id")
     p.set_defaults(func=cmd_stop)
+
+    p = sub.add_parser("next-id", help="print the next free run id <prefix>-<n>")
+    with_workspace(p)
+    p.add_argument("prefix", help="the run id without its -<n>, e.g. cov-png-read")
+    p.set_defaults(func=cmd_next_id)
 
     p = sub.add_parser("_supervise")
     with_workspace(p)

@@ -1,58 +1,88 @@
 # Running C/C++ fuzzers
 
-Every run goes through `launcher.py` (`fuzz-harness`'s runs.md). An
-agent's commands don't keep shell variables, so every command starts with
-`. .seclab/fuzz/env.sh; H=<harness>;`: the file sets `F` (the absolute
-path of `.seclab/fuzz`), `L` (`python3 $F/bin/launcher.py`) and the
-environment below. `{run}`, `{scratch}` and `{copy}` are filled in by the
-launcher. Commands need absolute paths. Build before the run and run the
-built binary directly; never `bazel run` through the launcher (Bazel's
-server and cache live in the real `HOME`).
+Every run goes through `launcher.py` (`fuzz-harness`'s runs.md explains `F`,
+`L` and placeholders like `{run}`), and every command starts with
+`. .seclab/fuzz/env.sh; H=<harness>;`. Build before the run, and run the
+built binary directly. Never `bazel run` through the launcher: Bazel's
+server and cache live in the real `HOME`.
 
 ## Settings to flags
 
 | Setting | libFuzzer | AFL++ | FuzzTest |
 |---|---|---|---|
 | `memory_mb` | `-rss_limit_mb=<m>` (single allocations get the same limit) | `-m <m>` without ASan; `-m none` with ASan, plus `max_allocation_size_mb=<m>` in `ASAN_OPTIONS` | `--rss_limit_mb=<m>` (macOS: `0`, `fuzztest.md`) |
-| `input_timeout_s` | `-timeout=<s>` | `-t <s × 1000>` (milliseconds) | `--time_limit_per_input=<s>s` |
+| `input_timeout_s` | `-timeout=<s>` | `AFL_HANG_TMOUT=<s × 1000>` (milliseconds); `-t`: `aflpp.md`, "Timeouts" | `--time_limit_per_input=<s>s` |
 | run time (the launcher's `--time`) | `-max_total_time=<s>` | `-V <s>` | `--fuzz_for=<s>s` |
 
-- If the run has no duration: leave the engine's time limit out; they run
-  until stopped.
-- If AFL++ runs ASan targets: it doesn't cap their total memory; count the
-  memory of the instances against the machine's.
+- If the run has no duration: leave out `--time` (a spec's `"time"`) and
+  the engine's time limit. The engines then run until stopped.
+- If AFL++ runs ASan targets: AFL++ doesn't cap their total memory, so
+  count the instances' memory against the machine's.
 
 ## Environment (`--env`)
 
-libFuzzer and FuzzTest: add this block, filled in, to
-`.seclab/fuzz/env.sh` below `F` and `L`; the commands below pass it with
-`--env`:
+For libFuzzer and FuzzTest, fill in this block and add it to
+`.seclab/fuzz/env.sh`, below `F` and `L`. The commands below pass its
+variables with `--env`:
 <!-- ci: c-env -->
 ```sh
-ASAN_OPTIONS=allocator_may_return_null=1:detect_leaks=<detect_leaks>:detect_stack_use_after_return=1:handle_abort=1:print_scariness=1:symbolize=1
+ASAN_OPTIONS=allocator_may_return_null=1:detect_leaks=<detect_leaks>:detect_stack_use_after_return=1:handle_abort=1:handle_segv=2:handle_sigbus=2:handle_sigtrap=1:print_scariness=1:symbolize=1
 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:print_summary=1:symbolize=1
 PATH=<llvm_bin>:$PATH
 RUN_PATH=<llvm_bin>:/usr/bin:/bin
 ```
-- `<detect_leaks>`: `1` on Linux, `0` on macOS, and `0` in a sandbox that
-  blocks `ptrace` (Codex's default sandbox), where LeakSanitizer stops with
-  "LeakSanitizer has encountered a fatal error". `<llvm_bin>`: the LLVM
-  `bin` directory, for `llvm-symbolizer` in runs and `llvm-profdata` and
-  `llvm-cov` in the shell (macOS: `/opt/homebrew/opt/llvm/bin`).
+- `<detect_leaks>`: `1`, but `0` on macOS when the harnesses run on
+  libFuzzer, which reports a false leak there (`SKILL.md`, "Pitfalls and
+  shortcuts to reject"). It's also `0` in a sandbox that blocks `ptrace`
+  (Codex's default sandbox): LeakSanitizer stops there with
+  "LeakSanitizer has encountered a fatal error".
+- `handle_segv=2:handle_sigbus=2` keep ASan's signal handlers, which
+  FuzzTest would replace. A `SEGV` would then show a wrong address, and a
+  stack overflow would look like a `SEGV`. If the project handles these
+  signals itself, as WebAssembly and JIT runtimes do, leave both out.
+- `handle_sigtrap=1` is for checks that fail with `__builtin_trap()`. On
+  ARM64, libFuzzer before LLVM 22 would otherwise end there without a
+  report or a crash file.
+- `<llvm_bin>`: the LLVM `bin` directory (`install.md`, "Check without
+  running project code"). Runs need it for `llvm-symbolizer`, and the
+  shell for `llvm-profdata` and `llvm-cov`.
 - The shell keeps its own `PATH` behind the LLVM directory, for build
-  tools (CMake, Ninja, Meson); runs get only `RUN_PATH`.
-- If a harness has LeakSanitizer suppressions (`fuzz-triage`): it also
-  gets `--env LSAN_OPTIONS=suppressions="$F/leaks/$H.supp"` (long runs: a
-  copy in the run directory). Reproductions run without it.
-- If the engine is AFL++: it parses unsymbolized reports itself and has its
-  own variables: the run-level `env` of the spec in `aflpp.md` next to this
-  file.
+  tools (CMake, Ninja, Meson). Runs get only `RUN_PATH`.
+- If a harness has LeakSanitizer suppressions (`fuzz-triage`): its
+  commands also get `--env LSAN_OPTIONS=suppressions="$F/leaks/$H.supp"`.
+  A long run passes a copy of the file in its run directory instead.
+  Reproductions run without the suppressions.
+- If the engine is AFL++: AFL++ parses unsymbolized reports itself and
+  has its own variables. They're in the run-level `env` of the spec in
+  `aflpp.md` next to this file.
+
+### Allocation limit
+
+If a harness has an allocation limit (`fuzz-triage`, "Blocking bugs"),
+each of its commands adds it right after loading `env.sh`:
+`ASAN_OPTIONS="$ASAN_OPTIONS:max_allocation_size_mb=<limit>"`.
+- `<limit>` is an eighth of `memory_mb`, e.g. 256 for 2048, so that
+  several allocations below it still fit into `memory_mb` together.
+- Larger allocations return NULL. Only C++'s plain `new`, which the
+  standard containers use, ends the run instead.
+- Raise the limit, but keep it below `memory_mb`, if a valid seed needs
+  more or a plain `new` still ends the runs.
+- Reproduce oversized allocations without the limit, and the harness's
+  other findings with it.
+- A crash after a failed allocation is a bug of its own: the code doesn't
+  check for NULL.
+- In the reproducer of such a crash (`regression.md`) and in an AFL++ spec
+  (`aflpp.md`), set `max_allocation_size_mb=<limit>` and
+  `allocator_may_return_null=1` instead of the values there.
 
 ## Develop runs (gate, rounds)
 
-One libFuzzer process, writing new inputs into the persistent corpus.
-`<max_len>` is the harness's input cap (target file, Harness; `harness.md`
-next to this file); always pass it:
+A develop run is one libFuzzer process, which writes new inputs into the
+persistent corpus. `<max_len>` is the harness's input cap (target file,
+Harness; `harness.md` next to this file). Always pass it: without it,
+libFuzzer guesses `-max_len` from the corpus. A few imported 1 MiB files
+then make every input up to 1 MiB long, and small seeds cap inputs at
+4 KiB.
 
 <!-- ci: c-develop -->
 ```sh
@@ -63,19 +93,41 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
   -dict="$F/dict/$H.dict" "$F/corpus/$H"
 ```
 
-Unset, libFuzzer guesses `-max_len` from the corpus, so a few imported
-1 MiB files make every input up to 1 MiB long, and small seeds cap inputs
-at 4 KiB.
-
-- New inputs go into the first directory.
+- New inputs go into the first corpus directory.
+- If there are extra seed directories: they go after the first, and
+  libFuzzer only reads them.
 - The run stops at the first finding (`crash-*`, `leak-*`, `timeout-*`,
-  `oom-*`); the next round resumes from the corpus.
-- Status lines `#<n> NEW|REDUCE|pulse|DONE cov: <edges> ft: <features>
-  corp: <inputs>/<bytes> exec/s: <n> rss: <mb>`. Final statistics
-  (`-print_final_stats=1`): `stat::average_exec_per_sec`,
-  `stat::new_units_added`, `stat::peak_rss_mb`.
-- If there are extra seed directories: they go after the first; they're
-  only read.
+  `oom-*`). The next round resumes from the corpus.
+- Status lines read `#<n> NEW|REDUCE|pulse|DONE cov: <edges>
+  ft: <features> corp: <inputs>/<bytes> exec/s: <n> rss: <mb>`. The final
+  statistics (`-print_final_stats=1`) include
+  `stat::average_exec_per_sec`, `stat::new_units_added` and
+  `stat::peak_rss_mb`.
+
+## Seed replay
+
+Before the gate run (`fuzz-harness`'s gate.md, "Replay the seeds"),
+replay `$F/corpus/$H` on the `libfuzzer` ASan+UBSan build:
+
+<!-- ci: c-seed-replay -->
+```sh
+$L start --id seeds-$H-<n> --harness $H --timeout <timeout_s> \
+  --env ASAN_OPTIONS="$ASAN_OPTIONS" --env UBSAN_OPTIONS="$UBSAN_OPTIONS" --env PATH="$RUN_PATH" -- \
+  "$F/build/libfuzzer/<binary>" -merge=1 -rss_limit_mb=<memory_mb> -max_len=<max_len> \
+  -timeout=<input_timeout_s> -artifact_prefix="{run}/artifacts/copy-{copy}/" \
+  "{scratch}/out" "$F/corpus/$H"
+```
+
+- `-merge=1` into the empty `{scratch}/out` replays `$F/corpus/$H`
+  without changing it. It spawns one child when clean and continues past
+  ASan, UBSan, abort, OOM and timeout crashes, writing each crashing
+  input as a finding.
+- The replay exits 0 (`finished`) even after crashes: check the result
+  line's findings. A non-zero exit means startup or configuration failed.
+- LeakSanitizer runs only at child exit (writing no `leak-*` artifact),
+  so seed leaks appear in the log or in the gate run.
+- FuzzTest harnesses: see `fuzztest.md`, "Seed replay", next to this
+  file.
 
 ## Long runs
 
@@ -83,12 +135,18 @@ The engine depends on the system and the harness:
 
 | Long runs on | Engine |
 |---|---|
-| Linux, AFL++ installed | AFL++, the mix in `aflpp.md` next to this file |
-| macOS; Linux without AFL++; a harness with a libFuzzer custom mutator | libFuzzer, N copies |
+| Linux, except as below | AFL++, the mix in `aflpp.md` next to this file. If it's missing: `install.md`, "Install plan" |
+| macOS; Linux if the user declined AFL++ (`decisions.md`) or it can't be installed; a harness with a libFuzzer custom mutator | libFuzzer, N copies |
 | FuzzTest | N copies of the fuzz test (`fuzztest.md`) |
 
-**libFuzzer, N copies:** the run's own corpus first (where every copy
-writes and re-reads new inputs), the persistent corpus second (read only):
+`<tree>` is the run's worktree, and `<tree_build>` its
+`.seclab/fuzz/build` directory (`fuzz-campaign`). If the project builds
+only in-tree: `build.md`, "In-tree builds".
+
+**libFuzzer, N copies:** list the run's own corpus first and the
+persistent corpus second. Every copy writes new inputs into the run's
+corpus and re-reads them from there; the persistent corpus is only
+read.
 
 <!-- ci: c-long -->
 ```sh
@@ -102,26 +160,25 @@ for c in s["copies"][2::3]: c["command"].insert(1, "-use_value_profile=1")
 json.dump(s, open(sys.argv[1], "w"), indent=1)' "$F/runs/$H-long<n>/spec.json"
 ```
 
-`<tree>` is the run's worktree, and `<tree_build>` its `.seclab/fuzz/build`
-directory (`fuzz-campaign`).
-
-- Copies share inputs through libFuzzer's `-reload` (on by default, about
-  once a second), and each picks its own random seed (no `-seed`).
-- Every third copy gets `-use_value_profile=1` (the second command): it
-  rewards getting closer on comparisons, so those copies search
-  differently. The analysis merge keeps their inputs only where they add
-  coverage.
+- Copies share inputs through libFuzzer's `-reload`, which is on by
+  default and reloads about once a second. Each copy picks its own random
+  seed (no `-seed`).
+- Every third copy gets `-use_value_profile=1`, from the block's second
+  command. The flag rewards getting closer on comparisons, so those
+  copies search differently. The analysis merge keeps their inputs only
+  where they add coverage.
 - Each copy stops at its first finding; the others continue.
-- No `-fork` or `-jobs`: they share one scratch directory, and `-fork`'s
-  exit status differs between macOS and Linux.
-- If the run has no duration: drop `-max_total_time`.
+- No `-fork` or `-jobs`/`-workers`: they share one scratch directory,
+  write `fuzz-<n>.log` files, and `-fork`'s exit status differs between
+  macOS and Linux.
+- If the run has no duration: "Settings to flags", above.
 
 ## Merging a run's corpus back (analysis, `fuzz-campaign`)
 
-On the **current** libFuzzer ASan+UBSan build, into the merge run's own
-corpus, which then replaces the persistent corpus (`fuzz-campaign`).
-`-set_cover_merge=1` keeps the same features in fewer inputs than
-`-merge=1`:
+Merge on the **current** libFuzzer ASan+UBSan build, into the merge run's
+own corpus. That corpus then replaces the persistent corpus
+(`fuzz-campaign`). `-set_cover_merge=1` keeps the same features in fewer
+inputs than `-merge=1`:
 
 <!-- ci: c-merge -->
 ```sh
@@ -134,10 +191,11 @@ $L start --id merge-$H-<n> --harness $H --timeout <timeout_s> \
 
 - A crashing input is recorded as a finding and left out of the result.
 - The merge exits 0 even after crashes: read the result line's findings.
-- If there's no long run (minimizing the persistent corpus alone): the
-  same command, without the long run's directory.
-- If the long run was AFL++: list every instance's queue instead of its
-  `corpus`. The ASan build catches inputs that crash only under ASan:
+- If there's no long run (minimizing the persistent corpus alone): use
+  the same command, without the long run's directory.
+- If the long run was AFL++: list every instance's queue instead of the
+  long run's `corpus`. The ASan build catches inputs that crash only
+  under ASan:
   <!-- ci: aflpp-merge -->
   ```sh
   $L start --id merge-$H-<n> --harness $H --timeout <timeout_s> \
@@ -153,5 +211,5 @@ $L start --id merge-$H-<n> --harness $H --timeout <timeout_s> \
 ```sh
 $L status <id>                                          # states, findings, status lines
 tail -n 3 .seclab/fuzz/runs/<id>/copy-0/log             # libFuzzer status
-afl-whatsup -s .seclab/fuzz/runs/<id>/out               # AFL++ summary while it runs
+<aflpp_bin>/afl-whatsup -s .seclab/fuzz/runs/<id>/out   # AFL++ summary while it runs
 ```

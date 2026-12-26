@@ -1,0 +1,20 @@
+INFO: Using generated seed: 875413867
+INFO: using inputs from: in-a
+Dictionary: 4 entries
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 875413867
+INFO: Loaded 1 modules   (512 inline 8-bit counters): 512 [0x76b9800000, 0x76b9800200), 
+INFO: Loaded 1 PC tables (512 PCs): 512 [0x76b9174000,0x76b9176000), 
+unused_arg0_report_a_bug_if_you_see_this: Running 1 inputs 1 time(s) each.
+Running: in-a
+==62684== Uncaught Exception: Error: PROPERTY: round-trip: json output differs
+length 2
+length 2
+    at fail (/work/toy/fuzz/prop.js:2:9)
+    at module.exports.fuzz (/work/toy/fuzz/prop.js:7:26)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+Executed in-a in 0 ms
+***
+*** NOTE: fuzzing was not performed, you have only
+***       executed the target code on a fixed set of inputs.
+***

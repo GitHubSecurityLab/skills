@@ -1,0 +1,20 @@
+INFO: Using generated seed: 1031821073
+INFO: using inputs from: in-b
+Dictionary: 4 entries
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 1031821073
+INFO: Loaded 1 modules   (512 inline 8-bit counters): 512 [0x7903544000, 0x7903544200), 
+INFO: Loaded 1 PC tables (512 PCs): 512 [0x79032dc000,0x79032de000), 
+unused_arg0_report_a_bug_if_you_see_this: Running 1 inputs 1 time(s) each.
+Running: in-b
+==62685== Uncaught Exception: Error: PROPERTY: round-trip: yaml output does not parse
+length 4
+length 4
+    at fail (/work/toy/fuzz/prop.js:2:9)
+    at module.exports.fuzz (/work/toy/fuzz/prop.js:8:26)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+Executed in-b in 0 ms
+***
+*** NOTE: fuzzing was not performed, you have only
+***       executed the target code on a fixed set of inputs.
+***

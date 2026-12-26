@@ -17,7 +17,7 @@ Fill every field; write "unknown" rather than guessing.
 - **Component:** <file/function>
 
 ## Severity
-- **CVSS 3.1:** `CVSS:3.1/AV:_/AC:_/PR:_/UI:_/S:_/C:_/I:_/A:_` (score <x.y>)
+- **CVSS 3.1:** `CVSS:3.1/AV:_/AC:_/PR:_/UI:_/S:_/C:_/I:_/A:_` (score <x.y>, <rating>)
   - AV: <why> · AC: <why> · PR: <why> · UI: <why> · S: <why> · C/I/A: <why>
 - **CWE:** CWE-<id> <name>
 
@@ -31,8 +31,7 @@ checks don't stop it; link code as path:line at the tested commit>
 3. Expected output: <the key lines of the sanitizer report or the failed check>
 
 Attached: the reproducer `<path>` (calls the project's API directly; no
-fuzzer needed), and for reference the fuzzer input `<input file>` (hex:
-`<short hex>` or base64 below) and the harness `<path>`.
+fuzzer needed).
 
 ## Impact
 <who is affected in which deployment; what an attacker can do; limits>

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Find corpus inputs that reach a given source line.
 
-The starting point for directed inputs: replay chosen subsets of a corpus in
+The starting point for targeted inputs: replay chosen subsets of a corpus in
 the coverage build, read the line's hit count from the exported lcov, and
 narrow down to the smallest input that reaches it.
 
     reach.py --harness <h> --corpus <dir> [--corpus <dir>]... --file F --line L
-             --replay '<command>' --export '<command>' [--env K=V]... [--max 3]
-             [--ok-exit 0] [--timeout <s>] [--skip-cpu-check]
+             --replay '<command>' --export '<command>' [--env K=V]...
+             [--cwd <dir>] [--max 3] [--ok-exit 0] [--timeout <s>]
+             [--skip-cpu-check]
 
 Like launcher.py, it never decides what to run: the replay and export
 commands come from the language skill. It fills these placeholders:
@@ -17,10 +18,9 @@ commands come from the language skill. It fills these placeholders:
   as separate arguments) or {names} (Jest: their escaped names joined as
   n1|n2), and {out} (a fresh directory for raw coverage data, also in
   --env values);
-- export: {out}, {lcov} (the lcov file to write) and {scratch} (the replay
-  step's working directory, for coverage.py --sf-base). It reads files
-  only, so it runs in this shell's environment, not with --env: the
-  shell's PATH finds llvm-profdata, java and python3.
+- export: {out} and {lcov} (the lcov file to write). It reads files only,
+  so it runs in this shell's environment, not with --env: the shell's PATH
+  finds llvm-profdata, java and python3.
 
 Each replay runs as a self-ending launcher run (reach-<h>-<n>-<step>);
 findings it records (an input that crashes) stay in its artifacts/ and are
@@ -28,18 +28,18 @@ printed. Python 3.9+ standard library only.
 """
 
 import argparse
-import contextlib
 import filecmp
 import hashlib
 import importlib.util
-import io
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 
 EXIT_USAGE = 2
 EXIT_INVALID = 3
@@ -84,7 +84,8 @@ _LAUNCHER = []
 
 
 def launcher():
-    """launcher.py from the same directory, loaded once and run in-process."""
+    """launcher.py from the same directory, loaded once for next_run_id and
+    scrubbed_environ."""
     if not _LAUNCHER:
         path = os.path.join(HERE, "launcher.py")
         if not os.path.exists(path):
@@ -98,18 +99,58 @@ def launcher():
 
 
 def run_launcher(argv: list) -> tuple:
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = launcher().main(argv)
-    return code, out.getvalue(), err.getvalue()
+    """Run launcher.py in a scrubbed child process so replays' parent has no
+    caller secrets while this process keeps the caller's shell environment
+    for --export."""
+    mod = launcher()
+    proc = None
+    stopped = False
 
+    def stop_child() -> None:
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.send_signal(signal.SIGTERM)
+            except OSError:
+                pass
 
-def next_search_id(workspace: str, harness: str) -> str:
-    runs = os.path.join(workspace, "runs")
-    taken = set(os.listdir(runs)) if os.path.isdir(runs) else set()
-    pattern = re.compile(r"^reach-%s-(\d+)(-|$)" % re.escape(harness))
-    numbers = [int(m.group(1)) for m in (pattern.match(name) for name in taken) if m]
-    return "reach-%s-%d" % (harness, max(numbers, default=0) + 1)
+    def forward(_signum, _frame) -> None:
+        nonlocal stopped
+        stopped = True
+        stop_child()
+
+    saved = {}
+    if threading.current_thread() is threading.main_thread():
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            if signal.getsignal(sig) != signal.SIG_IGN:
+                saved[sig] = signal.signal(sig, forward)
+    try:
+        if stopped:
+            return 1, "", "", True
+        proc = subprocess.Popen(
+            [sys.executable, mod.__file__] + list(argv),
+            env=mod.scrubbed_environ(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if stopped:
+            stop_child()
+        stdout, stderr = proc.communicate()
+    finally:
+        if proc is not None and proc.poll() is None:
+            stop_child()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.SubprocessError:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+                proc.wait()
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
+    return proc.returncode, stdout, stderr, stopped
 
 
 # --------------------------------------------------------------------------
@@ -288,8 +329,12 @@ class Searcher:
             cmd.append("--skip-cpu-check")
         for item in self.args.env or []:
             cmd += ["--env", fill(item, values)]
+        if self.args.cwd:
+            cmd += ["--cwd", self.args.cwd]
         cmd += ["--"] + argv
-        _code, stdout, stderr = run_launcher(cmd)
+        _code, stdout, stderr, stopped = run_launcher(cmd)
+        if stopped:
+            raise ReachError("step %s was stopped (Ctrl-C or launcher.py stop): the search ends here" % run_id)
         meta = read_meta(rdir)
         if not meta.get("copies"):
             # the launcher refused to start (usage error or CPU check)
@@ -306,8 +351,7 @@ class Searcher:
                    os.path.join(rdir, "copy-0", "log"), self.crash_hint(rdir, copy, batch))
             )
         self.report(rdir, copy, batch)
-        scratch = os.path.realpath(os.path.join(rdir, "copy-0", "work"))
-        export = [fill(arg, dict(values, scratch=scratch)) for arg in self.export]
+        export = [fill(arg, values) for arg in self.export]
         try:
             exported = subprocess.run(export, capture_output=True, text=True, cwd=self.root, timeout=self.args.timeout)
         except subprocess.TimeoutExpired:
@@ -342,9 +386,8 @@ class Searcher:
 
     def report(self, rdir: str, copy: dict, batch: list) -> None:
         """A valid step can have findings too (libFuzzer's -merge=1 goes on
-        past a crashing input), or an allowed failing exit (Jest, and Jazzer
-        with --keep_going=1, after an input throws): say so once, for
-        fuzz-triage."""
+        past a crashing input), or an allowed failing exit (Jest, after an
+        input fails): say so once, for fuzz-triage."""
         for finding in copy.get("new_findings") or []:
             path = os.path.join(rdir, finding["path"])
             try:
@@ -449,8 +492,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--file", required=True, help="source file, relative to the repository root")
     parser.add_argument("--line", type=int, required=True)
     parser.add_argument("--replay", required=True, help="replay command with {dir}, {files} or {names}, and {out}")
-    parser.add_argument("--export", required=True, help="export command writing {lcov} (may use {out}, {scratch})")
+    parser.add_argument("--export", required=True, help="export command writing {lcov} (may use {out})")
     parser.add_argument("--env", action="append", help="K=V for the replay (repeatable; {out} and {dir} are filled)")
+    parser.add_argument("--cwd", metavar="DIR", help="the replay's working directory (default: its scratch)")
     parser.add_argument("--max", type=int, default=3, help="inputs to report (default 3)")
     parser.add_argument("--ok-exit", default="0", help="exit codes of a valid replay, e.g. 0,1 for Jest")
     parser.add_argument("--timeout", type=int, default=600, help="kill limit per step, and for each export, in seconds (default 600)")
@@ -463,7 +507,7 @@ def main(argv=None) -> int:
     workspace = os.path.abspath(args.workspace or default_workspace())
     root = os.path.abspath(args.root or default_root(workspace))
     try:
-        searcher = Searcher(args, workspace, root, next_search_id(workspace, args.harness))
+        searcher = Searcher(args, workspace, root, launcher().next_run_id(workspace, "reach-" + args.harness))
         candidates = collect_candidates(args.corpus, searcher.mode == "names")
         if not candidates:
             say("no candidates: the corpus directories hold no non-empty inputs")
@@ -478,6 +522,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    # The replays' parent is this process: keep only what the launcher keeps.
-    launcher().reexec_scrubbed(__file__, sys.argv[1:])
     sys.exit(main())

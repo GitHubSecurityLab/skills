@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
 """Coverage helper for fuzzing campaigns.
 
-Reads lcov tracefiles (from llvm-cov, from Jazzer.js/Istanbul, or converted
-from JaCoCo XML) and prints compact Markdown that an agent can act on.
+Reads lcov tracefiles (from llvm-cov, or converted from JaCoCo XML) and
+Istanbul's JSON reports (from Jazzer.js), and prints compact Markdown that an
+agent can act on.
 
 Commands:
   from-jacoco   convert a JaCoCo XML report to lcov (tagged as JaCoCo-derived:
-                its branch identities are invented per line, so several such
-                files are never combined; merge the .exec files instead)
-  merge         combine several lcov files
+                its branch identities are invented per line)
+  merge         convert JavaScript reports to lcov and combine them; with
+                --unloaded, also count the files that no harness loads (needs
+                Node.js); for C/C++ and Java, combine the profiles or .exec
+                files instead
   summary       branch/line/function coverage, optionally limited to scope
-                files and compared with a previous snapshot
+                files and compared with a previous snapshot of the same code;
+                without a scope, it lists only files with covered lines
+  project       line coverage of the production code; no percentage if part
+                of it wasn't measured
   gaps          functions with branches never taken, ranked
   show          source of one file annotated with hit counts (one function,
                 or a line range for functions the data doesn't name)
-  overlap       branches and lines only one of two snapshots covers; --counts compares hit counts
+  overlap       branches and lines that only one of two snapshots of the same
+                code covers; --counts compares hit counts
                 (JaCoCo-derived input needs --union, the merged report)
   sites         reached / not reached for each sink line in a TSV file
 
@@ -26,6 +33,8 @@ from __future__ import annotations
 import argparse
 import bisect
 import csv
+import fnmatch
+import json
 import os
 import re
 import shutil
@@ -101,9 +110,14 @@ class FileCov:
             return hit, len(self.lines)
         return self.fallback.get("LH", 0), self.fallback.get("LF", 0)
 
+    @property
+    def native(self) -> bool:
+        """C or C++: all but JavaScript and Java, because headers can have any name."""
+        return self.origin != "jacoco" and not JAVASCRIPT.search(self.path)
+
     def function_counts(self) -> tuple:
         if self.functions:
-            if self.origin != "jacoco" and NATIVE_SOURCE.search(self.path):
+            if self.native:
                 # llvm lists template instantiations, and a static inline
                 # function per translation unit, all at one start line.
                 spans: dict = {}
@@ -116,7 +130,7 @@ class FileCov:
         return self.fallback.get("FNH", 0), self.fallback.get("FNF", 0)
 
 
-NATIVE_SOURCE = re.compile(r"\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|h\+\+|inc|inl|ipp|tcc|m|mm)$", re.I)
+JAVASCRIPT = re.compile(r"\.[cm]?[jt]sx?$", re.I)
 
 
 def _int(text: str) -> int:
@@ -206,6 +220,29 @@ def _parse_record(cov: FileCov, tag: str, value: str, fnl: dict) -> None:
         cov.fallback[tag] = cov.fallback.get(tag, 0) + _int(value)
 
 
+def parse_istanbul(report: dict) -> dict:
+    """Turn Istanbul's coverage-final.json into {source path: FileCov}. Its
+    lcov report has the same counts, but not where a function ends. Code that
+    a Babel plugin generated, such as React's compiler, may have no position."""
+    files: dict = {}
+    for source, data in report.items():
+        cov = files[source] = FileCov(source)
+        for key, statement in data["statementMap"].items():
+            line = statement["start"]["line"]
+            cov.lines[line] = max(cov.lines.get(line, 0), data["s"][key])
+        for key, function in data["fnMap"].items():
+            name, start = function["name"], function["decl"]["start"].get("line")
+            if name in cov.functions:  # another function of that name, e.g. in another scope
+                name += "@%s" % start
+            cov.add_function(name, start, function["loc"]["end"].get("line"), data["f"][key])
+        for key, branch in data["branchMap"].items():
+            line = branch["loc"]["start"].get("line")
+            if line:
+                for index, hits in enumerate(data["b"][key]):
+                    cov.add_branch((line, key, str(index)), hits)
+    return files
+
+
 class UsageError(Exception):
     """A request the data can't answer correctly; reported without a traceback."""
 
@@ -217,33 +254,23 @@ def is_jacoco(files: dict) -> bool:
     return any(cov.origin == "jacoco" for cov in files.values())
 
 
-def load_many(paths: list, sf_base=None) -> dict:
-    """Parse and merge lcov files. With sf_base, relative SF: paths (Istanbul
-    writes them relative to the replay's working directory) are resolved
-    against it, textually, so this works after the directory is deleted."""
-    merged: dict = {}
-    jacoco_inputs = []
-    base = _real(sf_base) if sf_base else None
-    for path in paths:
+def load(path: str, root=None) -> dict:
+    """Read one report into {source path: FileCov}. With root, the paths are
+    relative to it, however the report spells them."""
+    if path.endswith(".json"):
+        with open(path, encoding="utf-8") as handle:
+            files = parse_istanbul(json.load(handle))
+    else:
         files = parse_lcov(path)
-        if is_jacoco(files):
-            jacoco_inputs.append(path)
-        for name, cov in files.items():
-            if base and not os.path.isabs(name):
-                name = _norm(os.path.join(base, name))
-                cov.path = name
-            if name in merged:
-                merged[name].merge(cov)
-            else:
-                merged[name] = cov
-    if len(jacoco_inputs) > 1:
-        raise UsageError(
-            "several JaCoCo-derived lcov files (%s): JaCoCo reports only counts per "
-            "line, so combining them double-counts or misses branches. Merge the "
-            ".exec files with `jacococli merge` and convert the merged report instead."
-            % ", ".join(jacoco_inputs)
-        )
-    return merged
+    mapper = PathMapper(root)
+    found: dict = {}
+    for name, cov in files.items():
+        cov.path = mapper.display(name)
+        if cov.path in found:
+            found[cov.path].merge(cov)
+        else:
+            found[cov.path] = cov
+    return found
 
 
 def write_lcov(files: dict, out) -> None:
@@ -272,8 +299,10 @@ def write_lcov(files: dict, out) -> None:
             hits = cov.branches[key]
             taken = "-" if hits is None else str(hits)
             out.write("BRDA:%d,%s,%s,%s\n" % (key[0], key[1], key[2], taken))
-        br_hit, br_total = cov.branch_counts()
-        out.write("BRF:%d\nBRH:%d\n" % (br_total, br_hit))
+        # Don't turn missing branch data into an explicit zero-branch count.
+        if cov.branches or "BRF" in cov.fallback or cov.origin == "jacoco":
+            br_hit, br_total = cov.branch_counts()
+            out.write("BRF:%d\nBRH:%d\n" % (br_total, br_hit))
         ln_hit, ln_total = cov.line_counts()
         out.write("LF:%d\nLH:%d\n" % (ln_total, ln_hit))
         out.write("end_of_record\n")
@@ -306,7 +335,7 @@ class PathMapper:
                 return "."
             if norm.startswith(root + "/"):
                 return norm[len(root) + 1 :]
-        if os.path.isabs(norm):
+        if self.roots and os.path.isabs(norm):
             real = _real(norm)
             for root in self.roots:
                 if real.startswith(root + "/"):
@@ -315,14 +344,14 @@ class PathMapper:
 
 
 def load_scope(paths) -> list:
-    entries = []
+    entries = {}
     for path in paths or []:
         with open(path, encoding="utf-8") as handle:
             for raw in handle:
                 entry = raw.split("#", 1)[0].strip()
-                if entry and entry not in entries:
-                    entries.append(entry)
-    return entries
+                if entry:
+                    entries[entry] = None
+    return list(entries)
 
 
 def _entry_matches(display: str, entry: str) -> bool:
@@ -340,35 +369,38 @@ def _entry_matches(display: str, entry: str) -> bool:
     return display == entry
 
 
-def _suffix_matches(display: str, entry: str) -> bool:
-    """Looser match for naming one file on the command line (`show --file`)."""
-    entry = _norm(entry)
-    if entry.startswith("./"):
-        entry = entry[2:]
-    return display == entry or display.endswith("/" + entry)
+def _named_files(files: dict, name: str) -> list:
+    """The files that `show --file` can mean: the one at exactly that path,
+    else every one whose path ends with it."""
+    name = _norm(name)
+    return [name] if name in files else [path for path in files if path.endswith("/" + name)]
 
 
-def filter_scope(files: dict, mapper: PathMapper, scope: list) -> tuple:
+def _left_out(display: str, scope: list) -> bool:
+    """Scope entries that start with '!' leave files out: `!src/test/` a
+    directory, `!*_test.cc` every path the pattern matches. '*' also matches
+    '/', and '**/' zero or more directories."""
+    patterns = [_norm(entry[1:]) for entry in scope if entry.startswith("!")]
+    for pattern in patterns:  # also those added here, for patterns with several "**/"
+        parts = pattern.split("/")
+        patterns += ["/".join(parts[:i] + parts[i + 1 :]) for i, part in enumerate(parts) if part == "**"]
+    return any(fnmatch.fnmatchcase(display, p) or fnmatch.fnmatchcase(display, p + "/*") for p in patterns)
+
+
+def filter_scope(files: dict, scope: list) -> tuple:
     """Return ({display: FileCov} in scope, [scope entries with no data])."""
-    shown = {}
-    for name, cov in files.items():
-        display = mapper.display(name)
-        if display in shown:
-            shown[display].merge(cov)
-        else:
-            copy = FileCov(display)
-            copy.merge(cov)
-            shown[display] = copy
     if not scope:
-        return shown, []
+        return files, []
     selected = {}
     unmatched = []
     for entry in scope:
-        hits = [d for d in shown if _entry_matches(d, entry)]
+        if entry.startswith("!"):
+            continue
+        hits = [d for d in files if _entry_matches(d, entry) and not _left_out(d, scope)]
         if not hits:
             unmatched.append(entry)
         for display in hits:
-            selected[display] = shown[display]
+            selected[display] = files[display]
     return selected, unmatched
 
 
@@ -430,7 +462,7 @@ def _demangler():
 
 
 # llvm-cov names functions with internal linkage (static) "<file>:<name>".
-FILE_PREFIX = re.compile(r"^[^:\s]+\.\w+:(?!:)")
+FILE_PREFIX = re.compile(r"^[^:\s]+\.[\w+]+:(?!:)")
 
 
 def demangle(names: list) -> dict:
@@ -464,41 +496,155 @@ def demangle(names: list) -> dict:
 # Commands
 
 
-def _load(args, paths: list) -> dict:
-    return load_many(paths, getattr(args, "sf_base", None))
+def _same_code(a: FileCov, b: FileCov) -> bool:
+    """Whether two snapshots have the same lines and branches. Functions don't
+    count: older JS reports lack their ends, and list two of the same name
+    only once."""
+    return a.lines.keys() == b.lines.keys() and a.branches.keys() == b.branches.keys()
+
+
+def _same_build(a: FileCov, b: FileCov) -> bool:
+    """Whether two reports of a file can come from one build.
+
+    In C and C++, their lines can differ even then: each harness uses other
+    templates, inline functions and macros. But a function that both ran has
+    to start at the same line. Others don't count, because llvm-cov can list
+    a function at another line until it runs. So an edit goes unnoticed if no
+    function that both ran starts below it."""
+    if not a.native:
+        return _same_code(a, b)
+    for name in a.functions.keys() & b.functions.keys():
+        (start_a, _, hits_a), (start_b, _, hits_b) = a.functions[name], b.functions[name]
+        if hits_a and hits_b and start_a != start_b:
+            return False
+    return True
+
+
+def _require_same_code(before: dict, files: dict, report: str) -> None:
+    """Stop unless this report is of the same code as those before it."""
+    different = sorted(name for name in before.keys() & files.keys() if not _same_build(before[name], files[name]))
+    if different:
+        more = " and %d more" % (len(different) - 5) if len(different) > 5 else ""
+        raise UsageError(
+            "different code in %s%s: %s doesn't match the rest. Replay every harness's corpus on the current code, "
+            "and export again." % (", ".join(different[:5]), more, report)
+        )
+
+
+def _listed_files(scope: list, root: str) -> list:
+    """The JavaScript files that a project scope lists, without dependencies."""
+    files = []
+    for entry in scope:
+        if entry.startswith("!"):
+            continue
+        if not entry.endswith("/"):
+            files.append(_norm(entry))
+            continue
+        for directory, subdirectories, names in os.walk(os.path.join(root, entry)):
+            subdirectories[:] = [name for name in subdirectories if name != "node_modules"]
+            paths = [os.path.join(directory, name) for name in names if name.endswith((".js", ".cjs", ".mjs"))]
+            files += [_norm(os.path.relpath(path, root)) for path in paths]
+    return [path for path in files if not _left_out(path, scope)]
+
+
+# Prints Istanbul's report of the files listed on stdin, without running them.
+# It takes Jazzer.js's Istanbul, so that both count the same lines and branches.
+INSTRUMENT = """
+const { readFileSync } = require("fs"), { createRequire } = require("module"), report = {};
+const istanbul = ["@jazzer.js/core", "@jazzer.js/instrumentor", "istanbul-lib-instrument"]
+  .reduce((from, name) => createRequire(from).resolve(name), process.argv[1] + "/package.json");
+const instrumenter = require(istanbul).createInstrumenter({ esModules: true });
+for (const file of JSON.parse(readFileSync(0, "utf8"))) {
+  try {
+    instrumenter.instrumentSync(readFileSync(file, "utf8"), file);
+    report[file] = instrumenter.lastFileCoverage();
+  } catch (error) {
+    console.error(`not counted: ${file}: ${error.message.split("\\n")[0]}`);
+  }
+}
+console.log(JSON.stringify(report));
+"""
+
+
+def _uncovered(scope_file: str, root: str, package: str) -> dict:
+    """The JavaScript files that a project scope lists, all with zero hits."""
+    files = _listed_files(load_scope([scope_file]), root)
+    node = subprocess.run(
+        ["node", "-e", INSTRUMENT, package],
+        cwd=root,
+        input=json.dumps(files),
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+    )
+    if node.returncode:
+        raise UsageError("Istanbul didn't run (see above). Is Jazzer.js installed in %s?" % package)
+    return parse_istanbul(json.loads(node.stdout))
 
 
 def cmd_merge(args) -> int:
-    files = _load(args, args.lcov)
-    if args.root:
-        mapper = PathMapper(args.root)
-        renamed: dict = {}
+    merged: dict = {}
+    if args.unloaded:
+        args.root = args.root or os.curdir
+        merged = _uncovered(args.unloaded, args.root, os.path.abspath(args.package or args.root))
+    for report in args.reports:
+        files = load(report, args.root)
+        if files and not any(JAVASCRIPT.search(name) for name in files):
+            raise UsageError(
+                "%s isn't a JavaScript report, and only those can be merged here. For C/C++, merge the profiles and "
+                "export once (fuzz-c-cpp's coverage.md, \"Combining harnesses\"). For Java, merge the .exec files and "
+                "convert the result (fuzz-java's coverage.md, \"Combining Java coverage\")." % report
+            )
+        _require_same_code(merged, files, report)
         for name, cov in files.items():
-            name = mapper.display(name)
-            cov.path = name
-            if name in renamed:
-                renamed[name].merge(cov)
-            else:
-                renamed[name] = cov
-        files = renamed
+            merged.setdefault(name, FileCov(name)).merge(cov)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as out:
-            write_lcov(files, out)
+            write_lcov(merged, out)
     else:
-        write_lcov(files, sys.stdout)
+        write_lcov(merged, sys.stdout)
     return 0
 
 
+def cmd_project(args) -> int:
+    scope = load_scope([args.scope])
+    entries = [entry for entry in scope if not entry.startswith("!")]
+    if not entries or "." in map(_norm, entries):
+        raise UsageError("project scope must list the production files and directories, not the whole repository")
+    # A file record without lines isn't a measurement. Except in JavaScript, where a file may only re-export others.
+    measured = {name: cov for name, cov in load(args.lcov, args.root).items() if cov.lines or JAVASCRIPT.search(name)}
+    files, missing = filter_scope(measured, scope)
+    print("## Project coverage (%d files)" % len(files))
+    print()
+    if missing:
+        names = ", ".join(missing[:5]) + (", ..." if len(missing) > 5 else "")
+        print("- **Lines:** incomplete (no data for %d of %d scope entries: %s)" % (len(missing), len(entries), names))
+    else:
+        print("- **Lines:**", _ratio(*_totals(files)["ln"]))
+    return 0
+
+
+def _ran(files: dict) -> set:
+    """The names of the functions that ran."""
+    return {name for cov in files.values() for name, (_start, _end, hits) in cov.functions.items() if hits}
+
+
 def cmd_summary(args) -> int:
-    mapper = PathMapper(args.root)
     scope = load_scope(args.scope)
-    files, unmatched = filter_scope(_load(args, args.lcov), mapper, scope)
-    prev_files = {}
-    if args.prev:
-        prev_files, _ = filter_scope(_load(args, [args.prev]), mapper, scope)
+    report = load(args.lcov, args.root)
+    prev_report = load(args.prev, args.root) if args.prev else {}
+    files, unmatched = filter_scope(report, scope)
+    prev_files, _ = filter_scope(prev_report, scope)
+    # Before LLVM 22, llvm-cov leaves out some functions until they run. So if other functions
+    # ran, two reports of one build can have other lines and branches.
+    same = _same_code if _ran(report) == _ran(prev_report) else _same_build
+    differs = sorted(d for d in set(files) & set(prev_files) if not same(files[d], prev_files[d]))
+    # A file only the new snapshot has counts as reached (JS loads files lazily); one only the
+    # previous snapshot has would drop its coverage from the totals.
+    gone = sorted(set(prev_files) - set(files))
+    compare = bool(args.prev) and not differs and not gone
 
     totals = _totals(files)
-    prev_totals = _totals(prev_files) if args.prev else None
+    prev_totals = _totals(prev_files) if compare else None
     label = "%d files in scope" % len(files) if scope else "%d files" % len(files)
     if unmatched:
         label += "; incomplete"
@@ -521,6 +667,22 @@ def cmd_summary(args) -> int:
             % (len(unmatched), ", ".join(unmatched)),
             file=sys.stderr,
         )
+    if differs:
+        print(
+            "**Different code:** %d %s other lines or branches than the previous snapshot (%s): "
+            "they come from different builds, so there's no change; this snapshot is a new baseline"
+            % (len(differs), "file has" if len(differs) == 1 else "files have", ", ".join(differs))
+        )
+        print()
+        print("warning: different code than the previous snapshot: %s" % ", ".join(differs), file=sys.stderr)
+    if gone:
+        print(
+            "**Missing:** %d %s of the previous snapshot %s no data in this one (%s): the totals don't compare, "
+            "so there's no change; this snapshot is a new baseline"
+            % (len(gone), "file" if len(gone) == 1 else "files", "has" if len(gone) == 1 else "have", ", ".join(gone))
+        )
+        print()
+        print("warning: files missing since the previous snapshot: %s" % ", ".join(gone), file=sys.stderr)
     for key, name in (("br", "Branches"), ("ln", "Lines"), ("fn", "Functions")):
         hit, total = totals[key]
         text = "- **%s:** %s" % (name, _ratio(hit, total))
@@ -532,12 +694,16 @@ def cmd_summary(args) -> int:
                 text += "; change %+.2f points (%+d covered)" % (delta, hit - p_hit)
         print(text)
     rows = []
+    unreached = 0
     for display, cov in files.items():
         br_hit, br_total = cov.branch_counts()
         ln_hit, ln_total = cov.line_counts()
         fn_hit, fn_total = cov.function_counts()
+        if not scope and not ln_hit:
+            unreached += 1
+            continue
         change = ""
-        if args.prev:
+        if compare:
             prev = prev_files.get(display)
             if prev is None:
                 change = "new"
@@ -557,116 +723,43 @@ def cmd_summary(args) -> int:
         )
     rows.sort(key=lambda row: (-row[0], row[1]))
     print()
-    if args.prev:
+    if compare:
         print("| File | Branches | Change (points) | Lines | Functions |")
         print("|---|---|---|---|---|")
     else:
         print("| File | Branches | Lines | Functions |")
         print("|---|---|---|---|")
     for row in rows[: args.top]:
-        if args.prev:
+        if compare:
             print("| %s | %s | %s | %s | %s |" % (row[1], row[2], row[3], row[4], row[5]))
         else:
             print("| %s | %s | %s | %s |" % (row[1], row[2], row[4], row[5]))
     if len(rows) > args.top:
         print()
         print("(%d more files not shown; use --top)" % (len(rows) - args.top))
+    if unreached:
+        print()
+        print("(%d files without covered lines not shown)" % unreached)
     return 0
 
 
-# Functions a compiler or coverage tool names for a callback or lambda,
-# often inside another function: Istanbul's "(anonymous_<n>)" (also class
-# and object methods), JaCoCo's "lambda$<method>$<n>", clang's "$_<n>" and
-# "Ul...E_" (mangled lambdas).
-SYNTHETIC = re.compile(r"\(anonymous_\d+\)|lambda\$|\$_\d+|Ul\w*?E\d*_|\{lambda|<lambda")
+# Functions whose lines count for the named function around them: Istanbul's
+# "(anonymous_<n>)" (callbacks, but also class and object methods), JaCoCo's
+# "lambda$<method>$<n>" ("static" is a static initializer, not a method), and
+# clang's "_ZZ<function>E..." (lambdas and methods of classes in a function).
+SYNTHETIC = re.compile(r"\(anonymous_\d+\)|lambda\$(?!static\$)|(?:^|:)_ZZ")
+# What marks a function as inside another one, once per level in JaCoCo's names:
+# "Foo.lambda$run$0" (a lambda) and "Foo$1.run" (an anonymous or local class).
+NESTED = re.compile(r"\$\d|(?:^|:)_ZZ")
 
 
-def _next_code(text: list, number: int, comment: bool) -> str:
-    """The first character of code after line `number` of `text`, past blank
-    lines and comments (`comment`: line `number` ends inside one)."""
-    for line in text[number:]:
-        rest = line.strip()
-        while rest:
-            if comment:
-                end = rest.find("*/")
-                rest, comment = (rest[end + 2 :].lstrip(), False) if end >= 0 else ("", True)
-            elif rest.startswith("//"):
-                rest = ""
-            elif rest.startswith("/*"):
-                rest, comment = rest[2:], True
-            else:
-                return rest[0]
-    return ""
-
-
-def _closing_line(text: list, start: int, last: int) -> int:
-    """The line where a function that starts on line `start` of `text` (the
-    source's lines) closes: the first line at whose end every bracket opened
-    since the start of `start` is closed (strings and comments skipped),
-    unless its header goes on and its body's brace hasn't opened yet. A
-    header goes on after a line that ends in `,`, `:` or `=>`, and before
-    one whose code starts with `{`, `:` or `,` (blank and comment lines
-    skipped). The body's brace is one outside any bracket: llvm's FN for a
-    constructor is its initializer list, whose `v{c}`, `v{{c}}` or `p({c})`
-    isn't the body, nor is a JS parameter's `({ a })`. last + 1 if it's
-    still open at line `last`; `start` if the source can't be the one the
-    coverage is for."""
-    depth, quote, comment, opened = 0, None, False, False
-    for number in range(start, last + 1):
-        if number > len(text):
-            return start
-        line = text[number - 1]
-        i, code = 0, -1
-        while i < len(line):
-            char = line[i]
-            if comment:
-                if line.startswith("*/", i):
-                    comment = False
-                    i += 1
-            elif quote:
-                if char == "\\":
-                    i += 1
-                elif char == quote:
-                    quote = None
-                code = i
-            elif line.startswith("//", i):
-                break
-            elif line.startswith("/*", i):
-                comment = True
-                i += 1
-            else:
-                if char in "'\"`":
-                    quote = char
-                elif char in "([{":
-                    if char == "{" and depth <= 0 and not (
-                        i and (line[i - 1].isalnum() or line[i - 1] in "_>") and line[i - 2 : i] != "=>"
-                    ):
-                        opened = True
-                    depth += 1
-                elif char in ")]}":
-                    depth -= 1
-                if not char.isspace():
-                    code = i
-            i += 1
-        if quote != "`":
-            quote = None
-        if depth <= 0:
-            following = _next_code(text, number, comment)
-            if opened or not (line[: code + 1].endswith((",", ":", "=>")) or following in ("{", ":", ",")):
-                return number
-    return last + 1
-
-
-def _function_ranges(cov: FileCov, text=None) -> list:
+def _function_ranges(cov: FileCov) -> list:
     """[(start, end_or_None, name, hits)] sorted by start line.
 
-    A function without an end line ends before the next function that
-    starts on a later line, unless that is a callback or lambda inside it:
-    one that starts before the function's brackets close in `text`, the
-    source's lines. Without the source, a callback or lambda counts as a
-    function of its own (Istanbul names methods the same way). Functions
-    that start on the same line (template instantiations, overloads on one
-    line) share that range instead of getting an empty one."""
+    Istanbul's JSON has each function's end. llvm and JaCoCo only report
+    where a function starts: it ends before the next one that isn't inside
+    it. Functions that start on the same line (template instantiations,
+    overloads on one line) share that range instead of getting an empty one."""
     fns = [
         (start, end, name, hits)
         for name, (start, end, hits) in cov.functions.items()
@@ -675,44 +768,14 @@ def _function_ranges(cov: FileCov, text=None) -> list:
     # Several functions at one start line (template instantiations, a static
     # inline function per translation unit): a called one last, so it owns the lines.
     fns.sort(key=lambda item: (item[0], item[3] > 0, item[2]))
-    if cov.origin == "jacoco":
-        return _jacoco_ranges(fns)
-    all_starts = sorted({item[0] for item in fns})
-    named_starts = sorted({item[0] for item in fns if not SYNTHETIC.search(item[2])})
-    synthetic_starts = sorted({item[0] for item in fns if SYNTHETIC.search(item[2])})
-    named = set(named_starts)
+    starts = [fn[0] for fn in fns]
+    depths = [len(NESTED.findall(fn[2])) for fn in fns]
     result = []
-    for start, end, name, hits in fns:
+    for index, (start, end, name, hits) in enumerate(fns):
         if end is None:
-            index = bisect.bisect_right(all_starts, start)
-            end = all_starts[index] - 1 if index < len(all_starts) else None
-            if text and end is not None and end + 1 not in named and not SYNTHETIC.search(name):
-                index = bisect.bisect_right(named_starts, start)
-                limit = named_starts[index] - 1 if index < len(named_starts) else None
-                inner = synthetic_starts[
-                    bisect.bisect_right(synthetic_starts, start) : (
-                        bisect.bisect_right(synthetic_starts, limit) if limit is not None else None
-                    )
-                ]
-                closing = _closing_line(text, start, inner[-1])
-                outside = [s for s in inner if s > closing]
-                end = outside[0] - 1 if outside else limit
-        result.append((start, end, name, hits))
-    return result
-
-
-def _jacoco_ranges(fns: list) -> list:
-    """JaCoCo gives a method's first line of code, not its brackets, and
-    each lambda as a method of its own, <Class>.lambda$<method>$<n>: a
-    method ends before the next function that isn't one of its lambdas."""
-    starts = [(start, name) for start, _end, name, _hits in fns]
-    result = []
-    for start, end, name, hits in fns:
-        if end is None:
-            cls, _, method = name.split("(", 1)[0].rpartition(".")
-            mine = re.compile(r"%s\.lambda\$%s\$\d+$" % (re.escape(cls), re.escape(method)))
-            later = [s for s, other in starts if s > start and not mine.match(other)]
-            end = later[0] - 1 if later else None
+            # By index, because a slice would copy all later functions for each function.
+            below = range(bisect.bisect_right(starts, start), len(fns))
+            end = next((starts[i] - 1 for i in below if depths[i] <= depths[index]), None)
         result.append((start, end, name, hits))
     return result
 
@@ -921,7 +984,7 @@ def _never_called(files: dict) -> tuple:
     for display, cov in files.items():
         for name, (_start, _end, hits) in cov.functions.items():
             shown = names.get(name, name)
-            simple = _base_names(shown)[2].rsplit("::", 1)[-1].rsplit(".", 1)[-1].strip()
+            simple = _base_names(shown)[2].rsplit("::", 1)[-1].rsplit(".", 1)[-1].split("@")[0].strip()
             if not simple:
                 continue
             if hits:
@@ -950,7 +1013,7 @@ def _source_lines(path: str, cache: dict) -> list:
     if path not in cache:
         try:
             with open(path, encoding="utf-8", errors="replace") as handle:
-                cache[path] = handle.read().splitlines()
+                cache[path] = [line.rstrip("\n") for line in handle]
         except OSError:
             cache[path] = []
     return cache[path]
@@ -964,14 +1027,14 @@ def _source_line(path: str, line: int, cache: dict) -> str:
     return text if len(text) <= 70 else text[:67] + "..."
 
 
-def _print_blocked(files: dict, originals: dict, source_root, top: int, cache: dict) -> None:
+def _print_blocked(files: dict, source_root, root, top: int, cache: dict) -> None:
     rows = []
     jacoco = False
     never, ran = _never_called(files)
     for display, cov in files.items():
         points = _blocked_points(cov)
-        source = _find_source(display, originals.get(display, ""), source_root)
-        owners = _owners(_function_ranges(cov, _source_lines(source, cache)), [p[0] for p in points])
+        source = _find_source(display, source_root, root)
+        owners = _owners(_function_ranges(cov), [p[0] for p in points])
         lines = sorted(cov.lines)
         branch_sets = _branch_line_sets(cov)
         for line, taken, total in points:
@@ -1024,12 +1087,11 @@ def _print_blocked(files: dict, originals: dict, source_root, top: int, cache: d
 MTIME_SLACK = 2.0
 
 
-def _stale_note(lcov_paths: list, sources: list) -> str:
-    """A note naming the sources ([(display, path)]) changed after the oldest
-    lcov file was written: the coverage's line numbers may no longer match."""
+def _stale_note(lcov: str, sources: list) -> str:
+    """A note naming the sources ([(display, path)]) changed after the lcov
+    file was written: the coverage's line numbers may no longer match."""
     try:
-        oldest = min(lcov_paths, key=os.path.getmtime)
-        written = os.path.getmtime(oldest) + MTIME_SLACK
+        written = os.path.getmtime(lcov) + MTIME_SLACK
         stale = sorted(d for d, path in sources if path and os.path.getmtime(path) > written)
     except (OSError, ValueError):
         return ""
@@ -1037,7 +1099,7 @@ def _stale_note(lcov_paths: list, sources: list) -> str:
         return ""
     more = " and %d more" % (len(stale) - 5) if len(stale) > 5 else ""
     return ("**Stale:** %s changed after %s was written: line numbers may have moved. "
-            "Replay and export on the current build." % (", ".join(stale[:5]) + more, oldest))
+            "Replay and export on the current build." % (", ".join(stale[:5]) + more, lcov))
 
 
 DEFINE = re.compile(r"^\s*#\s*define\b")
@@ -1067,14 +1129,10 @@ def _drop_outside_functions(cov: FileCov, ranges: list, text: list) -> None:
 
 
 def cmd_gaps(args) -> int:
-    mapper = PathMapper(args.root)
     scope = load_scope(args.scope)
-    loaded = _load(args, args.lcov)
-    originals = {mapper.display(name): name for name in loaded}
-    files, unmatched = filter_scope(loaded, mapper, scope)
+    files, unmatched = filter_scope(load(args.lcov, args.root), scope)
     cache: dict = {}
-    source_root = args.source_root or args.root
-    note = _stale_note(args.lcov, [(d, _find_source(d, originals.get(d, ""), source_root)) for d in files])
+    note = _stale_note(args.lcov, [(d, _find_source(d, args.source_root, args.root)) for d in files])
     if note:
         print(note)
         print()
@@ -1083,14 +1141,13 @@ def cmd_gaps(args) -> int:
               "found; the gaps below are lines only.")
         print()
     for display, cov in files.items():
-        if cov.origin != "jacoco" and NATIVE_SOURCE.search(display):
-            text = _source_lines(_find_source(display, originals.get(display, ""), source_root), cache)
-            _drop_outside_functions(cov, _function_ranges(cov, text), text)
-    _print_blocked(files, originals, source_root, args.top, cache)
+        if cov.native:
+            text = _source_lines(_find_source(display, args.source_root, args.root), cache)
+            _drop_outside_functions(cov, _function_ranges(cov), text)
+    _print_blocked(files, args.source_root, args.root, args.top, cache)
     entries = []
     for display, cov in files.items():
-        text = _source_lines(_find_source(display, originals.get(display, ""), source_root), cache)
-        owners = _owners(_function_ranges(cov, text), [key[0] for key in cov.branches] + list(cov.lines))
+        owners = _owners(_function_ranges(cov), [key[0] for key in cov.branches] + list(cov.lines))
         groups: dict = {}
         for (line, _block, _branch), hits in cov.branches.items():
             owner = owners[line]
@@ -1158,10 +1215,12 @@ def cmd_gaps(args) -> int:
     return 0
 
 
-def _find_source(display: str, original: str, source_root) -> str:
-    candidates = [original]
+def _find_source(display: str, source_root, root=None) -> str:
+    candidates = []
     if source_root:
         candidates.append(os.path.join(source_root, display))
+    if root and root != source_root:
+        candidates.append(os.path.join(root, display))
     candidates.append(display)
     for candidate in candidates:
         if candidate and os.path.isfile(candidate):
@@ -1170,31 +1229,21 @@ def _find_source(display: str, original: str, source_root) -> str:
 
 
 def cmd_show(args) -> int:
-    mapper = PathMapper(args.root)
-    files = _load(args, args.lcov)
-    matches = [
-        (name, cov)
-        for name, cov in files.items()
-        if _suffix_matches(mapper.display(name), args.file)
-    ]
+    files = load(args.lcov, args.root)
+    matches = _named_files(files, args.file)
     if not matches:
         print("error: %s is not in the coverage data" % args.file, file=sys.stderr)
         return 1
     if len(matches) > 1:
-        print(
-            "error: %s matches several files: %s"
-            % (args.file, ", ".join(mapper.display(n) for n, _ in matches)),
-            file=sys.stderr,
-        )
+        print("error: %s matches several files: %s" % (args.file, ", ".join(matches)), file=sys.stderr)
         return 1
-    name, cov = matches[0]
-    display = mapper.display(name)
-    source = _find_source(display, name, args.source_root or args.root)
+    display = matches[0]
+    cov = files[display]
+    source = _find_source(display, args.source_root, args.root)
     if not source:
         print("error: cannot find source for %s (use --source-root)" % display, file=sys.stderr)
         return 1
-    with open(source, encoding="utf-8", errors="replace") as handle:
-        text = handle.read().splitlines()
+    text = _source_lines(source, {})
     first, last = 1, len(text)
     if args.lines:
         match = re.match(r"^(\d+)-(\d+)$", args.lines)
@@ -1203,7 +1252,7 @@ def cmd_show(args) -> int:
             return 2
         first, last = int(match.group(1)), min(int(match.group(2)), len(text))
     if args.function:
-        ranges = _function_ranges(cov, text)
+        ranges = _function_ranges(cov)
         readable = demangle([r[2] for r in ranges])
         found = [
             r
@@ -1455,10 +1504,10 @@ def _report_counts(args, a_files: dict, b_files: dict, missing: list) -> int:
 
 
 def cmd_overlap(args) -> int:
-    mapper = PathMapper(args.root)
     scope = load_scope(args.scope)
-    a_files, a_missing = filter_scope(_load(args, [args.a]), mapper, scope)
-    b_files, b_missing = filter_scope(_load(args, [args.b]), mapper, scope)
+    a_files, a_missing = filter_scope(load(args.a, args.root), scope)
+    b_files, b_missing = filter_scope(load(args.b, args.root), scope)
+    _require_same_code(a_files, b_files, args.b)
     if args.counts:
         if is_jacoco(a_files) or is_jacoco(b_files):
             raise UsageError(
@@ -1473,7 +1522,7 @@ def cmd_overlap(args) -> int:
                 "A and B directly. Merge their .exec files with `jacococli merge`, "
                 "convert the merged report, and pass it as --union."
             )
-        u_files, _ = filter_scope(_load(args, [args.union]), mapper, scope)
+        u_files, _ = filter_scope(load(args.union, args.root), scope)
         if not is_jacoco(u_files):
             raise UsageError("--union must be the JaCoCo-derived lcov of A and B merged")
         result = _overlap_by_union(a_files, b_files, u_files)
@@ -1542,9 +1591,26 @@ def cmd_overlap(args) -> int:
 TO_CONFIRM = "reached (line; a branch on it is untaken: confirm)"
 
 
+def _locate(path: str, line: int, code: str) -> tuple:
+    """Where a site's code is now: (its line, 1) if the source still has `code`
+    on `line` or on exactly one other line, else (None, how many lines have
+    it). Whitespace doesn't count. Without code or a readable source: (line, 1)."""
+    want = "".join(code.split())
+    if not want:
+        return line, 1
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            source = ["".join(text.split()) for text in handle]
+    except OSError:
+        return line, 1
+    if 0 < line <= len(source) and want in source[line - 1]:
+        return line, 1
+    found = [number for number, text in enumerate(source, 1) if want in text]
+    return (found[0], 1) if len(found) == 1 else (None, len(found))
+
+
 def cmd_sites(args) -> int:
-    mapper = PathMapper(args.root)
-    files, _ = filter_scope(_load(args, args.lcov), mapper, [])
+    files = load(args.lcov, args.root)
     with open(args.sites, encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(
             (row for row in handle if not row.lstrip().startswith("#")), delimiter="\t"
@@ -1556,13 +1622,18 @@ def cmd_sites(args) -> int:
         sites = list(reader)
     results = []
     groups: dict = {}
+    moved = []
     for index, site in enumerate(sites, 1):
         path = (site.get("file") or "").strip()
         try:
             line = int((site.get("line") or "").strip())
         except ValueError:
             continue
-        matches = [d for d in files if _entry_matches(d, path)]
+        now, count = _locate(os.path.join(args.root or ".", path), line, site.get("code") or "")
+        if now is not None and now != line:
+            moved.append("%s %d → %d" % ((site.get("id") or str(index)).strip(), line, now))
+            line = now
+        matches = [d for d in files if _entry_matches(d, path)] if now is not None else []
         hits = None
         untaken = False
         for display in matches:
@@ -1572,7 +1643,9 @@ def cmd_sites(args) -> int:
             untaken = untaken or any(
                 not h for (branch_line, _block, _branch), h in files[display].branches.items() if branch_line == line
             )
-        if matches and hits is not None:
+        if now is None:
+            state = "unknown (its code is on %s: find the site again)" % ("no line" if not count else "%d lines" % count)
+        elif matches and hits is not None:
             # Coverage is per line: in `if (x == 42) sink();` the line runs without the call.
             state = "not reached" if not hits else (TO_CONFIRM if untaken else "reached")
         elif matches:
@@ -1591,6 +1664,11 @@ def cmd_sites(args) -> int:
     confirm = sum(1 for r in results if r[4] == TO_CONFIRM)
     print("## Sink sites: %d of %d reached%s"
           % (reached, len(results), " (%d to confirm)" % confirm if confirm else ""))
+    if moved:
+        print()
+        print("**Moved:** %d %s code is on another line now (%s); update the %s in %s."
+              % (len(moved), "site's" if len(moved) == 1 else "sites'", ", ".join(moved),
+                 "line" if len(moved) == 1 else "lines", args.sites))
     if groups:
         print()
         print("| Group | Sites reached |")
@@ -1693,20 +1771,10 @@ def build_parser() -> argparse.ArgumentParser:
     def with_root(p):
         p.add_argument("--root", help="repository root; paths are shown relative to it")
 
-    def with_sf_base(p):
-        p.add_argument(
-            "--sf-base",
-            metavar="DIR",
-            help="resolve relative SF: paths against DIR (Istanbul: the replay's working directory)",
-        )
+    scope_format = "one path per line (file, or dir/); '!' leaves out a path or pattern; '#' starts a comment"
 
     def with_scope(p):
-        p.add_argument(
-            "--scope",
-            metavar="LIST",
-            action="append",
-            help="text file with one scope path per line (file, or dir/); '#' starts a comment; repeatable",
-        )
+        p.add_argument("--scope", metavar="LIST", action="append", help="text file with %s; repeatable" % scope_format)
 
     p = sub.add_parser("from-jacoco", help="convert JaCoCo XML to lcov")
     p.add_argument("xml")
@@ -1718,43 +1786,49 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", help="output file (default: stdout)")
     p.set_defaults(func=cmd_from_jacoco)
 
-    p = sub.add_parser("merge", help="merge lcov files")
-    p.add_argument("lcov", nargs="+")
+    p = sub.add_parser("merge", help="convert JavaScript reports of the same code to lcov, and combine them")
+    p.add_argument("reports", nargs="+", metavar="report", help="Istanbul JSON report or lcov file")
     p.add_argument("-o", "--output", help="output file (default: stdout)")
     p.add_argument("--root", help="repository root; written paths are made relative to it")
-    with_sf_base(p)
+    p.add_argument(
+        "--unloaded", metavar="LIST", help="count this list's files that no report has, as uncovered: %s" % scope_format
+    )
+    p.add_argument("--package", metavar="DIR", help="for --unloaded: the package with Jazzer.js (default: the root)")
     p.set_defaults(func=cmd_merge)
 
-    p = sub.add_parser("summary", help="coverage totals and per-file table")
-    p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
+    p = sub.add_parser("project", help="project-wide line coverage of one merged snapshot")
+    p.add_argument("lcov", help="merged lcov")
     with_root(p)
-    with_sf_base(p)
+    p.add_argument("--scope", required=True, metavar="LIST", help="the production code: %s" % scope_format)
+    p.set_defaults(func=cmd_project)
+
+    p = sub.add_parser("summary", help="coverage totals and per-file table")
+    p.add_argument("lcov")
+    with_root(p)
     with_scope(p)
-    p.add_argument("--prev", help="previous lcov snapshot to compare with")
+    p.add_argument(
+        "--prev",
+        help="previous lcov snapshot to compare with (no change if its code differs or it has a file this one lacks)",
+    )
     p.add_argument("--top", type=int, default=40, help="max files listed (default 40)")
     p.set_defaults(func=cmd_summary)
 
     p = sub.add_parser("gaps", help="blocked branches, then functions with untaken branches, ranked")
-    p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
+    p.add_argument("lcov")
     with_root(p)
-    with_sf_base(p)
     with_scope(p)
     p.add_argument("--top", type=int, default=25, help="max rows listed per table (default 25)")
-    p.add_argument(
-        "--source-root",
-        help="where to find sources if lcov paths differ (they show the guards, and which callbacks are inside a function)",
-    )
+    p.add_argument("--source-root", help="where to find sources if lcov paths differ")
     p.set_defaults(func=cmd_gaps)
 
     p = sub.add_parser("show", help="annotated source of one file")
-    p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
+    p.add_argument("lcov")
     p.add_argument("--file", required=True, help="source file (path or unique suffix)")
     only = p.add_mutually_exclusive_group()
     only.add_argument("--function", help="limit output to one function")
     only.add_argument("--lines", help="limit output to lines <first>-<last>, e.g. for a function the data doesn't name")
     p.add_argument("--max-lines", type=int, default=400, help="max lines printed without --lines (default 400; 0: all)")
     with_root(p)
-    with_sf_base(p)
     p.add_argument("--source-root", help="where to find sources if lcov paths differ")
     p.set_defaults(func=cmd_show)
 
@@ -1762,7 +1836,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("a")
     p.add_argument("b")
     with_root(p)
-    with_sf_base(p)
     with_scope(p)
     p.add_argument(
         "--union",
@@ -1784,13 +1857,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_overlap)
 
     p = sub.add_parser("sites", help="reached / not reached per sink site")
-    p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
+    p.add_argument("lcov")
     with_root(p)
-    with_sf_base(p)
     p.add_argument(
         "--sites",
         required=True,
-        help="TSV with a header; needs 'file' and 'line', optional 'id' and 'group'",
+        help="TSV with a header; needs 'file' and 'line', optional 'id', 'group' and 'code' (text on the "
+        "site's line in the source under --root, to find the line again after an edit)",
     )
     p.set_defaults(func=cmd_sites)
     return parser
@@ -1804,8 +1877,8 @@ def main(argv=None) -> int:
     except FileNotFoundError as error:
         print("error: %s" % error, file=sys.stderr)
         return 1
-    except ET.ParseError as error:
-        print("error: invalid XML: %s" % error, file=sys.stderr)
+    except (ET.ParseError, json.JSONDecodeError) as error:
+        print("error: invalid XML or JSON: %s" % error, file=sys.stderr)
         return 1
     except UsageError as error:
         print("error: %s" % error, file=sys.stderr)

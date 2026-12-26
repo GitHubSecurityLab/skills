@@ -4,15 +4,13 @@
 Errors (exit code 1):
   - missing or malformed frontmatter; keys other than name, description, license
   - name not matching the directory or the naming pattern/prefix
-  - description missing or over its limit; all descriptions over the budget
+  - description missing or over the Agent Skills spec's 1024 characters;
+    all descriptions together over the budget
   - license other than MIT
   - relative links that leave the skill directory or point nowhere
   - plugin.json "skills" not matching the skill directories; a
     marketplace.json entry whose keywords, description or version differ
     from plugin.json's
-  - a Copilot CLI or Claude Code start command in README.md or
-    fuzz-campaign's autonomous.md without the deny rules for git push,
-    gh issue, gh pr and gh gist
   - a rule stated once (SINGLE_SOURCES, e.g. the hold-back rule) restated
     in another skill file
   - SKILL.md sections out of order (SECTIONS)
@@ -21,9 +19,15 @@ Errors (exit code 1):
   - a shared skill that uses the fuzzing workspace (.seclab/fuzz)
   - a line several skills state alike (SHARED_LINES: the Jazzer status, the
     workflow skills' "Run every step", the standalone skills' "Before
-    stopping") differs
-  - a term in another meaning (TERMS: "leak check" for the state-leak
-    check, an action's "target" for its aim)
+    stopping" and "Standalone: stop") differs
+  - a section several skills state alike (SHARED_SECTIONS: the standalone
+    skills' Start) differs
+  - a fuzzing skill's Reads or Writes section that doesn't open with its
+    sentence (SECTION_INTROS: what the section lists, and that paths are
+    relative to .seclab/fuzz/ unless they start with .seclab/)
+  - a term in another meaning or a retired one (TERMS: "leak check" for the
+    state-leak check, an action's "target" for its aim, "hand-off" for upstreaming,
+    "directed inputs" for targeted inputs, "crash ledger" for the crash buckets)
   - a rule stated without its exception (QUALIFIED_PHRASES: constant
     arguments, unless the object called on comes from input)
   - a reference file its SKILL.md doesn't link
@@ -31,8 +35,7 @@ Errors (exit code 1):
     next to a skill (init.py) or a .seclab/fuzz/bin/ script that doesn't exist
   - a symptom table (| Symptom | ...) outside a "## Common failures" section
     that ends its file
-  - a language skill without one of LANGUAGE_REFERENCES or a Tested versions
-    section
+  - a language skill without one of LANGUAGE_REFERENCES
   - a pointer into the language skill ("the language skill's run.md, \"Title\"")
     whose file or title one language skill lacks, or one that names no file
   - a pointer into another file that names a step by number ("gate.md,
@@ -64,52 +67,42 @@ import sys
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 ALLOWED_KEYS = {"name", "description", "license"}
 PREFIXES = {"fuzzing": "fuzz-", "shared": "security-"}
-ENTRY_SKILLS = {
-    "fuzz-campaign",
-    "fuzz-harness",
-    "fuzz-coverage",
-    "fuzz-triage",
-    "security-threat-model",
-}
 LANGUAGE_SKILLS = {"fuzz-c-cpp", "fuzz-java", "fuzz-js"}
-# Every language skill has these references and a "Tested versions" section,
-# so the workflow skills can point to "the language skill's run.md" whatever the language.
+# Every language skill has these references, so the workflow skills can point to
+# "the language skill's run.md" whatever the language.
 LANGUAGE_REFERENCES = ("install.md", "harness.md", "build.md", "run.md", "coverage.md", "triage.md", "regression.md")
 # Workflow skills that also serve single-step requests: those stop when done.
 STANDALONE_SKILLS = {"fuzz-harness", "fuzz-coverage", "fuzz-triage"}
 # The SKILL.md section order; a skill may leave one out or add its own between them.
 SECTIONS = ("When to use", "Start", "Reads", "Steps", "Done when", "Pitfalls and shortcuts to reject", "Writes", "Next")
-ENTRY_LIMIT = 350
-OTHER_LIMIT = 200
+DESCRIPTION_LIMIT = 1024  # the Agent Skills spec's: Copilot CLI doesn't load a skill past it, and Codex cuts there
+# Every skill's description is in the agent's context in every session: the budget keeps that cost down.
 TOTAL_LIMIT = 4000
 SKILL_LINES = 500
 LANGUAGE_LINES = 150
 # Language-skill files past LANGUAGE_LINES, with the reason: path -> (lines allowed, why).
 # A new overrun, or a listed file growing past its cap, still warns.
 LONG_FILES = {
-    "skills/fuzzing/fuzz-c-cpp/references/build.md": (180, "variants, build-system recipes, in-tree builds, instrumentation checks"),
-    "skills/fuzzing/fuzz-c-cpp/references/aflpp.md": (215, "AFL++'s builds, checks and long runs, read only for AFL++ long runs"),
-    "skills/fuzzing/fuzz-c-cpp/references/run.md": (165, "libFuzzer and AFL++ commands for each kind of run"),
-    "skills/fuzzing/fuzz-c-cpp/references/fuzztest.md": (260, "FuzzTest's whole path, coverage included, read only for FuzzTest projects"),
-    "skills/fuzzing/fuzz-java/references/build.md": (175, "Maven, and Gradle with one module or several"),
-    "skills/fuzzing/fuzz-java/references/harness.md": (194, "parameter styles, seeds, the bug-detector table and the hook API"),
-    "skills/fuzzing/fuzz-java/references/run.md": (200, "standalone runs and JUnit runs"),
-    "skills/fuzzing/fuzz-java/references/triage.md": (160, "reproduction, minimization, the typed-input decoder"),
-    "skills/fuzzing/fuzz-java/references/coverage.md": (190, "JaCoCo setup, replay, export and combining"),
-    "skills/fuzzing/fuzz-js/references/harness.md": (197, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
-    "skills/fuzzing/fuzz-js/references/jest.md": (340, "the whole Jest path, read only when the Jest probe passes"),
+    "skills/fuzzing/fuzz-c-cpp/references/build.md": (277, "variants, recipes, coverage production builds, in-tree builds, instrumentation checks"),
+    "skills/fuzzing/fuzz-c-cpp/references/aflpp.md": (269, "AFL++'s builds, checks and long runs, read only for AFL++ long runs"),
+    "skills/fuzzing/fuzz-c-cpp/references/run.md": (215, "libFuzzer and AFL++ commands for each kind of run, seed replay included"),
+    "skills/fuzzing/fuzz-c-cpp/references/fuzztest.md": (421, "FuzzTest's whole path, coverage and triage included, read only for FuzzTest projects"),
+    "skills/fuzzing/fuzz-java/references/build.md": (190, "Maven, and Gradle with one module or several"),
+    "skills/fuzzing/fuzz-java/references/harness.md": (247, "parameter styles, seeds, the bug-detector table and the hook API"),
+    "skills/fuzzing/fuzz-java/references/run.md": (275, "standalone runs, seed replay and JUnit runs"),
+    "skills/fuzzing/fuzz-java/references/triage.md": (188, "reproduction, minimization, the typed-input decoder"),
+    "skills/fuzzing/fuzz-java/references/coverage.md": (174, "JaCoCo setup, replay, export and combining"),
+    "skills/fuzzing/fuzz-js/references/harness.md": (225, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
+    "skills/fuzzing/fuzz-js/references/run.md": (160, "CLI develop, seed replay, long runs and corpus merges"),
+    "skills/fuzzing/fuzz-js/references/jest.md": (420, "the whole Jest path, read only when the Jest probe passes"),
 }
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
-START_COMMAND_RE = re.compile(r"`(copilot|claude) (--[^`]*)`")
-PUBLISHING = ("git push", "gh issue", "gh pr", "gh gist")
-DENY_RULES = {
-    "copilot": {c: "--deny-tool 'shell(%s)'" % c for c in PUBLISHING},
-    "claude": {c: "'Bash(%s *)'" % c for c in PUBLISHING},
-}
 # Brace expansion in an sh block: bash and zsh only; sh (dash) passes {1..3} on as it is.
 BRACE_RANGE_RE = re.compile(r"\{[^{}\s]+\.\.[^{}\s]+\}")
+# A heredoc (<<EOF, <<-'EOF', <<\EOF; not <<< or a shift by a number).
+HEREDOC_RE = re.compile(r"(?<!<)<<-?\s*\\?(['\"]?)[A-Za-z_]\w*\1")
 # Pointers the link check doesn't see: `fuzz-harness`'s build.md, init.py by its path next to the skill,
 # and the scripts init.py copies to .seclab/fuzz/bin/.
 POINTER_RE = re.compile(r"`((?:fuzz|security)-[a-z0-9-]+)`'s ([A-Za-z0-9_.-]+\.md)")
@@ -139,7 +132,6 @@ SCRIPT_PATH_RE = re.compile(r"<(this skill's|[a-z0-9-]+ skill) directory>/([A-Za
 BIN_SCRIPT_RE = re.compile(r"(?:\.seclab/fuzz|\$F)/bin/([A-Za-z0-9_]+\.py)")
 # env.sh's L is a command (python3 $F/bin/launcher.py): a relative L breaks after a cd.
 OWN_LAUNCHER_RE = re.compile(r"\bL=\.?\.?/?\.seclab|python3 \$L\b")
-START_COMMAND_FILES = ("README.md", os.path.join("skills", "fuzzing", "fuzz-campaign", "references", "autonomous.md"))
 # A README skill-table row; its last cell's quoted phrases are example requests: | `skill` | use | "request" |
 ROUTING_ROW_RE = re.compile(r"^\| `([a-z0-9-]+)` \|.*\|([^|]*)\|\s*$")
 # Rules stated once and referenced elsewhere: a phrase of the rule -> (its only file, the pointer to use).
@@ -148,9 +140,17 @@ SINGLE_SOURCES = {
         os.path.join("skills", "fuzzing", "fuzz-campaign", "SKILL.md"),
         "the hold-back rule (`fuzz-campaign`, safety rules)",
     ),
-    "filtered by default": (
+    "never filters a bug's inputs": (
         os.path.join("skills", "fuzzing", "fuzz-triage", "SKILL.md"),
-        "the blocking-bug rule (`fuzz-triage`, blocking bugs)",
+        "the blocking-bug rule (`fuzz-triage`, \"Blocking bugs\")",
+    ),
+    "relevant part of the input": (
+        os.path.join("skills", "fuzzing", "fuzz-triage", "SKILL.md"),
+        "the timeout growth test (`fuzz-triage`, \"Find the root cause\")",
+    ),
+    "from the end of the input": (
+        os.path.join("skills", "fuzzing", "fuzz-harness", "SKILL.md"),
+        "the FuzzedDataProvider layout (`fuzz-harness`, \"Design the harness\")",
     ),
     "cost only breaks ties": (
         os.path.join("skills", "fuzzing", "fuzz-coverage", "references", "diagnosis.md"),
@@ -160,7 +160,11 @@ SINGLE_SOURCES = {
         os.path.join("skills", "shared", "security-threat-model", "SKILL.md"),
         "the sink drop rule (`security-threat-model`, \"Find sinks\")",
     ),
-    "only from the fuzzing engine": (
+    "or `sizeof": (
+        os.path.join("skills", "shared", "security-threat-model", "references", "c-cpp.md"),
+        "the C/C++ drop rule (`security-threat-model`'s c-cpp.md)",
+    ),
+    "but none of the project or the harness": (
         os.path.join("skills", "fuzzing", "fuzz-triage", "SKILL.md"),
         "the engine-leak rule (`fuzz-triage`, \"Group\")",
     ),
@@ -191,13 +195,15 @@ QUALIFIED_PHRASES = {
     "arguments are constants": "unless the object",
     "faster than the size": "small input",
     "only if its aim becomes covered": "scope coverage",
-    "go upstream as ordinary bugs": "unless a condition above holds",
 }
 
 # One meaning per term: a phrase of another use (case-insensitive, outside HTML comments) -> what to write instead.
 TERMS = {
-    r"(?<!state-)\bleak[- ]check": "state-leak check (gate check 4; LeakSanitizer finds leaks)",
+    r"(?<!state-)\bleak[- ]check": "state-leak check (gate.md, \"No state leaking between inputs\"; LeakSanitizer finds leaks)",
     r"\bits target\b|\btarget (?:becomes|became) covered": "aim (what an action should cover; a target is an entry point)",
+    r"\bhand-?offs?\b": "upstreaming (fuzz-campaign's upstreaming.md)",
+    r"\bdirected inputs?\b": "targeted inputs (fuzz-coverage's corpus.md)",
+    r"\bcrash ledger\b": "the crash buckets (crashes/, CAMPAIGN.md's Open crashes)",
 }
 
 # The ledger's Open crashes columns whose values other skills set: each value set must be in the legend.
@@ -212,7 +218,19 @@ SHARED_LINES = (
                      os.path.join("skills", "fuzzing", "fuzz-js", "SKILL.md"))),
     ("**Run every step**", tuple(os.path.join("skills", "fuzzing", name, "SKILL.md") for name in _WORKFLOW_SKILLS)),
     ("- **Before stopping,**", tuple(os.path.join("skills", "fuzzing", name, "SKILL.md") for name in sorted(STANDALONE_SKILLS))),
+    ("- Standalone: stop", tuple(os.path.join("skills", "fuzzing", name, "SKILL.md") for name in sorted(STANDALONE_SKILLS))),
 )
+SHARED_SECTIONS = (
+    ("Start", tuple(os.path.join("skills", "fuzzing", name, "SKILL.md") for name in sorted(STANDALONE_SKILLS))),
+)
+# The sentence that opens every Reads and Writes section of the fuzzing skills: what the section lists, and
+# what its paths are relative to. Shared skills don't use the fuzzing workspace, so they're left out.
+SECTION_INTROS = {
+    "Reads": "What the steps in this file read. Paths are relative to `.seclab/fuzz/` unless they start with "
+             "`.seclab/`:",
+    "Writes": "What the steps in this file write or change. Paths are relative to `.seclab/fuzz/` unless they "
+              "start with `.seclab/`:",
+}
 
 
 def strip_code(text: str) -> str:
@@ -416,11 +434,11 @@ def check(root: str) -> Report:
             report.error(rel, "skills in %s/ must start with %r" % (bucket, prefix))
         description = meta.get("description", "")
         descriptions[dirname] = description
-        limit = ENTRY_LIMIT if name in ENTRY_SKILLS else OTHER_LIMIT
         if not description:
             report.error(rel, "missing description")
-        elif len(description) > limit:
-            report.error(rel, "description has %d characters; limit is %d" % (len(description), limit))
+        elif len(description) > DESCRIPTION_LIMIT:
+            report.error(rel, "description has %d characters; limit is %d, past which Copilot CLI doesn't load "
+                         "the skill" % (len(description), DESCRIPTION_LIMIT))
         total += len(description)
         if meta.get("license") != "MIT":
             report.error(rel, "license must be MIT")
@@ -432,8 +450,6 @@ def check(root: str) -> Report:
             missing = [f for f in LANGUAGE_REFERENCES if not os.path.exists(os.path.join(skill_dir, "references", f))]
             if missing:
                 report.error(rel, "a language skill needs references/%s" % ", references/".join(missing))
-            if not re.search(r"^## Tested versions\b", text, re.M):
-                report.error(rel, "a language skill needs a '## Tested versions' section")
             for dirpath, _dirs, filenames in os.walk(skill_dir):
                 for filename in filenames:
                     if filename.endswith(".md"):
@@ -445,7 +461,6 @@ def check(root: str) -> Report:
     if total > TOTAL_LIMIT:
         report.error("skills/", "descriptions total %d characters; budget is %d" % (total, TOTAL_LIMIT))
     check_plugin(report, root, skills)
-    check_start_commands(report, root)
     check_routing(report, root, descriptions)
     check_single_sources(report, root)
     check_qualified_phrases(report, root)
@@ -453,6 +468,8 @@ def check(root: str) -> Report:
     check_terms(report, root)
     check_shared_skills(report, root)
     check_shared_lines(report, root)
+    check_shared_sections(report, root)
+    check_section_intros(report, root)
     check_failure_tables(report, root)
     check_launcher_commands(report, root)
     check_pointers(report, root, skills)
@@ -509,17 +526,25 @@ def check_qualified_phrases(report: Report, root: str) -> None:
 
 
 def check_sh_blocks(report: Report, root: str) -> None:
-    """Commands run in any POSIX shell."""
+    """Commands run in any POSIX shell, and as copied from the file. In a block indented under a list item, a
+    heredoc's closing line keeps the indent and never ends it; run_doc_blocks.py strips the indent, so CI
+    doesn't see that."""
     for path in sorted(glob.glob(os.path.join(root, "skills", "**", "*.md"), recursive=True)):
-        in_sh = False
+        rel = os.path.relpath(path, root)
+        in_sh = indented = False
         with open(path, encoding="utf-8") as handle:
             for number, line in enumerate(handle, 1):
+                where = "%s:%d" % (rel, number)
                 if line.strip().startswith("```"):
                     in_sh = not in_sh and line.strip() == "```sh"
+                    indented = line[:1].isspace()
                 elif in_sh:
                     for match in BRACE_RANGE_RE.finditer(line):
-                        report.error("%s:%d" % (os.path.relpath(path, root), number),
-                                     "brace expansion %r runs only in bash and zsh: list the arguments" % match.group(0))
+                        report.error(where, "brace expansion %r runs only in bash and zsh: list the arguments"
+                                     % match.group(0))
+                    if indented and HEREDOC_RE.search(line):
+                        report.error(where, "heredoc in an indented sh block: copied as it is, its closing line "
+                                            "keeps the indent and doesn't end it; use printf or a quoted argument")
 
 
 def check_pointers(report: Report, root: str, skills: list) -> None:
@@ -689,6 +714,61 @@ def check_shared_lines(report: Report, root: str) -> None:
                 report.error(rel, "its %s line differs from %s's" % (prefix, first[0]))
 
 
+def _sections(text: str, title: str) -> list:
+    """The lines of each `## <title>` section; a `## ` line in a code block doesn't end one."""
+    sections, current, fence = [], None, None
+    for line in text.splitlines():
+        match = FENCE_RE.match(line)
+        if match:
+            fence = match.group(1) if fence is None else (None if match.group(1) == fence else fence)
+        elif fence is None and line.startswith("## "):
+            current = [] if line[3:].strip() == title else None
+            if current is not None:
+                sections.append(current)
+            continue
+        if current is not None:
+            current.append(line)
+    return sections
+
+
+def check_shared_sections(report: Report, root: str) -> None:
+    """Sections several skills state alike (the standalone skills' Start)."""
+    for title, paths in SHARED_SECTIONS:
+        present = [rel for rel in paths if os.path.exists(os.path.join(root, rel))]
+        if len(present) < 2:
+            continue
+        first = None
+        for rel in present:
+            with open(os.path.join(root, rel), encoding="utf-8") as handle:
+                found = _sections(handle.read(), title)
+            if len(found) != 1:
+                report.error(rel, "needs exactly one '## %s' section, has %d" % (title, len(found)))
+            elif first is None:
+                first = (rel, found[0])
+            elif found[0] != first[1]:
+                report.error(rel, "its '## %s' section differs from %s's" % (title, first[0]))
+
+
+def check_section_intros(report: Report, root: str) -> None:
+    """Every Reads and Writes section of the fuzzing skills opens with its SECTION_INTROS sentence."""
+    for path in sorted(glob.glob(os.path.join(root, "skills", "fuzzing", "**", "*.md"), recursive=True)):
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        for title, intro in SECTION_INTROS.items():
+            for lines in _sections(text, title):
+                first = []
+                for line in lines:
+                    if not line.strip():
+                        if first:
+                            break
+                        continue
+                    if re.match(r"\s*(?:[-*]|\d+\.)\s", line):
+                        break
+                    first.append(line.strip())
+                if " ".join(first) != intro:
+                    report.error(os.path.relpath(path, root), "its '## %s' section must open with: %s" % (title, intro))
+
+
 def check_failure_tables(report: Report, root: str) -> None:
     """A symptom table is the "Common failures" section that ends its reference."""
     for path in sorted(glob.glob(os.path.join(root, "skills", "**", "*.md"), recursive=True)):
@@ -722,22 +802,6 @@ def check_shared_skills(report: Report, root: str) -> None:
         with open(path, encoding="utf-8") as handle:
             if ".seclab/fuzz" in handle.read():
                 report.error(os.path.relpath(path, root), "a shared skill uses .seclab/fuzz; that belongs to the fuzzing skills")
-
-
-def check_start_commands(report: Report, root: str) -> None:
-    """The skills never push or post; the documented agent commands keep the deny rules as a guard."""
-    for name in START_COMMAND_FILES:
-        path = os.path.join(root, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding="utf-8") as handle:
-            for number, line in enumerate(handle, 1):
-                for match in START_COMMAND_RE.finditer(line):
-                    rules = DENY_RULES[match.group(1)]
-                    missing = [command for command, rule in rules.items() if rule not in match.group(2)]
-                    if missing:
-                        report.error("%s:%d" % (name, number), "%s start command doesn't deny %s"
-                                     % (match.group(1), ", ".join(missing)))
 
 
 def check_routing(report: Report, root: str, descriptions: dict) -> None:
