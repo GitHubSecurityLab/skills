@@ -204,10 +204,18 @@ class LinuxFormatTests(unittest.TestCase):
         self.assertEqual(names(result), ["<invalid pc>"])
         self.assertEqual(result["location"], "")
 
-    def test_segv_access_type_and_zero_page(self):
+    def test_segv_access_type_and_address(self):
         self.assertEqual(analyze_fixture("linux", "wild-read.log")["kind"], "SEGV READ")
-        # LLVM 23 on macOS writes "HINT:".
-        self.assertEqual(analyze_fixture("native", "null-write.log")["kind"], "SEGV WRITE near null")
+        with open(os.path.join(FIX, "native", "null-write.log"), encoding="utf-8") as handle:
+            text = handle.read()
+        # ASan's hint in it covers 16 KiB on Apple silicon.
+        for address, kind in (("0x000000000008", "SEGV WRITE near null"), ("0x000000000fff", "SEGV WRITE near null"),
+                              ("0x000000001000", "SEGV WRITE")):
+            self.assertEqual(cb.analyze(text.replace("0x000000000008", address))["kind"], kind)
+        # A jump to a misaligned address on ARM, and a wild access on x86-64, for which LLVM 11 prints 0.
+        for address, kind in (("(pc 0x000000000003", "BUS near null"), ("(pc 0x000000001001", "BUS"), ("0x000000000000 (pc 0x55d0c8a14e3d", "BUS")):
+            text = "==9==ERROR: AddressSanitizer: BUS on unknown address %s bp 0x7ffd8d5e1c30 sp 0x7ffd8d5e1c10 T0)\n" % address
+            self.assertEqual(cb.analyze(text)["kind"], kind)
 
     def test_oom_skips_engine_and_malloc(self):
         result = analyze_fixture("linux", "oom.log")

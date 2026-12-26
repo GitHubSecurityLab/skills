@@ -7,10 +7,10 @@ crash inputs, one log per input. Recognized reports:
     reports as a WARNING), LeakSanitizer, and libFuzzer errors (timeout,
     out-of-memory, ...), including FuzzTest crashes, which use the same
     sanitizer reports; a SEGV's kind adds the access type, and "near null"
-    for an address in the zero page; a C/C++ assertion failure adds its
-    expression to an ABRT or deadly signal kind so distinct asserts in one
-    function don't collide; UBSan's texts for a bad shift, which depend on the
-    number's sign, become "invalid shift exponent" or "invalid left shift"
+    for an address below 4096; a C/C++ assertion failure adds its expression
+    to an ABRT or deadly signal kind so distinct asserts in one function don't
+    collide; UBSan's texts for a bad shift, which depend on the number's sign,
+    become "invalid shift exponent" or "invalid left shift"
   - Jazzer (Java): "== Java Exception: ..." with "at pkg.Class.method(...)",
     and in JUnit mode "FuzzTestFindingException" followed by "Caused by: ...";
     the kind is the exception's class, or "Java exception" if it prints none
@@ -178,7 +178,9 @@ JS_FINDING = re.compile(r"^==\d+==\s+(Uncaught Exception:\s*)?(.+)$")
 FUZZTEST_WATCHDOG = re.compile(r"^\[!\] (Per-input timeout|RSS limit) exceeded")
 ACCESS = re.compile(r"^(READ|WRITE) of size \d+")
 SIGNAL_ACCESS = re.compile(r"The signal is caused by a (READ|WRITE) memory access")
-ZERO_PAGE = re.compile(r"(?i)hint: (address|pc) points to the zero page")
+# A SEGV's address. A BUS has none (or a wrong one, from old LLVM versions), but after a
+# jump to a misaligned address on ARM, its pc is that address.
+FAULT_ADDRESS = re.compile(r"^(?:SEGV on unknown address |BUS on .*\(pc )(0x[0-9a-fA-F]+)")
 # How a failed check in the harness starts its message (fuzz-harness's properties.md).
 PROPERTY = "PROPERTY: "
 # How a native check stops the run after that.
@@ -348,12 +350,13 @@ def _first_report(lines: list, extra_skip) -> tuple:
                 if access:
                     kind += " " + access.group(1)
                     break
-            # Signals (SEGV, BUS): the access type; the zero page means a null dereference.
-            hints = "\n".join(lines[index + 1 : index + 5])
-            access = SIGNAL_ACCESS.search(hints)
+            # Signals (SEGV, BUS): the access type, and whether it's a null dereference.
+            # ASan's own hint goes by the page size, which is 16 KiB on Apple silicon.
+            access = SIGNAL_ACCESS.search("\n".join(lines[index + 1 : index + 5]))
             if access:
                 kind += " " + access.group(1)
-            if ZERO_PAGE.search(hints):
+            address = FAULT_ADDRESS.match(detail)
+            if address and int(address.group(1), 16) < 4096:
                 kind += " near null"
             prefix = {"MemorySanitizer": "msan: ", "ThreadSanitizer": "tsan: "}.get(tool, "")
             frames = collect_native_stack(lines, index + 1)
