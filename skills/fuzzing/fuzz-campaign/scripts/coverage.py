@@ -711,14 +711,14 @@ def _function_ranges(cov: FileCov) -> list:
     # Several functions at one start line (template instantiations, a static
     # inline function per translation unit): a called one last, so it owns the lines.
     fns.sort(key=lambda item: (item[0], item[3] > 0, item[2]))
+    starts = [fn[0] for fn in fns]
+    depths = [len(NESTED.findall(fn[2])) for fn in fns]
     result = []
     for index, (start, end, name, hits) in enumerate(fns):
         if end is None:
-            depth = len(NESTED.findall(name))
-            for later, _end, other, _hits in fns[index + 1 :]:
-                if later > start and len(NESTED.findall(other)) <= depth:
-                    end = later - 1
-                    break
+            # By index, because a slice would copy all later functions for each function.
+            below = range(bisect.bisect_right(starts, start), len(fns))
+            end = next((starts[i] - 1 for i in below if depths[i] <= depths[index]), None)
         result.append((start, end, name, hits))
     return result
 

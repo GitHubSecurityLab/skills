@@ -767,7 +767,9 @@ class GapsRankingTests(unittest.TestCase):
         # sqlite3.c-sized amalgamations took 71 s, and 4,000 such functions 20 s, when gaps was
         # quadratic. Counted in executed lines of coverage.py, not seconds: CI machines differ.
         def executed(n):
-            functions, lines, branches = [], {}, {}
+            # Every C file that includes a header has its own copy of the header's static inline functions.
+            functions = [(1, "a%d.c:inline" % f, 0) for f in range(3 * n)]
+            lines, branches = {}, {}
             for f in range(n):
                 base = f * 25 + 1
                 functions.append((base, "f%d" % f, 1))
