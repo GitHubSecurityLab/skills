@@ -7,15 +7,14 @@ instead of the CLI targets section.
 
 Installing runs package scripts: the first-build notice applies.
 
-<!-- ci-skip: the toys' package.json files pin the same version -->
+<!-- ci-skip: the toys' package.json files pin a version -->
 ```sh
-npm install --save-dev --save-exact @jazzer.js/core@4.0.0
+npm install --save-dev --save-exact @jazzer.js/core
 ```
 
-Use the project's package manager, and save exact versions
-(`pnpm add -D -E`, `yarn add -D -E`). Pin every `@jazzer.js/*` package to
-the same version. Commit the manifest and lockfile changes as
-`fuzz(build): ...`.
+This takes the latest release, and saves its exact version. Use the
+project's package manager (`pnpm add -D -E`, `yarn add -D -E`). Commit the
+manifest and lockfile changes as `fuzz(build): ...`.
 
 ## CLI targets
 

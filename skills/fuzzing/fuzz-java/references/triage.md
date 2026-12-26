@@ -47,9 +47,9 @@ $L start --id repro-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_P
 - **Any other exception thrown in Jazzer's frames**, with
   `com.code_intelligence.jazzer.sanitizers.*` on top, comes from a
   detector, not the project. Read the detector's source to learn what it
-  saw. E.g. 0.30.0's SQL detector throws `ArrayIndexOutOfBoundsException`
-  when a `PreparedStatement`'s `execute*()` fails with a syntax error.
-  That's a likely injection.
+  saw. For example, up to Jazzer 0.30.0, the SQL detector throws
+  `ArrayIndexOutOfBoundsException` when a `PreparedStatement`'s
+  `execute*()` fails with a syntax error. That's a likely injection.
 - **Timeouts** print libFuzzer's timeout report with the thread stacks. An
   input that finishes near the limit (`Executed … in <n> ms`) is still slow:
   libFuzzer checks for timeouts only every `-timeout`/2 + 1 s. Replay such an
@@ -116,14 +116,16 @@ When done, Jazzer prints
 ## Typed parameters: the values of an input
 
 Typed-parameter inputs are in Jazzer's own encoding, and the replay
-doesn't print their values. Decode them with the helper below. It reads
-a crash file, or `minimized`, with Jazzer's own decoder:
-`ArgumentsMutator`, an internal API, checked with 0.30.0. The helper
-doesn't call the fuzz test or touch the tree, so it works on a long
-run's worktree too. Decoding runs project code (constructors of records
-and beans, `toString`), so the helper runs through the launcher like a
-replay. It prints one argument per line into the run's log, with
-characters outside printable ASCII as `\u{<hex>}`:
+doesn't print their values. The helper below decodes a crash file, or
+`minimized`. It prints one argument per line into the run's log, with
+characters outside printable ASCII as `\u{<hex>}`.
+- It uses Jazzer's own decoder, `ArgumentsMutator`. That's an internal API
+  that a new release can change. Before Jazzer 0.30.0, its
+  `forMethodOrThrow` takes only `m`.
+- It doesn't call the fuzz test or touch the tree, so it also works on a
+  long run's worktree.
+- It runs through the launcher like a replay, because decoding runs
+  project code (constructors of records and beans, `toString`).
 
 <!-- ci: java-decode -->
 ```sh

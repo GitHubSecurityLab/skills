@@ -244,13 +244,6 @@ class CheckSkillsTests(unittest.TestCase):
         write(path, "```sh\n$L status\npython3 .seclab/fuzz/bin/launcher.py start --help\n```\n")
         self.assertEqual([e for e in cs.check(self.root).errors if "env.sh" in e], [])
 
-    def test_engine_status_is_the_same_in_both_skills(self):
-        self.add("fuzzing", "fuzz-java", skill("fuzz-java", body="# J\n\n**Status:** maintained.\n"))
-        self.add("fuzzing", "fuzz-js", skill("fuzz-js", body="# JS\n\n**Status:** releases are rare.\n"))
-        errors = [e for e in cs.check(self.root).errors if "Status" in e]
-        self.assertEqual(len(errors), 1, errors)
-        self.assertIn("fuzz-js/SKILL.md", errors[0])
-
     def test_workflow_skills_open_with_the_same_run_every_step_line(self):
         line = "**Run every step** this skill gives for the request; skip one only when the user asks.\n"
         self.add("fuzzing", "fuzz-campaign", skill("fuzz-campaign", body="# C\n\n" + line))

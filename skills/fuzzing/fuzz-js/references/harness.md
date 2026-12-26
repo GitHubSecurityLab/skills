@@ -147,9 +147,13 @@ The provider offers `consumeBoolean()`,
 
 ## Bug detectors
 
-Bug detectors are on by default. A sink that a detector sees only partly
-needs a custom check (`fuzz-coverage`, "Check the sinks"). What each
-detector checks, as of Jazzer.js 4.0.0:
+Bug detectors are on by default. Two kinds of sinks also need a custom
+check (`fuzz-coverage`, "Check the sinks"):
+- those that a detector sees only partly (the table's last column);
+- those whose detector is missing, because the project pins an older
+  Jazzer.js. `JAZZER_VERBOSE=true` lists the detectors that a run has.
+
+What each detector checks:
 
 | Detector | Reports when | Doesn't see |
 |---|---|---|

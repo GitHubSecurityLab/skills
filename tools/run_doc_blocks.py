@@ -1185,7 +1185,7 @@ def apply_maven_recipe(ctx: Context) -> None:
     """Add fuzz-java build.md's Maven dependencies to the toy's API-only pom, as an agent would."""
     with open(os.path.join(SKILLS, "fuzzing", "fuzz-java", "references", "build.md")) as handle:
         recipe = re.search(r"^Maven:\n\n```xml\n(.*?)^```", handle.read(), re.M | re.S).group(1)
-    managed, deps = recipe.split("<!-- in <dependencies>: -->\n")
+    managed, deps = recipe.replace("<jazzer_version>", "${jazzer.version}").split("<!-- in <dependencies>: -->\n")
     pom = os.path.join(ctx.repo, "record", "pom.xml")
     with open(pom) as handle:
         text = handle.read()

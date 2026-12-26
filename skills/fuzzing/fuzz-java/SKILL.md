@@ -19,8 +19,6 @@ sources. The campaign runs them in two ways:
 - **JUnit** (`mvn test`, `gradle test`) for regression replays, regression
   tests and the project's CI.
 
-**Status:** the skills pin Jazzer 0.30.0 and Jazzer.js 4.0.0.
-
 When unsure, check the docs: https://github.com/CodeIntelligenceTesting/jazzer
 (README, `docs/advanced.md`, `docs/arguments-and-configuration-options.md`,
 `docs/mutation-framework.md`).
@@ -70,13 +68,16 @@ unless they start with `.seclab/`:
 
 ## Engine versions
 
-Pin what the skill adds at the versions that `build.md` (Jazzer, and JUnit
-through `junit-bom`) and `coverage.md` (JaCoCo) use. If the project
-already pins Jazzer or JUnit, keep its versions and say so. Pin a newer
-release only when the user asks. The JDK must be one that Jazzer supports
-(`build.md`, "JDK"). Maven, Surefire and Gradle come from the project (its
-wrapper and build files) or the package manager (`install.md`). Record the
-versions.
+- **Jazzer:** the project's version if it pins one, else the latest
+  release.
+- **JUnit:** the project's version if it pins one, else the one in
+  `build.md`.
+- **JaCoCo:** the version in `coverage.md`.
+- **JDK:** one that Jazzer can instrument (`build.md`, "JDK").
+- **Maven, Surefire and Gradle:** the project's (its wrapper and build
+  files), or the package manager's (`install.md`).
+
+Record the versions, and tell the user if you keep the project's.
 
 ## Engine output locations in the project tree
 

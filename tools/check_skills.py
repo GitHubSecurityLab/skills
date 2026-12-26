@@ -17,9 +17,9 @@ Errors (exit code 1):
   - a workflow skill for single-step requests whose Next doesn't say that a
     standalone request stops
   - a shared skill that uses the fuzzing workspace (.seclab/fuzz)
-  - a line several skills state alike (SHARED_LINES: the Jazzer status, the
-    workflow skills' "Run every step", the standalone skills' "Before
-    stopping" and "Standalone: stop") differs
+  - a line several skills state alike (SHARED_LINES: the workflow skills'
+    "Run every step", the standalone skills' "Before stopping" and
+    "Standalone: stop") differs
   - a section several skills state alike (SHARED_SECTIONS: the standalone
     skills' Start) differs
   - a fuzzing skill's Reads or Writes section that doesn't open with its
@@ -87,12 +87,12 @@ LONG_FILES = {
     "skills/fuzzing/fuzz-c-cpp/references/aflpp.md": (269, "AFL++'s builds, checks and long runs, read only for AFL++ long runs"),
     "skills/fuzzing/fuzz-c-cpp/references/run.md": (217, "libFuzzer and AFL++ commands for each kind of run, seed replay included"),
     "skills/fuzzing/fuzz-c-cpp/references/fuzztest.md": (415, "FuzzTest's whole path, coverage and triage included, read only for FuzzTest projects"),
-    "skills/fuzzing/fuzz-java/references/build.md": (190, "Maven, and Gradle with one module or several"),
-    "skills/fuzzing/fuzz-java/references/harness.md": (247, "parameter styles, seeds, the bug-detector table and the hook API"),
+    "skills/fuzzing/fuzz-java/references/build.md": (194, "Maven, and Gradle with one module or several"),
+    "skills/fuzzing/fuzz-java/references/harness.md": (252, "parameter styles, seeds, the bug-detector table and the hook API"),
     "skills/fuzzing/fuzz-java/references/run.md": (276, "standalone runs, seed replay and JUnit runs"),
-    "skills/fuzzing/fuzz-java/references/triage.md": (188, "reproduction, minimization, the typed-input decoder"),
+    "skills/fuzzing/fuzz-java/references/triage.md": (190, "reproduction, minimization, the typed-input decoder"),
     "skills/fuzzing/fuzz-java/references/coverage.md": (174, "JaCoCo setup, replay, export and combining"),
-    "skills/fuzzing/fuzz-js/references/harness.md": (225, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
+    "skills/fuzzing/fuzz-js/references/harness.md": (229, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
     "skills/fuzzing/fuzz-js/references/run.md": (160, "CLI develop, seed replay, long runs and corpus merges"),
     "skills/fuzzing/fuzz-js/references/jest.md": (421, "the whole Jest path, read only when the Jest probe passes"),
 }
@@ -214,8 +214,6 @@ LEDGER_VALUE_RE = re.compile(r"\b(%s) (?:to )?`([^`]+)`" % "|".join(LEDGER_COLUM
 # Lines that several skills state alike: (prefix, files that must have the same line).
 _WORKFLOW_SKILLS = ("fuzz-campaign", "fuzz-harness", "fuzz-coverage", "fuzz-triage")
 SHARED_LINES = (
-    ("**Status:**", (os.path.join("skills", "fuzzing", "fuzz-java", "SKILL.md"),
-                     os.path.join("skills", "fuzzing", "fuzz-js", "SKILL.md"))),
     ("**Run every step**", tuple(os.path.join("skills", "fuzzing", name, "SKILL.md") for name in _WORKFLOW_SKILLS)),
     ("- **Before stopping,**", tuple(os.path.join("skills", "fuzzing", name, "SKILL.md") for name in sorted(STANDALONE_SKILLS))),
     ("- Standalone: stop", tuple(os.path.join("skills", "fuzzing", name, "SKILL.md") for name in sorted(STANDALONE_SKILLS))),
@@ -696,7 +694,7 @@ def check_launcher_commands(report: Report, root: str) -> None:
 
 
 def check_shared_lines(report: Report, root: str) -> None:
-    """Lines several skills state alike (the Jazzer status, the workflow skills' "Run every step")."""
+    """Lines several skills state alike, such as the workflow skills' "Run every step"."""
     for prefix, paths in SHARED_LINES:
         present = [rel for rel in paths if os.path.exists(os.path.join(root, rel))]
         if len(present) < 2:

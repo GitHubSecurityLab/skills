@@ -23,8 +23,6 @@ under test as it loads. Two formats exist:
   references describe CLI targets, and point to jest.md where Jest tests
   differ.
 
-**Status:** the skills pin Jazzer 0.30.0 and Jazzer.js 4.0.0.
-
 Docs: https://github.com/CodeIntelligenceTesting/jazzer.js/tree/main/docs
 (`jest-integration.md`, `fuzz-settings.md`, `fuzz-targets.md`,
 `bug-detectors.md`, `custom-hooks.md`). When unsure, check
@@ -80,16 +78,17 @@ unless they start with `.seclab/`:
 
 ## Engine versions
 
-Pin exactly (`--save-exact`) what the skill adds:
-- the `@jazzer.js/*` packages, all at one version: the one in `build.md`'s
-  install command, or the project's if it already has Jazzer.js;
-- `ts-jest` for TypeScript Jest fuzz tests, unless the project has it:
-  `ts-jest@29`, whose latest release accepts Jest 29 and 30.
+- **Jazzer.js:** the project's version if it has one, else the latest
+  release. All `@jazzer.js/*` packages have the same version.
+- **Node:** as `install.md` says.
+- **Jest:** the project's version. The probe checks it (`jest.md`,
+  "Setup").
+- **`ts-jest`,** for Jest fuzz tests in TypeScript: the project's version
+  if it has one, else `ts-jest@29`, whose latest release accepts Jest 29
+  and 30.
 
-Say so when you keep the project's version. Pin a newer release only when
-the user asks. Node comes from `install.md`, and Jest from the project;
-the probe checks it (`jest.md`, "Setup"). Record the installed versions.
-Jazzer.js is Apache-2.0.
+Save exact versions (`--save-exact`), and record them. Tell the user if
+you keep the project's Jazzer.js. Jazzer.js is Apache-2.0.
 
 ## Engine output locations in the project tree
 

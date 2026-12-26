@@ -2,10 +2,11 @@
 
 ## JDK
 
-Use a JDK the installed Jazzer can instrument: Jazzer 0.30.0 works on JDK
-21 and 25. On JDK 27, it logged `Failed to instrument java/...` for JDK
-classes (e.g. `java/lang/ProcessBuilder`). That failure silently disables
-the detectors that hook those classes.
+Use a JDK that Jazzer can instrument. JDK 21 and 25 work. JDK 27 is too
+new for Jazzer up to 0.30.0. On such a JDK, Jazzer logs
+`Failed to instrument java/...` for JDK classes (e.g.
+`java/lang/ProcessBuilder`), and the detectors that hook those classes
+silently stop working. The check in "Instrumentation checks" finds it.
 
 - Maven and Gradle may use another JDK than `java` on `PATH`: check
   `mvn -v` and `gradle -v`, and set `JAVA_HOME`.
@@ -37,10 +38,12 @@ Maven:
 </dependency>
 <dependency>
   <groupId>com.code-intelligence</groupId><artifactId>jazzer-junit</artifactId>
-  <version>0.30.0</version><scope>test</scope>
+  <version><jazzer_version></version><scope>test</scope>
 </dependency>
 ```
 
+- `<jazzer_version>` is the latest release on Maven Central, unless the
+  project already pins one.
 - Without the BOM (or the project's own JUnit BOM), Maven's nearest-wins
   rule picks `jazzer-junit`'s older `junit-platform-*` 1.9 jars, and test
   discovery fails with `NoSuchMethodError`.
@@ -55,7 +58,7 @@ dependencies {
   testImplementation platform('org.junit:junit-bom:5.11.4')
   testImplementation 'org.junit.jupiter:junit-jupiter'
   testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-  testImplementation 'com.code-intelligence:jazzer-junit:0.30.0'
+  testImplementation 'com.code-intelligence:jazzer-junit:<jazzer_version>'
 }
 test { useJUnitPlatform() }
 ```
@@ -69,7 +72,8 @@ tests, all in test scope:
 - for JUnit 4, `org.junit.vintage:junit-vintage-engine`;
 - for TestNG, `org.junit.support:testng-engine`.
 
-JUnit 6 with Jazzer 0.30.0 is untested.
+JUnit 6 works too, if the project's tests always run on JDK 17 or later,
+also in its CI.
 
 ## Classpath for standalone runs
 

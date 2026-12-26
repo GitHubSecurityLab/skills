@@ -10,16 +10,16 @@ saved inputs as normal Jest tests. Fuzzing mode (`JAZZER_FUZZ=1`) fuzzes
 one test per process.
 
 The probe (Setup, below), not the Jest version, decides whether the
-runner works with the project's Jest. `@jazzer.js/jest-runner` 4.0.0 ran
-on Jest 29.7 and 30.3, and fails on 30.4 and later.
+runner works with the project's Jest. Up to Jazzer.js 4.0.0, the runner
+fails on Jest 30.4 and later.
 
 ## Setup
 
-1. **Install the runner** unless the project has it, at the same version
-   as `@jazzer.js/core` (`build.md`):
-   <!-- ci-skip: the js toy's package.json pins the same version -->
+1. **Install the runner,** unless the project has it. It needs the same
+   version as the project's `@jazzer.js/core` (`build.md`):
+   <!-- ci-skip: the js toy's package.json pins a version -->
    ```sh
-   npm install --save-dev --save-exact @jazzer.js/jest-runner@4.0.0
+   npm install --save-dev --save-exact @jazzer.js/jest-runner@<core_version>
    ```
 2. **Probe:** a minimal `it.fuzz` test with a config of its own, in
    scratch. It runs in regression mode and in fuzzing mode, through the
@@ -417,5 +417,5 @@ reproduce through a copy:
 | Symptom | Cause and fix |
 |---|---|
 | `it.fuzz is not a function` | The test ran with the project's own config; pass `--config <jest_config>`, and check `testMatch` and `testRunner` |
-| `Cannot read properties of undefined (reading '_buildTransformResult')` | Jest 30.4 or later, which `@jazzer.js/jest-runner` 4.0.0 doesn't support; use CLI targets (Setup, step 2) |
+| `Cannot read properties of undefined (reading '_buildTransformResult')` | Jest 30.4 or later, which the runner doesn't support up to Jazzer.js 4.0.0; use CLI targets (Setup, step 2) |
 | ESM imports fail under Jest | Jest transforms ESM to CommonJS; follow `docs/fuzz-targets.md` for ESM |

@@ -114,14 +114,19 @@ class HeaderParserFuzzTest {
 ## Bug detectors
 
 Bug detectors are on by default. They hook calls in instrumented
-(project) code. A sink that a detector sees only partly needs a
-custom check (`fuzz-coverage`, "Check the sinks"). What each detector
-checks, as of Jazzer 0.30.0:
+(project) code. Two kinds of sinks also need a custom check
+(`fuzz-coverage`, "Check the sinks"):
+- those that a detector sees only partly (the table's last column);
+- those whose detector is missing, because the project pins an older
+  Jazzer. A run's log names the detectors it has:
+  `INFO: Loaded <n> hooks from ...sanitizers.<detector>`.
+
+What each detector checks:
 
 | Detector | Reports when | Doesn't see |
 |---|---|---|
 | OS command injection: `ProcessBuilder.start` | the executable (`argv[0]`) is `jazze` | the arguments: `sh -c <input>`, option injection. **Partly**: any other command runs for real |
-| SQL injection: `Statement.execute*`, JPA native queries | the driver throws a syntax error for the query | queries a mock or a stub driver never parses; queries that already fail in `prepareStatement`; drivers with their own exception class, such as SQLite's and PostgreSQL's. Test with in-memory H2, 1.4.198 or later. A `PreparedStatement` that fails in `execute*` shows as an `ArrayIndexOutOfBoundsException` (`triage.md`) |
+| SQL injection: `Statement.execute*`, JPA native queries | the driver throws a syntax error for the query | queries a mock or a stub driver never parses; queries that already fail in `prepareStatement`; drivers with their own exception class, such as SQLite's and PostgreSQL's. Test with in-memory H2, 1.4.198 or later. Up to Jazzer 0.30.0, a `PreparedStatement` that fails in `execute*` shows as an `ArrayIndexOutOfBoundsException` (`triage.md`) |
 | Path traversal: `java.io` streams, readers and writers, `Files`, `FileChannel`, `Scanner` | the normalized path is the target `../jazzer-traversal`, or one the harness's allow predicate rejects (below) | without that predicate, other files outside the directory the API may touch. **Partly** |
 | Reflection, expression languages (EL, SpEL, OGNL, JEXL 2, Bean Validation messages) | code constructs the honeypot class `jaz.Zer` or calls one of its methods (expressions are steered to call `jaz.Zer.el()`), or loads the native library `jazzer_honeypot` | a class name from the input that is only loaded, never constructed or called; `Method.invoke` and `getMethod` on existing classes; other expression languages |
 | Script engines: `ScriptEngine.eval` | the script contains `"jaz"+"zer"` | scripts run another way, e.g. `GroovyShell` |

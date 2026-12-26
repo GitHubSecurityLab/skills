@@ -23,10 +23,9 @@ repository, Yarn runs the release that `.yarnrc` or `.yarnrc.yml` names
 - The project's package manager (`npm`, `pnpm`, `yarn`), from its
   lockfile.
 
-On Linux, check the C library too. Jazzer.js 4.0.0 ships only prebuilt
-native addons, which need glibc 2.38 or later (Ubuntu 24.04, Debian 13,
-Fedora 39 and later). It ships none for musl, as on Alpine, and it can't
-build the addons from source.
+On Linux, check the C library too. Since 4.0.0, Jazzer.js ships only
+prebuilt native addons. They need glibc 2.38 or later (Ubuntu 24.04,
+Debian 13, Fedora 39 and later). There are none for musl, as on Alpine.
 
 <!-- ci: js-glibc-check -->
 ```sh
