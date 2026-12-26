@@ -214,17 +214,6 @@ class CheckSkillsTests(unittest.TestCase):
         write(path, "Drop calls whose arguments are constants, unless the object they're called on can come from input.\n")
         self.assertEqual([e for e in cs.check(self.root).errors if "arguments are constants" in e], [])
 
-    def test_hold_back_exception_stays_subordinate(self):
-        # Read alone, "null dereferences go upstream" overrides the rule for a null dereference judged a vulnerability.
-        self.add("fuzzing", "fuzz-campaign")
-        path = os.path.join(self.root, "skills", "fuzzing", "fuzz-campaign", "SKILL.md")
-        write(path, skill("fuzz-campaign", body="# T\n\nNull dereferences and leaks go upstream as ordinary\nbugs.\n"))
-        errors = [e for e in cs.check(self.root).errors if "ordinary bugs" in e]
-        self.assertEqual(len(errors), 1, errors)
-        write(path, skill("fuzz-campaign", body="# T\n\nNull dereferences go upstream as ordinary bugs, unless a "
-                                               "condition above holds.\n"))
-        self.assertEqual([e for e in cs.check(self.root).errors if "ordinary bugs" in e], [])
-
     def test_dos_growth_rule_keeps_the_small_input_case(self):
         self.add("fuzzing", "fuzz-java")
         path = os.path.join(self.root, "skills", "fuzzing", "fuzz-java", "references", "triage.md")

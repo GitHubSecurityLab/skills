@@ -195,7 +195,6 @@ QUALIFIED_PHRASES = {
     "arguments are constants": "unless the object",
     "faster than the size": "small input",
     "only if its aim becomes covered": "scope coverage",
-    "go upstream as ordinary bugs": "unless a condition above holds",
 }
 
 # One meaning per term: a phrase of another use (case-insensitive, outside HTML comments) -> what to write instead.

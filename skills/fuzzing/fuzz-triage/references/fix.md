@@ -69,8 +69,8 @@ unless they start with `.seclab/`:
          says for bugs fixed upstream. In interactive mode, the user may
          instead choose a newer base (`fuzz-campaign`'s new-release.md).
      - Otherwise the bug needs no fix of ours: set its Progress to
-       `triaged`. It goes on to report.md only if the hold-back rule
-       covers it (`SKILL.md`, "Route").
+       `triaged`. It goes on to report.md only if it's held back
+       (`SKILL.md`, "Route").
 2. **The regression test is the bug's reproducer** from
    `crashes/<bucket>/` (`SKILL.md`, "Write the reproducer"). Run it as
    the language skill's regression.md, "The bug's reproducer", says: it

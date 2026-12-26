@@ -2,9 +2,9 @@
 
 Upstreaming turns the campaign's harnesses, seeds and build changes into
 contributions maintainers can merge. They follow the project's own style
-and go on clean branches from upstream. Anything the hold-back rule
-covers stays out until its finding is public and fixed upstream.
-The agent prepares everything; the user opens the pull requests.
+and go on clean branches from upstream. Anything held back stays out
+until the hold-back rule releases it. The agent prepares everything; the
+user opens the pull requests.
 
 ## Reads
 
@@ -29,9 +29,8 @@ unless they start with `.seclab/`:
 
 1. **Inventory and hold-back.** List harnesses, seeds, dictionaries, build
    changes, fuzzing-mode patches, regression tests and fixes. For every
-   finding the hold-back rule covers (`SKILL.md`, Safety rules), hold back
-   the following until the finding's Disclosure is `public` and it's
-   fixed upstream:
+   finding that's held back (`SKILL.md`, "The hold-back rule"), keep out
+   the following until the rule releases it:
    - a harness that reaches it (OSS-Fuzz or the project's CI would
      rediscover it in public);
    - seeds and regression tests that trigger it;
@@ -146,8 +145,9 @@ unless they start with `.seclab/`:
      worktree as a `--root` too. Then:
      - If the crash is in a held-back bucket, the harness and its seeds
        are held back too.
-     - If it's in no known bucket, it's a new finding: triage it first.
-       It's held back while unresolved.
+     - If it's in no known bucket, it's a new finding: triage it first,
+       then apply the hold-back rule.
+     - If it's a `harness_bug`, fix the harness first.
      - If it's in another known bucket, say so in the PR text.
 5. **OSS-Fuzz changes,** if that's the destination: update the project's
    folder (`project.yaml`, `Dockerfile`, `build.sh`) in a clone of

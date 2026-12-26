@@ -147,8 +147,8 @@ skills use it to pick targets. Ask for "Threat model this repo".
 - **Findings stay private.** The skills tell the agent never to push,
   open issues or pull requests, or post anything: an instruction, not a
   guarantee, so run without push credentials to be sure. When a finding
-  may be a vulnerability, its harnesses stay local until the fix is
-  public, and its fix, with its regression test, is shared only
+  may be a vulnerability, its harnesses stay local until the bug is
+  public and fixed, and its fix, with its regression test, is shared only
   privately, from a branch of its own:
   in its report and the maintainers' private fork. This holds for your own project too: fix
   the bug in a draft security advisory's

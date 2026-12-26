@@ -421,11 +421,11 @@ the campaign. Before claiming no further work, follow `targets.md`,
   (`fuzz-triage`'s report.md, "Submit through private vulnerability
   reporting").
 - Never work around a denied command (`timeout`, `sh -c`, another tool).
-- **Hold back** anything that reaches or reveals a vulnerability, a
-  crash of a security type or a finding not yet understood, until it's
-  public and fixed upstream. When unsure, hold it back. Which findings
-  and material it covers, and how fixes are shared: `fuzz-campaign`,
-  "The hold-back rule".
+- **Hold back** every finding until it's triaged: publish nothing that
+  reaches or reveals it, such as a harness or a fix. If it may be a
+  vulnerability or the crash has a security type, it stays held back until
+  it's public and fixed upstream. When unsure, hold it back. Details and
+  the exception for our own code: `fuzz-campaign`, "The hold-back rule".
 - Keep the caps in Settings: memory and per-input timeout.
 - No `sudo` or system settings changes outside a disposable environment.
 - Long runs belong to the user. Starting, restarting, monitoring or
@@ -439,37 +439,41 @@ the campaign. Before claiming no further work, follow `targets.md`,
 
 ### The hold-back rule
 
-The rule holds back the material that reaches or reveals a finding it
-covers, such as harnesses, seeds, regression tests and fix commits. It
-covers a finding when any of these holds:
-- its verdict is `vulnerability` or `possible_vulnerability`;
-- its crash type is a security class (ClusterFuzz's):
-  - out-of-bounds or use-after-free read or write;
-  - double or bad free;
-  - `SEGV` on a wild address (4096 or above);
-  - uninitialized value (MSan);
-  - stack use after return or scope;
-  - container overflow;
-  - UBSan index out of bounds or a C++ standard-library bounds
-    assertion;
-  - bad cast or object size;
-  - a Java/JS detector finding;
-  - or any type you can't classify;
-- it's unresolved: not triaged yet, or in State `needs investigation`.
+Holding back a finding means holding back everything that reaches or
+reveals it, such as harnesses, seeds, regression tests and fix commits.
+A bucket and its duplicates count as one finding. The first row that fits
+decides:
 
-Null dereferences, stack overflows, leaks, assertions, timeouts, OOMs,
-exceptions and property violations go upstream as ordinary bugs, unless
-a condition above holds. A finding this rule covers stays covered,
-whatever a later triage says, until it's public and fixed upstream. The
-one exception is a bug in our own fix that upstream's code doesn't have
-(State `introduced by our fix for <bucket>`, `fuzz-triage`): there's
-nothing to disclose, and its correction goes where that bucket's fix
-goes.
+| Finding | Held back |
+|---|---|
+| not triaged yet, or in State `needs investigation` | until triage settles it; then the rows below apply |
+| in our own code: verdict `harness_bug`, or State `introduced by our fix for <bucket>` | no, there's nothing to disclose. But a harness is shared only once it's fixed, and a fix's correction goes where that bucket's fix goes |
+| of a security type (below), or ever judged `vulnerability` or `possible_vulnerability`, whatever its verdict is now | until its Disclosure is `public` and it's fixed upstream |
+| any other | no, it can go upstream in public |
+
+The security types follow ClusterFuzz:
+- an out-of-bounds or use-after-free read or write, container overflow
+  and stack use after return or scope included;
+- a double or bad free, or an uninitialized value (MSan);
+- a `SEGV` on a wild address (4096 or above), or in a call through a null
+  function pointer (the report's `pc` is 0, the top frame `<invalid pc>`);
+- from UBSan: index out of bounds, object size, an object (bad cast) or
+  function pointer used as the wrong type, or a variable-length array
+  with a non-positive length;
+- a C++ standard-library bounds assertion;
+- a Java/JS detector finding, or any other `FuzzerSecurityIssue` of Jazzer,
+  such as its stack overflows and OOMs.
+
+Unless they're listed above, these types are ordinary: null dereferences,
+UBSan reports, assertions, aborts, stack overflows, OOMs, divisions by
+zero (`FPE`), leaks, traps, exits, timeouts, exceptions and property
+violations. A type on neither list, such as `memcpy-param-overlap`, counts
+as a security type.
 
 The campaign commits all its work, fixes included, on its own branch, in
 the order it was done. A fix is shared outside the campaign only from a
 branch of its own, from upstream's HEAD with a copy of that bug's fix
-(`fuzz-triage`'s fix.md, "The fix's branch"), and a covered finding's
+(`fuzz-triage`'s fix.md, "The fix's branch"), and a held-back finding's
 fix only privately: in its private report and the advisory's private
 fork. Harnesses are shared only through upstreaming
 ([references/upstreaming.md](references/upstreaming.md)).

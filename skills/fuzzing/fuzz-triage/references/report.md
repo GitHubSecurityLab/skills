@@ -64,8 +64,8 @@ unless they start with `.seclab/`:
    project: an ordinary bug report without CVSS. A project gets at most
    two such drafts, one for the bugs sent privately and one for those sent
    in public:
-   - If the hold-back rule (`fuzz-campaign`, safety rules) covers the
-     bug, the report is still sent privately, through step 9's channels,
+   - If the bug is held back (`fuzz-campaign`, "The hold-back rule"),
+     the report is still sent privately, through step 9's channels,
      since the attacker-path judgment can be wrong. A
      `possible_vulnerability`'s entry says which callers it would affect
      and that none was found, so the maintainers can judge.

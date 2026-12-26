@@ -31,36 +31,38 @@ field says whether upstream fixed it.
 
 A State doesn't change a bucket's Kind (its crash type) or its verdict,
 except that a duplicate takes the verdict of the bucket it duplicates. A
-bucket without a verdict yet, such as a `non-reproducible` one, has `-`;
-its Kind still counts for the hold-back rule.
+bucket that isn't triaged yet, or is `non-reproducible`, has no verdict
+(`-`).
+
+For the hold-back rule (`fuzz-campaign`, safety rules), the bucket file
+also keeps:
+- the crash types that a `non-reproducible` bucket's inputs had in the
+  runs that found them, e.g. `no crash detected` (was
+  `heap-use-after-free READ`);
+- an earlier verdict of `vulnerability` or `possible_vulnerability`, e.g.
+  `timeout` (was `possible_vulnerability`).
 
 **Fixed upstream** records the fixing commit, from the reproducer passing
 on upstream HEAD, and whether the latest release is still affected. If
 the release is still affected, raise "fixed upstream, not yet released"
 with the user. Being fixed isn't being public, so nothing else changes.
 
-Once the hold-back rule (`fuzz-campaign`, safety rules) covers a finding,
-a later triage never reclassifies the finding out of the rule until it's
-public and fixed upstream; it adds a note instead. The rule's one
-exception is a bug in our own fix that upstream's code doesn't have.
-
 Our own local fixes (fix.md) go in the bucket's Fix section.
 
 ## Impact by crash type
 
 The table below is the starting point for step 5 of "Deciding" and for
-the report's severity. It follows ClusterFuzz's default classification:
-memory corruption is a security bug; near-null dereferences, stack
-overflows, OOMs, timeouts, aborts and leaks aren't. ASan's `SCARINESS`
-line gives a similar first hint. Read the report, not only its title: a
-`SEGV` on a wild address can be a write.
+the report's severity. It follows ClusterFuzz's default classification.
+ASan's `SCARINESS` line gives a similar first hint. Read the report, not
+only its title: a `SEGV` on a wild address can be a write.
 
 | Crash type | Default impact | Questions |
 |---|---|---|
-| Out-of-bounds or use-after-free **write**, double free | memory corruption, potentially code execution | the write's size and distance; does the attacker control offset and value? |
+| Out-of-bounds or use-after-free **write**, double free, variable-length array with a negative length (UBSan) | memory corruption, potentially code execution | the write's size and distance; does the attacker control offset and value? |
 | Out-of-bounds or use-after-free **read** | information disclosure, or a crash | does the read data reach the attacker? how far, how much? |
-| `SEGV` near address 0 (below 4096), stack overflow from recursion, OOM, timeout, `assert`/`abort`, leak | availability only | a long-lived process that serves others? from a small input? |
-| UBSan without a memory error (shift, signed overflow) | usually none by itself | is the value used as a size, an index, an allocation? |
+| Object (bad cast) or function pointer used as the wrong type (UBSan), call through a null function pointer (the report's `pc` is 0) | from none (a harmless cast) or a crash to code execution | does the attacker control the object or the pointer, or is it only cast or unset? |
+| Other `SEGV` near address 0 (below 4096), stack overflow from recursion, OOM, timeout, `assert`/`abort`, leak | availability only | a long-lived process that serves others? from a small input? |
+| Other UBSan without a memory error (shift, signed overflow) | usually none by itself | is the value used as a size, an index, an allocation? |
 | Java/JS detector finding (injection, path traversal, SSRF, deserialization, prototype pollution) | the detector's class | does the input reach the sink as syntax, through a real entry point? For prototype pollution: does the input choose the key (`fuzz-js`)? |
 | Uncaught exception, property violation | robustness | does it corrupt state or bypass a check (a parser differential)? |
 
