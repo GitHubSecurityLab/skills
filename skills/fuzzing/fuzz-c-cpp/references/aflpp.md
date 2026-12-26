@@ -131,20 +131,22 @@ run's `<tree_build>` (`run.md`, "Long runs"):
   },
   "copies": [
     {"command": ["afl-fuzz", "-M", "main", "-i", "<workspace>/corpus/<harness>", "-o", "{run}/out", "-m", "<memory_mb>",
-                 "-t", "1000+", "-x", "{run}/<harness>.dict", "-V", "<run_s>", "--", "<b>/aflpp-plain/<binary>"],
+                 "-t", "1000+", "-G", "<max_len>", "-x", "{run}/<harness>.dict", "-V", "<run_s>", "--", "<b>/aflpp-plain/<binary>"],
      "findings": ["{run}/out/main/crashes", "{run}/out/main/hangs"], "corpus": "{run}/out/main/queue"},
     {"command": ["afl-fuzz", "-S", "asan", "-i", "<workspace>/corpus/<harness>", "-o", "{run}/out", "-m", "none",
-                 "-t", "<input_timeout_ms>", "-x", "{run}/<harness>.dict", "-V", "<run_s>", "--", "<b>/aflpp/<binary>"],
+                 "-t", "<input_timeout_ms>", "-G", "<max_len>", "-x", "{run}/<harness>.dict", "-V", "<run_s>", "--", "<b>/aflpp/<binary>"],
      "findings": ["{run}/out/asan/crashes", "{run}/out/asan/hangs"], "corpus": "{run}/out/asan/queue"},
     {"command": ["afl-fuzz", "-S", "cmplog1", "-c", "<b>/cmplog/<binary>", "-l", "2AT", "-i", "<workspace>/corpus/<harness>",
-                 "-o", "{run}/out", "-m", "<memory_mb>", "-t", "1000", "-x", "{run}/<harness>.dict", "-V", "<run_s>",
-                 "--", "<b>/aflpp-plain/<binary>"],
+                 "-o", "{run}/out", "-m", "<memory_mb>", "-t", "1000", "-G", "<max_len>", "-x", "{run}/<harness>.dict",
+                 "-V", "<run_s>", "--", "<b>/aflpp-plain/<binary>"],
      "findings": ["{run}/out/cmplog1/crashes", "{run}/out/cmplog1/hangs"], "corpus": "{run}/out/cmplog1/queue"}
   ]
 }
 ```
 
-- **Every instance** has the same `-i`, `-o` and `-x`.
+- **Every instance** has the same `-i`, `-o`, `-G` and `-x`. `-G` is the
+  harness's input cap, like libFuzzer's `-max_len` (`run.md`): the
+  analysis merge would cut longer inputs.
 - **Timeouts:** each input that hangs costs an instance its whole limit,
   `-t` in milliseconds. So each kind of instance gets the lowest limit
   that suits it:

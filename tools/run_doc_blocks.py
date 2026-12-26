@@ -1124,7 +1124,7 @@ def c_aflpp(ctx: Context) -> None:
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && cp record.dict "$F/dict/$H.dict"')
     common = dict(binary="fuzz_record", memory_mb=2048, build="$F/build")
     spec = dict(common, harness="record", n=1, tree=ctx.repo, run_s=120, aflpp_bin=aflpp_bin(), llvm_bin=llvm_bin(),
-                workspace=ctx.F, input_timeout_ms=10000, b=os.path.join(ctx.F, "build"))
+                workspace=ctx.F, input_timeout_ms=10000, max_len=4096, b=os.path.join(ctx.F, "build"))
     ctx.write_block("aflpp-spec", ".seclab/fuzz/runs/record-long1/spec.json", **spec)
     ctx.sh('cp "$F/dict/$H.dict" "$F/runs/$H-long1/$H.dict"')
     # 3 instances: CI runners for private repositories have 2 cores.

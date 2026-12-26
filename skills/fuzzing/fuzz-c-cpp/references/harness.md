@@ -35,8 +35,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 - One-time setup: `int LLVMFuzzerInitialize(int *argc, char ***argv)`, or a
   static flag in the harness. Don't read configuration from `argv`.
 - Limit the size to what the format needs (`if (size > MAX) return 0;`).
-  Record `MAX` as the harness's input cap in the target file: every
-  libFuzzer command passes it as `-max_len` (`run.md`).
+  Record `MAX` as the harness's input cap in the target file: the run
+  commands pass it to the engine (`-max_len`, AFL++'s `-G`).
+- If an existing harness has no limit: choose its cap the same way, and
+  record it, but leave its code alone. The engine enforces the cap.
 - Docs: https://llvm.org/docs/LibFuzzer.html#fuzz-target
 
 ## Splitting the input
