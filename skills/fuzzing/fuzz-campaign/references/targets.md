@@ -143,9 +143,9 @@ unless they start with `.seclab/`:
    - C/C++: files, processes, network and output sinks as for Java/JS; no
      detector sees them. For memory safety, only the threat model's
      hotspots in the scope files: one row per hotspot function, at its
-     first statement, with kind `hotspot`. Site groups come later: after
-     the first plateau, and only for hotspots reached but not triggered
-     (`fuzz-coverage`, "Check the sinks").
+     first statement, with kind `hotspot`. Don't group their sites yet.
+     The diagnosis does that, and only for hotspots that fuzzing reaches
+     but doesn't trigger (`fuzz-coverage`, "Check the sinks").
    - Write the sinks to `sinks/<id>.tsv`, tab-separated, with the header
      `id file line code group kind note`. Write a summary into the target
      file, such as "20 of 140 groups tracked".
@@ -199,7 +199,7 @@ workflows.
   the library API unless the CLI on untrusted files is the deployment.
 - A new target whose workflow an existing harness already contains. Extend
   that harness instead.
-- Grouping C/C++ sink sites before the first plateau (step 6).
+- Grouping C/C++ sink sites before the first diagnosis (step 6).
 
 ## Writes
 

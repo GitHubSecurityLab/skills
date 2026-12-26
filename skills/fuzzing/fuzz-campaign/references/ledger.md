@@ -85,7 +85,6 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
 | gate_seconds | 60 |
 | min_exec_per_sec | 100 |
 | round_minutes | 1, 2, 4, 8 |
-| plateau | two stalled rounds in a row with 100,000 inputs together, or the end of the schedule |
 | long_run_hours | 4 |
 | memory_mb | 2048 |
 | input_timeout_s | 10 |

@@ -43,10 +43,10 @@ class HeaderParserFuzzTest {
       UTF-8 bytes, seeds included.
     - In a `String`, invalid UTF-8 is always repaired; a `byte[]` keeps
       it.
-    - A parser with options (a dialect, flags, limits) gets a second,
-      typed fuzz test for them, from the start, not after a plateau. That
-      test takes the options as parameters, and the document as a
-      `byte[]` with the seed files as `@ValuePool` values.
+    - If a parser has options (a dialect, flags, limits): write a second,
+      typed fuzz test for them, right from the start. Don't wait until
+      coverage is stuck. The test takes the options as parameters, and the
+      document as a `byte[]` with the seed files as `@ValuePool` values.
   - **a typed structure written by the project's own serializer**, when
     byte mutations keep breaking a format's validity (`fuzz-coverage`'s
     diagnosis.md). The test takes model objects or a builder as

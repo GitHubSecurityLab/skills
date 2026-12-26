@@ -108,8 +108,8 @@ unless they start with `.seclab/`:
    input format matches.
 
    Each target keeps a short configuration matrix in its file: which
-   harness covers which configurations. After a plateau, try 2–3
-   candidate variants.
+   harness covers which configurations. If `fuzz-coverage` asks for a new
+   variant, try 2–3 candidates.
 2. **Format and location.** Work like the project, so its maintainers can
    adopt the harness:
    - Follow the engine-selection order: the project's existing harness

@@ -68,7 +68,7 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" --
   comparison with a string or number literal (`===`, `!==`, ...). They
   also pass the cases of a `switch` on a variable. Other comparisons (a
   named constant, `startsWith`, `includes`, a `Set`) need the dictionary.
-  After a plateau on comparisons of computed values, add
+  When coverage is stuck on comparisons of computed values, add
   `-use_value_profile=1` after `--`.
 
 **Long runs:** N copies. List the run's own corpus first and the

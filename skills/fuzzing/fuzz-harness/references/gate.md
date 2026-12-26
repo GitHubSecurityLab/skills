@@ -130,8 +130,8 @@ log and statistics.
 
 A gate that validates fixes (`fuzz-triage`'s fix.md, "Validate") fuzzes
 for the longer of `gate_seconds` and the first value of `round_minutes`,
-in seconds: its run is also the fixes' validation round. It isn't a
-coverage round, and doesn't count toward a plateau (`fuzz-coverage`).
+in seconds: its run is also the fixes' validation round. It doesn't count
+as a coverage round (`fuzz-coverage`).
 
 ## 5. The target library is instrumented
 

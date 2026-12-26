@@ -13,9 +13,10 @@ license: MIT
 
 This skill measures source coverage after each round, explains why code in
 the target's scope stays uncovered, and picks the action that unlocks the
-most security-relevant code. It owns the inner loop: develop round →
-snapshot → (plateau) diagnose → act → round, until no action left unlocks
-security-relevant code or a new target is worth more (step 10).
+most security-relevant code. It owns the inner loop: fuzz in rounds →
+diagnose the gaps → take the best action → fuzz again. The loop ends when
+no action left unlocks security-relevant code, or when a new target is
+worth more (step 10).
 
 **Run every step** this skill gives for the request; skip one only when the user asks. Later steps rely on what earlier ones measured and recorded, so a skipped step makes later results wrong, not the work faster.
 
@@ -74,8 +75,7 @@ What the steps in this file read. Paths are relative to `.seclab/fuzz/`
 unless they start with `.seclab/`:
 - `targets/<id>.md`: Scope files, Sinks, Harness, Coverage rounds.
 - `targets/<id>.scope`, `sinks/<id>.tsv`.
-- `CAMPAIGN.md`: Settings (`round_minutes`, `plateau`), Open crashes, In
-  progress.
+- `CAMPAIGN.md`: Settings (`round_minutes`), Open crashes, In progress.
 - `.seclab/threat-model.md`: what's attack surface, for scope corrections
   (step 5) and the gaps it excludes.
 - The language skill: how to replay the corpus in the coverage build and
@@ -116,11 +116,9 @@ only reads the gaps' code.
      runs.
    - Its id is `r<round>-<h>`, where `<h>` is the harness id and `<round>`
      is the number its snapshot gets (step 2).
-   - Hand findings to `fuzz-triage`. If a crash cut the round short, the
-     round doesn't count toward the plateau: take its snapshot (step 2)
-     before any rebuild or other replay, add its row (step 3), and rerun
-     it after triage. For a blocking bug, follow `fuzz-triage`, "Blocking
-     bugs".
+   - If it found crashes: first take its snapshot (step 2) and add its row
+     (step 3). Then hand the findings to `fuzz-triage`. For a blocking bug,
+     follow `fuzz-triage`, "Blocking bugs".
 2. **Snapshot.** Replay the corpus in the coverage build and export lcov
    to `coverage/<h>/r<round>.lcov`, with the commands in the language
    skill's coverage.md. Every replay of a harness's corpus takes the next
@@ -134,43 +132,57 @@ only reads the gaps' code.
    ```sh
    python3 .seclab/fuzz/bin/coverage.py summary .seclab/fuzz/coverage/<h>/r<round>.lcov --prev .seclab/fuzz/coverage/<h>/r<round-1>.lcov --scope .seclab/fuzz/targets/<id>.scope --root .
    ```
-   - If the scope code differs between the two snapshots, as after a fix
-     or a build patch, or the previous snapshot has a scope file this one
-     lacks: `summary` says so and gives no change. This snapshot is a new
-     baseline, and if it's a round's, that round doesn't count toward the
-     plateau.
+   - `summary` can't compare the two snapshots if the scope code differs,
+     as after a fix or a build patch, or if this one lacks a scope file
+     that the previous one has. It says so, and this snapshot is the new
+     baseline.
 
-   Add a row to Coverage rounds, with the run's executions. If the row is
-   for a round that doesn't count toward the plateau, its Change says why
-   instead. The reason is a crash that cut it short, different code, a
-   missing file, or step 4's "Too slow" rule.
-4. **Plateau?** This decides when rounds stop and diagnosis starts. Don't
-   diagnose earlier: a gap found before the plateau may be code the fuzzer
-   would still reach.
-   - **Too slow:** a round that ran at less than half the harness's last
-     measured executions per second doesn't count; a busy host or a slow
-     input held it back. The last measurement is the most recent one, from
-     a gate row that has one, not counting upstreaming rows
-     (`fuzz-harness`'s gate.md, "Record"), or from a round that counted.
-     Rerun the round once. If the rerun is slow too, the harness got
-     slower: count the rerun, and find the cause (`fuzz-harness`'s
-     gate.md, "Fast enough").
-   - **Stalled:** a round that covers no new scope branches and finds no
-     crash.
-   - **Plateau:** two stalled rounds in a row with at least 100,000
-     executions together, or the end of the schedule. With fewer
-     executions, run the next round if the schedule has one left.
+   Add a row to Coverage rounds, with the run's executions.
+4. **Another round?** Diagnosis (steps 5–8) starts when the rounds end, not
+   earlier: until then, the fuzzer may still reach the gaps by itself.
 
-   On a plateau, diagnose (steps 5–8); otherwise, run the next round. A
-   plateau isn't saturation.
+   **First: does this round count?** Yes, even if it found nothing new. In
+   three cases it doesn't, and you rerun it at the same length. Write the
+   reason into its row's Change:
+
+   | The round doesn't count if | Rerun it |
+   |---|---|
+   | a crash ended it early | after triage |
+   | `summary` couldn't compare it (step 3) | right away |
+   | it was too slow | right away, once; if the rerun is slow too, it counts |
+
+   Too slow means less than half the speed of the harness's last gate or
+   counted round, whichever came later. Skip gate rows without a speed and
+   upstreaming rows (`fuzz-harness`'s gate.md, "Record"). Usually, a busy
+   host or a slow input held the round back. If the rerun is slow too, the
+   harness itself got slower: find the cause (`fuzz-harness`'s gate.md,
+   "Fast enough").
+
+   **Then: what next?** After a round that counts, take the first row that
+   fits:
+
+   | Situation | Next |
+   |---|---|
+   | The last two rounds found nothing new | diagnose, even if the schedule has a round left |
+   | The schedule has a round left | run it, whatever this round gained |
+   | The schedule is used up, and two extra rounds have run | diagnose |
+   | The schedule is used up, and this round gained less than 1% | diagnose |
+   | The schedule is used up, and this round gained 1% or more | run an extra round of the same length |
+
+   - **Nothing new:** both rounds covered no new scope branches and found
+     no crash, with at least 100,000 executions together. Look only at
+     rounds since the last action, and skip those that don't count.
+   - **Gain:** the new scope branches, as a share of those covered before
+     the round. 18 new ones on 1,410 are 1.3%. The points in `summary` are
+     smaller, because they're a share of all branches.
 5. **Correct the scope.** Gaps and coverage count only the scope files, so
    first make the scope match the attack surface the harness reaches:
    - Run `summary` without `--scope` to see the files the harness reaches,
      and add each reached attack-surface file the scope doesn't list, with
      a reason.
-   - A scope file still at 0% after a plateau is one of two things. If
-     it's a gap for an action, it stays. If it was a wrong estimate, remove
-     it, with a reason.
+   - A scope file still at 0% is one of two things. If it's a gap for an
+     action, it stays. If it was a wrong estimate, remove it, with a
+     reason.
    - If step 3's `summary` marks a scope entry as having no coverage data:
      - check that the entry is a path from the repository root and, for
        TypeScript, the file the lcov names: the compiled `.js` file for
@@ -295,11 +307,12 @@ only reads the gaps' code.
      - The aim counts as covered when that replay, the restarted rounds,
        or targeted inputs written for it right after the change
        ([references/corpus.md](references/corpus.md)) cover it.
-     - Scope coverage clearly rises when the next plateau covers at least
-       5% more scope branches than the last snapshot before the change.
-       Run `summary` once per snapshot, with the current scope file, since
-       step 5 may have changed the scope in between. Compare their covered
-       counts, not percentages: the change can add or remove branches.
+     - Scope coverage clearly rises if the last of the restarted rounds
+       covers at least 5% more scope branches than the last snapshot
+       before the change. Run `summary` once for each of the two, with the
+       current scope file: step 5 may have changed the scope. Compare how
+       many branches are covered, not the percentages: the change can add
+       or remove branches.
 
      Otherwise revert its commit, rebuild, and replay the corpus again for
      a new baseline.
@@ -337,7 +350,7 @@ only reads the gaps' code.
 - Judging one harness's progress by line coverage or whole-project
   percentages. Use branch coverage on that target's scope files.
 - Analyzing gaps before the fuzzer had time. The first rounds are short on
-  purpose; diagnose what remains after the plateau (step 4).
+  purpose; diagnose what remains when the rounds end (step 4).
 - Keeping a harness or build change because coverage rose after it.
   Compare with the snapshot before it (step 9).
 - "Coverage went up, so the harness is fine." Look at which code: CLI,

@@ -229,8 +229,8 @@ unless they start with `.seclab/`:
 
 ## Develop
 
-Reread the index at each iteration. A plateau concerns one harness.
-Return to step 1 to decide whether develop is over.
+Reread the index at each iteration. When the inner loop of one harness
+ends, develop may still go on: return to step 1, which decides that.
 
 1. **Pick the next target.** Start with the ranking's top candidate
    ([references/targets.md](references/targets.md), "Rank all candidates

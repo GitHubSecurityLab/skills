@@ -89,7 +89,7 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
   `with custom hooks only`.
 - `--list_fuzz_tests=` (empty value) lists the fuzz tests of a class.
 - Useful extras:
-  - `-use_value_profile=1` after a plateau on comparisons;
+  - `-use_value_profile=1` when coverage is stuck on comparisons;
   - `--instrument=<globs>`, or `--instrumentation_includes` for classic
     targets (`build.md`);
   - `--custom_hooks=<classes>`;

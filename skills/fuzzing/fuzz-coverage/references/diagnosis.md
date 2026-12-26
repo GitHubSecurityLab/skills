@@ -70,7 +70,7 @@ with tries left, by language and sink kind:
   A detector that can't see the sink proves nothing about sanitization.
 - **Java/JS regular expressions applied to input:** fuzzing finds only
   exponential backtracking. Check them as redos.md next to this file says.
-- **C/C++ hotspots, after the first plateau:**
+- **C/C++ hotspots:**
   - group the hotspot's sites ("C/C++ sink sites", below);
   - read only the top few groups site by site; every kept group gets
     boundary values for the field that feeds it (corpus.md, "Sink
@@ -80,8 +80,7 @@ with tries left, by language and sink kind:
 
 ## C/C++ sink sites
 
-After the first plateau (above), for a hotspot that fuzzing reaches but
-doesn't trigger:
+For a hotspot that fuzzing reaches but doesn't trigger:
 
 1. Grep its code with the patterns of `security-threat-model`'s
    c-cpp.md, and drop sites as that catalog says.

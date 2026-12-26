@@ -62,9 +62,9 @@ from it.
 
 2. **Sink tries.** A try gives one reached sink group what may trigger
    it. A group gets at most four tries, one at a time:
-   - in the coverage loop, only the first: at a plateau, every reached
-     group without a try gets it, all as one action (`fuzz-coverage`,
-     "Check the sinks");
+   - in the coverage loop: only the first. All reached groups without a
+     try get theirs together, as one action (`fuzz-coverage`, "Check the
+     sinks");
    - at the analysis of a long run of its harness (`fuzz-campaign`'s
      analyze.md, "Sort each harness"), and when the user asks, such as
      "try the reached sinks again": its next try.
