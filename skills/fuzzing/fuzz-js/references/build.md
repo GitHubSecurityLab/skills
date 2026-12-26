@@ -25,20 +25,25 @@ Add CLI targets under the directory the project uses for tests or tools
   `"fuzz:<thing>": "mkdir -p fuzz/corpus/<thing> && jazzer fuzz/<thing>.fuzz.js fuzz/corpus/<thing> -- -max_total_time=60"`;
 - a replay test in the project's runner (`regression.md`).
 
-**TypeScript:** compile the sources to CommonJS, one-to-one and
-unminified, into `.seclab/fuzz/build/ts/`. The target loads them from
+All targets load the same copy of the code, so that the project's coverage
+counts it once. The copy has one file per source file:
+- **Plain JS:** the sources. If Node can't load them because Babel compiles
+  them, take the project's own build, such as `lib/`.
+- **TypeScript:** our build (below).
+
+If an existing target loads another copy, such as a bundle in `dist/`,
+change it before you measure its coverage.
+
+**TypeScript:** compile all production sources to CommonJS, one-to-one
+and unminified, into `.seclab/fuzz/build/ts/`. The targets load them from
 there (`F` and `P` as in `run.md`). A compiled file's path there is its
 source's path from the repository root.
-- Not a bundle or a minified build: its lcov no longer matches the source
-  files.
+- Why all sources: the project's coverage also counts the files that no
+  target imports.
 - Why CommonJS: it loads whatever the project's own module settings are.
   ESM output with `bundler` resolution keeps extensionless imports, which
   Node can't load. `--moduleResolution null` drops the project's setting:
   with `nodenext`, `tsc` would write ES modules.
-- A config of ours extends the project's. Its `files` lists the modules
-  the target imports, and tsc adds what they import. It compiles nothing
-  else, since test runners also search `.seclab/` and would run compiled
-  copies of the project's tests.
 - Nothing may land in the project. `tsc` writes files from outside
   `--rootDir` next to their sources, so that's the repository root.
   `--declarationDir null` drops the project's own place for declarations.
@@ -47,7 +52,9 @@ source's path from the repository root.
 ```sh
 rm -rf "$F/build/ts" && mkdir "$F/build/ts"; R=$(cd "$F/../.." && pwd); C="$R/<tsconfig>"
 if [ -f "$C" ]; then
-  printf '{"extends": "%s", "include": [], "files": ["%s"]}\n' "$C" "$R/<entry>" > "$F/build/tsconfig.json"
+  cat > "$F/build/tsconfig.json" <<EOF
+{"extends": "$C", "include": ["$R/<src>"], "exclude": ["$R/**/*.test.*", "$R/**/*.spec.*"]}
+EOF
   "$P/node_modules/.bin/tsc" -p "$F/build/tsconfig.json" --noEmit false --emitDeclarationOnly false \
     --noEmitOnError false --incremental --tsBuildInfoFile "$F/build/ts/tsbuildinfo" --rootDir "$R" \
     --outDir "$F/build/ts" --declarationDir null --sourceMap --module commonjs --moduleResolution null ||
@@ -64,10 +71,13 @@ fi
   `references`, take the referenced one that includes the sources. A
   config without the project's `compilerOptions` still builds, with
   `tsc`'s defaults, which differ from the project's.
-- `<entry>` is the path from the repository root of the module the target
-  imports. For several modules, also in other packages, give `files` one
-  `"%s"` per module, as in `["%s", "%s"]`, and pass one `"$R/<module>"`
-  argument per module: the next build deletes this one's files.
+- `<src>` is the path from the repository root of the production sources,
+  such as `src`. If there are several, list all of them in `include`, also
+  those of other packages with targets: each build replaces the last one.
+- `exclude` lists the tests: test runners also search `.seclab/`, and
+  would run their compiled copies. Add the project's own `exclude`
+  patterns, as absolute paths. Also add benchmarks and fixtures, such as
+  `"$R/src/bench"`.
 
 `tsc` exits 2 on a type error, or on a project option that only fits ESM
 (such as `verbatimModuleSyntax`). It still writes the files: the command
@@ -75,7 +85,7 @@ overrides the project's `noEmitOnError`. The build starts from an empty
 `$F/build/ts` and keeps its build info there: a project's own build info
 could make `tsc` skip files, and would be overwritten. So every file there
 comes from this build. Check that the target's `.js` files are there: a
-wrong `<entry>` also makes `tsc` exit 2, and leaves its `.js` file missing.
+wrong `<src>` also makes `tsc` exit 2, and leaves them missing.
 
 The `package.json` keeps an ESM package's `"type": "module"` from
 applying to the compiled files. The source maps give stack traces the

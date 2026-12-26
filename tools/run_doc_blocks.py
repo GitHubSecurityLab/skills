@@ -295,6 +295,15 @@ class Context:
             "the lcov covers %s (%s lines)" % (path, lines.group(0) if lines else "no"),
         )
 
+    def project_lines(self, lcov: str, path: str):
+        """The path's covered and total lines in the project report; None if the report is incomplete."""
+        with open(os.path.join(self.F, "coverage", "project.scope"), "w") as handle:
+            handle.write(path + "\n")
+        out = self.sh('python3 "$F/bin/coverage.py" project "$F/coverage/%s" --root . --scope "$F/coverage/project.scope"'
+                      % lcov).stdout
+        match = re.search(r"\*\*Lines:\*\* (\d+)/(\d+)", out)
+        return match and (int(match.group(1)), int(match.group(2)))
+
     def files(self, directory: str) -> list:
         path = os.path.join(self.repo, directory)
         return sorted(os.listdir(path)) if os.path.isdir(path) else []
@@ -1063,23 +1072,15 @@ printf 'target_link_libraries(repeat_fuzzer PRIVATE record ${FUZZING_ENGINE})\n'
         ctx.block("c-cov-replay", n=1, timeout_s=120, binary="fuzz/%s_fuzzer" % h, memory_mb=2048, input_timeout_s=10)
         ctx.block("c-cov-export", n=1, round=1, binary="fuzz/%s_fuzzer" % h)
 
-    def lines(lcov: str, path: str):
-        """The path's covered and total lines in the project report; None if the report is incomplete."""
-        with open(os.path.join(ctx.F, "coverage", "project.scope"), "w") as handle:
-            handle.write(path + "\n")
-        out = ctx.sh('python3 "$F/bin/coverage.py" project "$F/coverage/%s" --root . --scope "$F/coverage/project.scope"'
-                     % lcov).stdout
-        match = re.search(r"\*\*Lines:\*\* (\d+)/(\d+)", out)
-        return match and (int(match.group(1)), int(match.group(2)))
-
-    ctx.expect(lines("record/r1.lcov", "src/unlinked.c") == (0, 3), "a harness's report has the unlinked file, as uncovered")
+    ctx.expect(ctx.project_lines("record/r1.lcov", "src/unlinked.c") == (0, 3),
+               "a harness's report has the unlinked file, as uncovered")
     combine = dict(profiles='"$F/coverage/record/r1.profdata" "$F/coverage/repeat/r1.profdata"',
                    binaries='-object="$F/build/coverage/fuzz/record_fuzzer" -object="$F/build/coverage/fuzz/repeat_fuzzer"')
     ctx.block("c-cov-combine", n=1, **combine)
     for path in ("fuzz/fuzz_record.c", "fuzz/fuzz_repeat.c", "src/record.c"):
         ctx.expect_covered("$F/coverage/merged/1.lcov", path)
-    hit, total = lines("merged/1.lcov", "src/record.c")
-    ctx.expect(lines("merged/1.lcov", "src/") == (hit, total + 3), "the project report counts the unlinked file too")
+    hit, total = ctx.project_lines("merged/1.lcov", "src/record.c")
+    ctx.expect(ctx.project_lines("merged/1.lcov", "src/") == (hit, total + 3), "the project report counts the unlinked file too")
     ctx.sh('touch -t 203001010000 "$F/build/coverage/CMakeFiles/record.dir/src/record.c.o"')
     out = ctx.block("c-cov-combine", n=2, ok=(1,), **combine).stdout
     ctx.expect(out.count("older than the build: ") == 2 and not os.path.exists(os.path.join(ctx.F, "coverage", "merged", "2.lcov")),
@@ -1436,19 +1437,20 @@ def java(ctx: Context) -> None:
                "with the LDAP detector disabled, the replay shows the real exception")
 
 
-@scenario("js-ts", "js-ts", ["js-env", "js-ts-build", "js-cli-develop"])
+@scenario("js-ts", "js-ts", ["js-env", "js-ts-build", "js-cli-develop", "js-cli-cov-replay", "js-cov-export", "js-cov-combine"])
 def js_ts(ctx: Context) -> None:
     """An ESM package in TypeScript (bundler resolution, extensionless imports), in a monorepo: it imports another
     package's source. The CLI target fuzzes its build."""
     package = os.path.join(ctx.repo, "packages", "record")
     ctx.sh('cd packages/record && PATH="%s:$PATH" npm install --no-package-lock --no-audit --no-fund --loglevel=error' % node_bin())
     ctx.env_block("js-env", node_bin=node_bin(), package_dir=package)
-    build = dict(entry="packages/record/src/record.ts", tsconfig="packages/record/tsconfig.json")
+    build = dict(src="packages/record/src", tsconfig="packages/record/tsconfig.json")
     ctx.block("js-ts-build", **build)
     ts = os.path.join(ctx.F, "build", "ts")
     built = [os.path.relpath(p, ts) for p in glob.glob(os.path.join(ts, "**", "*.js"), recursive=True)]
-    ctx.expect(sorted(built) == ["packages/record/src/record.js", "packages/util/src/util.js"],
-               "the build has the target's files from both packages, and no tests")
+    src = "packages/record/src/"
+    ctx.expect(sorted(built) == [src + "output/format.js", src + "record.js", "packages/util/src/util.js"],
+               "the build has all sources of the package, what they import from the other one, and no tests")
     stray = ctx.sh("git status --porcelain -uall -- packages ':!packages/record/node_modules'").stdout
     ctx.expect(stray == "", "tsc writes nothing into the project")
     # A config name the project doesn't have: the block stops, and leaves no build for the target to load.
@@ -1473,9 +1475,17 @@ def js_ts(ctx: Context) -> None:
     ctx.sh("git checkout -q packages")
     ctx.set(H="record-ts")
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && touch "$F/dict/$H.dict"')
-    ctx.block("js-cli-develop", round=1, run_s=60, target_file="fuzz/record.fuzz.js", input_timeout_ms=5000, memory_mb=2048)
+    cli = dict(target_file="fuzz/record.fuzz.js", input_timeout_ms=5000, memory_mb=2048)
+    ctx.block("js-cli-develop", round=1, run_s=60, **cli)
     ctx.expect_state("r1-record-ts", "found-crash")
     ctx.expect("TypeError" in ctx.log("r1-record-ts"), "the target loads the build and finds the planted bug")
+    ctx.block("js-cli-cov-replay", n=1, timeout_s=120, **cli)
+    ctx.block("js-cov-export", n=1, round=1)
+    ctx.sh('echo .seclab/fuzz/build/ts/ > "$F/coverage/project.scope"')
+    ctx.block("js-cov-combine", n=1, snapshots='"$F/coverage/$H/r1.lcov"')
+    ctx.expect_covered("$F/coverage/merged/1.lcov", ".seclab/fuzz/build/ts/%srecord.js" % src)
+    unloaded = ctx.project_lines("merged/1.lcov", ".seclab/fuzz/build/ts/%soutput/format.js" % src)
+    ctx.expect(unloaded and unloaded[0] == 0, "a module that no target imports counts as uncovered")
 
 
 @scenario("js-glibc", "js", ["js-glibc-check"])
@@ -1596,7 +1606,8 @@ def node_bin() -> str:
     "js",
     "js",
     ["js-toolchain-check", "js-env", "jest-fuzz-config", "jest-probe", "jest-own-run", "jest-develop", "jest-repro", "jest-cov-replay", "js-cov-export", "jest-reach",
-     "js-cli-develop", "js-cli-seed-replay", "js-cli-repro", "js-cli-minimize", "js-reproducer", "js-cli-cov-replay", "js-cli-long", "js-cli-merge",
+     "jest-cov-combine", "js-cli-develop", "js-cli-seed-replay", "js-cli-repro", "js-cli-minimize", "js-reproducer", "js-cli-cov-replay",
+     "js-cov-combine", "js-cli-long", "js-cli-merge",
      "js-cli-reach", "js-cli-leak-check", "js-check-run", "redos-check", "js-hang-profile",
      "js-pp-tripwire", "js-http", "js-feedback-check", "js-object-input", "js-shadowing", "upstreaming-workspace"],
 )
@@ -1682,6 +1693,10 @@ def js(ctx: Context) -> None:
     out = ctx.block("jest-reach", corpus_dir=corpus_dir, regression_dir=regression_dir, file="src/record.js", line=7,
                     timeout_s=300, **jest).stdout
     ctx.expect("reached: " in out, "reach.py finds a Jest input that reaches src/record.js:7")
+    ctx.block("jest-cov-combine", n=1, timeout_s=300, files="src/**/*.js", **jest)
+    ctx.expect_covered("$F/coverage/merged/1.lcov", "src/record.js")
+    unloaded = ctx.project_lines("merged/1.lcov", "src/app.js")
+    ctx.expect(unloaded and unloaded[0] == 0, "Jest reports a file that no test loads as uncovered")
     cwds = set(ctx.sh('grep -ho "cwd: .*" "$F"/runs/cov-*/copy-0/log "$F"/runs/reach-*/copy-0/log').stdout.splitlines())
     ctx.expect(cwds and all("/.seclab/fuzz/runs/" in cwd for cwd in cwds), "the fuzzed code runs in scratch (%s)" % ", ".join(cwds))
     ctx.sh("rm babel.config.js && git checkout -q src/record.fuzz.js")
@@ -1728,6 +1743,19 @@ def js(ctx: Context) -> None:
     ctx.expect_state("cov-record-cli-1", "finished")
     ctx.block("js-cov-export", n=1, round=1)
     ctx.expect_covered("$F/coverage/$H/r1.lcov", "src/record.js")
+    # Two harnesses together: each loads one file of src/, and the files that neither loads count as uncovered.
+    ctx.set(H="trim")
+    ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/"')
+    ctx.block("js-cli-cov-replay", n=1, timeout_s=300, **dict(cli, target_file="fuzz/trim.js"))
+    ctx.block("js-cov-export", n=1, round=1)
+    ctx.sh("""printf 'src/  # the library\\n!src/*.fuzz.js\\n' > "$F/coverage/project.scope" """)
+    ctx.block("js-cov-combine", n=2, snapshots='"$F/coverage/record-cli/r1.lcov" "$F/coverage/trim/r1.lcov"')
+    for path in ("src/record.js", "src/tools.js"):
+        ctx.expect_covered("$F/coverage/merged/2.lcov", path)
+    ctx.expect(ctx.project_lines("merged/2.lcov", "src/app.js") == unloaded, "a file that no CLI target loads counts as uncovered")
+    module = ctx.project_lines("merged/2.lcov", "src/shell.mjs")
+    ctx.expect(module and module[0] == 0, "an ES module that no CLI target loads does too")
+    ctx.set(H="record-cli")
     # Seed replay on CLI targets: collects multiple crashing seeds in one pass, exits 0, leaves corpus alone.
     ctx.sh('cp "%s" "$F/corpus/$H/bad-seed-1" && printf "REC1\\012seed,replay" > "$F/corpus/$H/bad-seed-2"' % finding)
     before_replay = ctx.files(".seclab/fuzz/corpus/record-cli")

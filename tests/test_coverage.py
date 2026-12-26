@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "skills", "fuzzing", "fuzz-campaign", "scripts", "coverage.py")
@@ -211,6 +212,57 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(sorted({line for line, _, _ in merged.branches}), [14, 22, 31, 38])
 
 
+class UnloadedFilesTests(unittest.TestCase):
+    # Reports one uncovered line per file. The doc blocks' js and js-ts scenarios use Node.js and Istanbul themselves.
+    NODE = """#!%s
+import json, sys
+line = {"start": {"line": 1}, "end": {"line": 1}}
+print(json.dumps({name: {"statementMap": {"0": line}, "s": {"0": 0}, "fnMap": {}, "f": {}, "branchMap": {}, "b": {}}
+                  for name in json.load(sys.stdin)}))
+""" % sys.executable
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root, self.out = tmp.name, os.path.join(tmp.name, "merged.lcov")
+        self._write("src/loaded.js", "")
+        self._write("bin/node", self.NODE)
+        os.chmod(os.path.join(self.root, "bin", "node"), 0o755)
+        path = mock.patch.dict(os.environ, PATH=os.path.join(self.root, "bin") + os.pathsep + os.environ["PATH"])
+        path.start()
+        self.addCleanup(path.stop)
+
+    def _write(self, name, text):
+        path = os.path.join(self.root, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as handle:
+            handle.write(text)
+        return path
+
+    def _merge(self, scope, snapshot):
+        return run("merge", self._write("r1.lcov", snapshot), "--unloaded", self._write("project.scope", scope),
+                   "--root", self.root, "-o", self.out)
+
+    def test_files_that_no_report_has_count_as_uncovered(self):
+        for name in ("src/a.js", "src/b/c.mjs", "src/notes.txt", "src/a.test.js", "src/node_modules/dep/index.js", "bin/cli"):
+            self._write(name, "")
+        code, _, err = self._merge("src/  # the library\nbin/cli\n!*.test.js\n", "SF:src/loaded.js\nDA:1,3\nend_of_record\n")
+        self.assertEqual(code, 0, err)
+        self.assertEqual({name: file.lines for name, file in cov.parse_lcov(self.out).items()},
+                         {"src/loaded.js": {1: 3}, "src/a.js": {1: 0}, "src/b/c.mjs": {1: 0}, "bin/cli": {1: 0}})
+
+    def test_a_snapshot_of_older_code_is_refused(self):
+        code, _, err = self._merge("src/\n", "SF:src/loaded.js\nDA:1,3\nDA:2,3\nend_of_record\n")
+        self.assertEqual((code, os.path.exists(self.out)), (1, False))
+        self.assertIn("different code in src/loaded.js", err)
+
+    def test_without_istanbul_nothing_is_written(self):
+        self._write("bin/node", "#!/bin/sh\nexit 1\n")
+        code, _, err = self._merge("src/\n", "SF:src/loaded.js\nDA:1,3\nend_of_record\n")
+        self.assertEqual((code, os.path.exists(self.out)), (1, False))
+        self.assertIn("Is Jazzer.js installed in %s?" % self.root, err)
+
+
 class SummaryTests(unittest.TestCase):
     def test_summary_with_prev_and_scope(self):
         code, out, _ = run(
@@ -403,6 +455,12 @@ class ProjectSummaryTests(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("**Lines:** incomplete (no data for 2 of 3 scope entries: b.c, src/)", out)
         self.assertNotIn("%", out)
+
+    def test_project_accepts_a_javascript_file_that_only_reexports_others(self):
+        data = "SF:index.mjs\nLF:0\nend_of_record\nSF:lib/a.js\nDA:1,1\nDA:2,0\nend_of_record\n"
+        code, out, err = self.project("index.mjs\nlib/\n", data)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("**Lines:** 1/2 (50.00%)", out)
 
     def test_project_needs_the_production_code_listed(self):
         for scope in ("# nothing", ".", "./", "!src/test/"):

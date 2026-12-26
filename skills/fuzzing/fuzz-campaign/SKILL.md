@@ -190,7 +190,7 @@ unless they start with `.seclab/`:
    changes it, with a new campaign
    ([references/new-release.md](references/new-release.md)).
 2. **Baseline, started.** The baseline is the existing harnesses'
-   coverage before the campaign changes anything. Find the harnesses and
+   coverage before the campaign improves them. Find the harnesses and
    build all of them, following
    [references/targets.md](references/targets.md), "Recon of existing
    fuzzing". That step's Baseline says how to record a harness that
@@ -268,7 +268,8 @@ ends, develop may still go on: return to step 1, which decides that.
      coverage.md, "Combining harnesses");
    - Java: merge the `.exec` files and convert the result to lcov
      (`fuzz-java`'s coverage.md, "Combining Java coverage");
-   - JS: `coverage.py merge` on the lcov snapshots.
+   - JS: merge the snapshots, and add the files that no harness loads
+     (`fuzz-js`'s coverage.md, "Combining harnesses").
 
    Update both summaries in the index (ledger.md, "Reporting coverage").
 

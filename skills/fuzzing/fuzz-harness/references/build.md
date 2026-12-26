@@ -154,8 +154,7 @@ unless they start with `.seclab/`:
    While the checkout has uncommitted changes, such as a harness not yet
    committed, the check calls every build stale, including the ones just
    rebuilt: rebuild each variant once. Rebuilding is cheap: C/C++ and Java
-   builds are incremental, and the TypeScript build compiles only what the
-   target imports.
+   builds are incremental, and the TypeScript build takes seconds.
 
 ## When the build fails
 

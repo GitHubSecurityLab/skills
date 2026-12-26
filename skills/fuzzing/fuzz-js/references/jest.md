@@ -329,6 +329,28 @@ python3 "$F/bin/reach.py" --harness $H --corpus "$P/.cifuzz-corpus/<corpus_dir>"
 run the exact-subset pattern once with all the sample's names, and once
 for each name.
 
+**Combining harnesses:** replay all fuzz tests in one run, instead of
+merging their snapshots:
+
+<!-- ci: jest-cov-combine -->
+```sh
+$L start --id cov-all-<n> --harness all --timeout <timeout_s> --cwd / --env PATH="$RUN_PATH" \
+  --env JAZZER_TIMEOUT=<input_timeout_ms> --env NODE_OPTIONS=--max-old-space-size=<memory_mb> -- \
+  "$P/node_modules/.bin/jest" --config "$P/<jest_config>" --rootDir "$P" '\.fuzz\.[jt]s$' \
+  --runInBand --testRunner "$F/bin/jest_runner.cjs" --roots=. --collectCoverageFrom='<files>' \
+  --coverage --coverageProvider=babel --coverageReporters=json --coverageDirectory="{run}/raw"
+mkdir -p "$F/coverage/merged"
+python3 "$F/bin/coverage.py" merge "$F/runs/cov-all-<n>/raw/coverage-final.json" --root "$F/../.." \
+  -o "$F/coverage/merged/<n>.lcov"
+```
+
+- `--collectCoverageFrom`: Jest also reports the files that no test loads,
+  as uncovered. `<files>` is a pattern for the production files' paths
+  from `$P`, such as `src/**/*.ts`. Repeat the option for more patterns.
+- `--roots=.`: Jest looks for these files in the whole package, even if
+  the config sets other `roots`.
+- `--runInBand`: otherwise, Jest uses almost every core.
+
 ## Triage
 
 For a long run's finding, set `P` to `<tree_package>`

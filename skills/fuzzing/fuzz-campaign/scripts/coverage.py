@@ -8,8 +8,10 @@ agent can act on.
 Commands:
   from-jacoco   convert a JaCoCo XML report to lcov (tagged as JaCoCo-derived:
                 its branch identities are invented per line)
-  merge         convert JavaScript reports to lcov and combine them; for C/C++
-                and Java, combine the profiles or .exec files instead
+  merge         convert JavaScript reports to lcov and combine them; with
+                --unloaded, also count the files that no harness loads (needs
+                Node.js); for C/C++ and Java, combine the profiles or .exec
+                files instead
   summary       branch/line/function coverage, optionally limited to scope
                 files and compared with a previous snapshot of the same code;
                 without a scope, it lists only files with covered lines
@@ -218,12 +220,10 @@ def _parse_record(cov: FileCov, tag: str, value: str, fnl: dict) -> None:
         cov.fallback[tag] = cov.fallback.get(tag, 0) + _int(value)
 
 
-def parse_istanbul(path: str) -> dict:
-    """Parse Istanbul's coverage-final.json into {source path: FileCov}. Its
+def parse_istanbul(report: dict) -> dict:
+    """Turn Istanbul's coverage-final.json into {source path: FileCov}. Its
     lcov report has the same counts, but not where a function ends. Code that
     a Babel plugin generated, such as React's compiler, may have no position."""
-    with open(path, encoding="utf-8") as handle:
-        report = json.load(handle)
     files: dict = {}
     for source, data in report.items():
         cov = files[source] = FileCov(source)
@@ -257,7 +257,11 @@ def is_jacoco(files: dict) -> bool:
 def load(path: str, root=None) -> dict:
     """Read one report into {source path: FileCov}. With root, the paths are
     relative to it, however the report spells them."""
-    files = parse_istanbul(path) if path.endswith(".json") else parse_lcov(path)
+    if path.endswith(".json"):
+        with open(path, encoding="utf-8") as handle:
+            files = parse_istanbul(json.load(handle))
+    else:
+        files = parse_lcov(path)
     mapper = PathMapper(root)
     found: dict = {}
     for name, cov in files.items():
@@ -522,13 +526,66 @@ def _require_same_code(before: dict, files: dict, report: str) -> None:
     if different:
         more = " and %d more" % (len(different) - 5) if len(different) > 5 else ""
         raise UsageError(
-            "different code in %s%s: %s doesn't match the reports before it. Replay every harness's corpus on the "
-            "current code, and export again." % (", ".join(different[:5]), more, report)
+            "different code in %s%s: %s doesn't match the rest. Replay every harness's corpus on the current code, "
+            "and export again." % (", ".join(different[:5]), more, report)
         )
+
+
+def _listed_files(scope: list, root: str) -> list:
+    """The JavaScript files that a project scope lists, without dependencies."""
+    files = []
+    for entry in scope:
+        if entry.startswith("!"):
+            continue
+        if not entry.endswith("/"):
+            files.append(_norm(entry))
+            continue
+        for directory, subdirectories, names in os.walk(os.path.join(root, entry)):
+            subdirectories[:] = [name for name in subdirectories if name != "node_modules"]
+            paths = [os.path.join(directory, name) for name in names if name.endswith((".js", ".cjs", ".mjs"))]
+            files += [_norm(os.path.relpath(path, root)) for path in paths]
+    return [path for path in files if not _left_out(path, scope)]
+
+
+# Prints Istanbul's report of the files listed on stdin, without running them.
+# It takes Jazzer.js's Istanbul, so that both count the same lines and branches.
+INSTRUMENT = """
+const { readFileSync } = require("fs"), { createRequire } = require("module"), report = {};
+const istanbul = ["@jazzer.js/core", "@jazzer.js/instrumentor", "istanbul-lib-instrument"]
+  .reduce((from, name) => createRequire(from).resolve(name), process.argv[1] + "/package.json");
+const instrumenter = require(istanbul).createInstrumenter({ esModules: true });
+for (const file of JSON.parse(readFileSync(0, "utf8"))) {
+  try {
+    instrumenter.instrumentSync(readFileSync(file, "utf8"), file);
+    report[file] = instrumenter.lastFileCoverage();
+  } catch (error) {
+    console.error(`not counted: ${file}: ${error.message.split("\\n")[0]}`);
+  }
+}
+console.log(JSON.stringify(report));
+"""
+
+
+def _uncovered(scope_file: str, root: str, package: str) -> dict:
+    """The JavaScript files that a project scope lists, all with zero hits."""
+    files = _listed_files(load_scope([scope_file]), root)
+    node = subprocess.run(
+        ["node", "-e", INSTRUMENT, package],
+        cwd=root,
+        input=json.dumps(files),
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+    )
+    if node.returncode:
+        raise UsageError("Istanbul didn't run (see above). Is Jazzer.js installed in %s?" % package)
+    return parse_istanbul(json.loads(node.stdout))
 
 
 def cmd_merge(args) -> int:
     merged: dict = {}
+    if args.unloaded:
+        args.root = args.root or os.curdir
+        merged = _uncovered(args.unloaded, args.root, os.path.abspath(args.package or args.root))
     for report in args.reports:
         files = load(report, args.root)
         if files and not any(JAVASCRIPT.search(name) for name in files):
@@ -553,8 +610,8 @@ def cmd_project(args) -> int:
     entries = [entry for entry in scope if not entry.startswith("!")]
     if not entries or "." in map(_norm, entries):
         raise UsageError("project scope must list the production files and directories, not the whole repository")
-    # A file record without lines isn't a measurement.
-    measured = {name: cov for name, cov in load(args.lcov, args.root).items() if cov.lines}
+    # A file record without lines isn't a measurement. Except in JavaScript, where a file may only re-export others.
+    measured = {name: cov for name, cov in load(args.lcov, args.root).items() if cov.lines or JAVASCRIPT.search(name)}
     files, missing = filter_scope(measured, scope)
     print("## Project coverage (%d files)" % len(files))
     print()
@@ -1733,6 +1790,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("reports", nargs="+", metavar="report", help="Istanbul JSON report or lcov file")
     p.add_argument("-o", "--output", help="output file (default: stdout)")
     p.add_argument("--root", help="repository root; written paths are made relative to it")
+    p.add_argument(
+        "--unloaded", metavar="LIST", help="count this list's files that no report has, as uncovered: %s" % scope_format
+    )
+    p.add_argument("--package", metavar="DIR", help="for --unloaded: the package with Jazzer.js (default: the root)")
     p.set_defaults(func=cmd_merge)
 
     p = sub.add_parser("project", help="project-wide line coverage of one merged snapshot")

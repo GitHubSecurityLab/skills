@@ -33,10 +33,6 @@ in `run.md` next to this file.
    python3 "$F/bin/coverage.py" merge "$R/raw/coverage-final.json" --root "$F/../.." \
      -o "$F/coverage/$H/r<round>.lcov"
    ```
-   - For project reporting, check the build or package file list.
-     Istanbul may report only loaded modules. Missing modules are
-     unmeasured, not zero-hit files. Use the paths in the report's
-     format (`.js` for compiled TypeScript, `.ts` with `ts-jest`).
    - Istanbul names class methods, object methods and arrow functions
      `(anonymous_<n>)`. `gaps` lists them under that name, and
      `show --function '(anonymous_<n>)'` shows one.
@@ -80,9 +76,27 @@ done
   --counts --processes $(ls "$S" | wc -l) --root .
 ```
 
+## Combining harnesses
+
+For Jest fuzz tests, use `jest.md`, "Combining harnesses", instead.
+
+Istanbul reports only the files that a harness loads. This command merges
+the harnesses' snapshots, and adds the other production files, as
+uncovered. It takes the list of production files from
+`coverage/project.scope`. If that file is missing, write it first
+(`fuzz-campaign`'s ledger.md, "Define the project scope"). `<snapshots>`
+are each harness's latest `r<round>.lcov`:
+
+<!-- ci: js-cov-combine -->
+```sh
+mkdir -p "$F/coverage/merged"
+python3 "$F/bin/coverage.py" merge <snapshots> --unloaded "$F/coverage/project.scope" --package "$P" \
+  --root "$F/../.." -o "$F/coverage/merged/<n>.lcov"
+```
+
 ## TypeScript
 
 lcov names the compiled files (`.seclab/fuzz/build/ts/src/<file>.js`,
-`build.md`), even with source maps. Scope files, sinks and `reach.py`
-use those paths and their line numbers. The target file's reasons name
-the `.ts` files.
+`build.md`), even with source maps. The project scope, scope files, sinks
+and `reach.py` use those paths and their line numbers. The target file's
+reasons name the `.ts` files.

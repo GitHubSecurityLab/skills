@@ -164,11 +164,12 @@ revision. Show covered and total counts, with percentages:
 After the first coverage build, list the build's production code in
 `coverage/project.scope`: its directories, such as `src/`, or single
 files, one path from the repository root per line. Include bundled
-libraries and generated code. If a listed directory also holds tests,
-benchmarks, harnesses, examples or build tools, leave them out with lines
-such as `!src/test/` or `!*_test.cc`.
-- JS: list every file. The report has only modules that a harness loads,
-  and only a listed file shows up as missing.
+libraries and generated code. Leave out the tests, benchmarks, harnesses,
+examples and build tools in those directories, with lines such as
+`!src/test/`, `!*_test.cc` or `!*.spec.ts`.
+- JS code often exists twice: in `src/`, and as a build in `lib/` or
+  `dist/`. List only the copy that the targets load. For Jazzer.js CLI
+  targets in TypeScript, that's our build, `.seclab/fuzz/build/ts/`.
 
 Keep this list when targets change. If it has to change, save the old
 one with its last snapshot.
@@ -181,8 +182,7 @@ the build has under those paths. Code that no harness reaches counts as
 uncovered.
 - If it reports `incomplete` instead of a percentage: some paths have no
   data. Correct a wrong path, and remove one that this build doesn't
-  compile. Keep a path that is only unmeasured, such as a JS module that
-  no harness loads.
+  compile.
 - Without a reliable snapshot, report "not measured" and say why.
 
 ### Inspect project-wide gaps

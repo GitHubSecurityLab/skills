@@ -138,8 +138,8 @@ Targets are chosen from the threat model and from measured coverage:
   they do not limit the campaign's breadth.
 - **Existing fuzzing is measured first.** Existing harnesses are built and their corpora replayed, so ranking knows what's already covered. When an existing harness calls into code it doesn't fully cover, the agent improves that harness (seeds, a dictionary, a harness change) instead of writing a second harness for the same entry point.
 - **The headline percentage hides gaps.** A
-  production module no harness links appears with zero hits or, in JS,
-  not at all. A fuzzed function can have unfuzzed
+  production module no harness links appears with zero hits. A fuzzed
+  function can have unfuzzed
   variants, such as `parse_stream()` next to a fuzzed `parse(buf, len)`,
   that run the same code under other conditions. A harness that calls a
   serializer without checking its output, or a validator without

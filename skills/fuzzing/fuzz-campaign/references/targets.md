@@ -45,11 +45,10 @@ unless they start with `.seclab/`:
    and each Refresh, inspect uncovered production code
    (`fuzz-campaign`'s ledger.md, "Inspect project-wide gaps"). Look for:
    - **modules no harness links:** production files built as executables
-     or libraries that no harness links. They show zero hits. A JS module
-     that no harness loads has no data: `summary --scope` marks it as
-     incomplete, not 0%. OSS-Fuzz coverage and Fuzz Introspector don't
-     show these modules. A module that only a pending harness links isn't
-     a gap.
+     or libraries that no harness links, or JS modules that no harness
+     loads. They show zero hits. OSS-Fuzz coverage and Fuzz Introspector
+     don't show these modules. A module that only a pending harness links
+     isn't a gap.
    - **Untested public workflows:** Public APIs, modes or call sequences
      that existing harnesses do not exercise. Compare public interfaces
      (headers, exports or API documentation) with harness calls and
@@ -117,10 +116,10 @@ unless they start with `.seclab/`:
      coverage.md, "Optional tools").
    - If the code is TypeScript, the paths depend on the format
      (`fuzz-js`, "Choose the harness format"):
-     - CLI targets (`fuzz-js`'s coverage.md, "TypeScript"): first build
-       the candidate's modules as `fuzz-js`'s build.md says; it takes
-       seconds. Write their `.js` paths here, and their lines in step 6;
-       the reasons name the `.ts` files.
+     - CLI targets (`fuzz-js`'s coverage.md, "TypeScript"): first compile
+       the project as `fuzz-js`'s build.md says; it takes seconds. Write
+       the `.js` paths here, and their lines in step 6; the reasons name
+       the `.ts` files.
      - Jest fuzz tests through `ts-jest`: coverage names the `.ts` files
        and, with `"sourceMap": true`, their lines (`fuzz-js`'s jest.md,
        "Setup"). Write those paths here, and those lines in step 6.
