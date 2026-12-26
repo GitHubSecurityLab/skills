@@ -109,14 +109,16 @@ from it.
      run.md, "Merging a run's corpus back". An AFL++ queue is merged the
      same way, with the libFuzzer ASan+UBSan build. Either merge also
      minimizes.
-   - Minimize the persistent corpus alone, with the same command but
-     without a run's corpus. For Jest fuzz tests, minimize only when the
-     user asks (the language skill); for other harnesses, minimize:
+   - Minimize the persistent corpus alone with the same command, but
+     without a run's corpus. For Jest fuzz tests, do it only when the user
+     asks (the language skill). For other harnesses, do it:
      - when the develop loop ends, before the long-run commands;
-     - when it passes about 10,000 files, including right after an
-       import: every replay, `reach.py` and a long run's start load all of
-       them;
+     - after an import that leaves it with more than about 10,000 files:
+       every replay, `reach.py` and a long run's start load all of them;
      - when the user asks.
+
+     Don't minimize between rounds, however many files they add: the next
+     rounds may find less.
    - Swap a merge's result in for the persistent corpus only if all three
      hold:
      - the merge's run state is `finished`;
