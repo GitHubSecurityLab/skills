@@ -135,6 +135,24 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(result["kind"], "ubsan: signed integer overflow")
         self.assertEqual(names(result)[0], "parse_record")
 
+    def test_ubsan_kinds_dont_depend_on_the_sign(self):
+        for kind, details in {
+            "ubsan: index N out of bounds for type _": (
+                "index -1 out of bounds for type 'int[4]'",
+                "index 7 out of bounds for type 'int[4]'",
+            ),
+            "ubsan: invalid shift exponent": (
+                "shift exponent -1 is negative",
+                "shift exponent 40 is too large for 32-bit type 'int'",
+            ),
+            "ubsan: invalid left shift": (
+                "left shift of negative value -5",
+                "left shift of 512 by 22 places cannot be represented in type 'int'",
+            ),
+        }.items():
+            for detail in details:
+                self.assertEqual(cb.analyze("/p/a.c:10:7: runtime error: %s\n" % detail)["kind"], kind)
+
     def test_timeout_skips_alarm_frames(self):
         result = analyze_fixture("native", "timeout.log")
         self.assertEqual(result["kind"], "timeout")
@@ -843,7 +861,7 @@ class PropertyTests(unittest.TestCase):
         def check(line):
             return self.sig(text.replace("PROPERTY: round-trip: json output differs", "PROPERTY: " + line))
         first = check("re-parse: cbor output does not parse: 4 elements claimed, 3 bytes remain, key 'a'")
-        self.assertEqual(first, check("re-parse: cbor output does not parse: 9 elements claimed, 1 bytes remain, key 'b'"))
+        self.assertEqual(first, check("re-parse: cbor output does not parse: -9 elements claimed, 1 bytes remain, key 'b'"))
         self.assertNotEqual(first, check("re-parse: msgpack output does not parse: 4 elements claimed, 3 bytes remain, key 'a'"))
 
     def test_the_same_text_in_another_harness_file_is_another_bucket(self):

@@ -9,7 +9,8 @@ crash inputs, one log per input. Recognized reports:
     sanitizer reports; a SEGV's kind adds the access type, and "near null"
     for an address in the zero page; a C/C++ assertion failure adds its
     expression to an ABRT or deadly signal kind so distinct asserts in one
-    function don't collide
+    function don't collide; UBSan's texts for a bad shift, which depend on the
+    number's sign, become "invalid shift exponent" or "invalid left shift"
   - Jazzer (Java): "== Java Exception: ..." with "at pkg.Class.method(...)",
     and in JUnit mode "FuzzTestFindingException" followed by "Caused by: ..."
   - FuzzTest: "=== BUG FOUND!", then the report of a signal (an abort) if
@@ -185,7 +186,7 @@ ASSERT_PATTERNS = (
 )
 
 ADDRESS = re.compile(r"0x[0-9a-fA-F]+")
-NUMBER = re.compile(r"\b\d+\b")
+NUMBER = re.compile(r"(?<!\w)-?\d+\b")  # with its sign, but not the hyphen of "UTF-8" or "1-5"
 QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 
 
@@ -351,7 +352,9 @@ def _first_report(lines: list, extra_skip) -> tuple:
 
         match = UBSAN_ERROR.match(stripped)
         if match:
-            detail = match.group(2)
+            # Both shift checks have another text for a negative number. They stay
+            # apart, since one line can have a bug of each.
+            detail = re.sub(r"^(shift exponent|left shift) .*", r"invalid \1", match.group(2))
             # Quoted types and C++ names have "::"; the description ends at ": ".
             kind = "ubsan: " + _normalize(detail).split(": ")[0]
             frames = collect_native_stack(lines, index + 1)
