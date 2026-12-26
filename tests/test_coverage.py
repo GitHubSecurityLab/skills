@@ -43,6 +43,14 @@ def fx(name):
     return os.path.join(FIX, name)
 
 
+def record(path, functions, lines):
+    """A file's record as llvm-cov writes it, from "<first line>,<hits>,<name> ..." and the lines, each run once."""
+    functions = [function.split(",") for function in functions.split()]
+    return "SF:%s\n%s%send_of_record\n" % (
+        path, "".join("FN:%s,%s\nFNDA:%s,%s\n" % (line, name, hits, name) for line, hits, name in functions),
+        "".join("DA:%d,1\n" % line for line in lines))
+
+
 class ParseTests(unittest.TestCase):
     def test_llvm_lcov_counts(self):
         files = cov.parse_lcov(fx("llvm-round1.lcov"))
@@ -959,6 +967,51 @@ class OverlapTests(unittest.TestCase):
         _, out, _ = run("overlap", fx("llvm-round1.lcov"), fx("llvm-round1.lcov"))
         self.assertIn("cover exactly the same branches and lines", out)
 
+    def _overlap(self, a, b, *options):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [os.path.join(tmp, name) for name in ("a.lcov", "b.lcov")]
+            for path, text in zip(paths, (a, b)):
+                with open(path, "w") as handle:
+                    handle.write(text)
+            return run("overlap", *paths, *options)
+
+    def test_overlap_refuses_snapshots_of_different_code(self):
+        # Two lines more in f, so g has moved.
+        old = record("src/p.c", "1,1,f 5,2,g", [1, 2, 3, 5, 6])
+        new = record("src/p.c", "1,1,f 7,9,g", [1, 2, 3, 4, 5, 7, 8])
+        for options in ((), ("--counts",)):
+            with self.subTest(options=options):
+                code, out, err = self._overlap(old, new, *options)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("different code in src/p.c: ", err)
+
+    def test_overlap_accepts_what_differs_between_harnesses_of_one_build(self):
+        # Shapes from real exports of llvm-cov 23.
+        for shape, a, b in (
+            ("each harness uses other templates", record("src/vec.tpp", "2,1,_Z3sumIhEiPKT_i", [2, 3, 4]),
+             record("src/vec.tpp", "2,1,_Z3sumIhEiPKT_i 10,1,_Z7biggestIiET_S0_S0_", [2, 3, 4, 10, 11, 12])),
+            ("only one harness uses a constructor, and neither runs it",
+             record("src/node.h", "3,0,_ZN4NodeC2Ei", [3, 4, 6, 7, 8]),
+             record("src/node.h", "4,0,_ZN4NodeC2Ei", [4, 5, 6, 7, 8])),
+            ("a macro writes functions: until get_h runs, it's also at the macro",
+             record("src/box.h", "15,1,_ZNK3Box5get_wEv 16,1,_ZNK3Box5get_hEv", [8, 9, 10, 11, 15]),
+             record("src/box.h", "15,1,_ZNK3Box5get_wEv 8,0,_ZNK3Box5get_hEv 16,0,_ZNK3Box5get_hEv", [8, 9, 10, 11, 15])),
+        ):
+            with self.subTest(shape):
+                code, _, err = self._overlap(a, b)
+                self.assertEqual(code, 0, err)
+
+    def test_overlap_compares_only_the_files_in_scope_and_in_both(self):
+        unchanged = record("src/q.c", "1,1,g", [1])
+        with tempfile.NamedTemporaryFile("w", suffix=".scope") as scope:
+            scope.write("src/q.c\nsrc/h.c\n")
+            scope.flush()
+            code, out, err = self._overlap(
+                unchanged + record("src/p.c", "1,1,f", [1, 2, 3]) + record("src/h.c", "1,1,h", [1]),
+                unchanged + record("src/p.c", "3,1,f", [3, 4, 5]), "--scope", scope.name)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Result: B covers nothing that A doesn't cover.", out)
+
     def test_overlap_without_branch_records_compares_lines_only(self):
         lines_only = "SF:/p/a.c\nDA:1,1\nDA:2,1\nDA:3,0\nend_of_record\n"
         with_branches = "SF:/p/a.c\nDA:1,1\nDA:2,1\nDA:3,0\nBRDA:2,0,0,1\nBRDA:2,0,1,0\nend_of_record\n"
@@ -1144,6 +1197,9 @@ class JacocoTests(unittest.TestCase):
             code, _, err = run("overlap", a, b, "--counts")
             self.assertEqual(code, 1)
             self.assertIn("not how often", err)
+            code, _, err = run("overlap", a, self._jacoco(tmp, "edited.lcov", 1, total=4))
+            self.assertEqual(code, 1)
+            self.assertIn("different code", err)
 
     def test_overlap_with_union_finds_complementary_branches(self):
         # A takes the true arm and B the false arm of one condition. Each

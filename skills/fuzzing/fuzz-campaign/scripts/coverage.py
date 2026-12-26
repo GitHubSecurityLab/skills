@@ -18,7 +18,8 @@ Commands:
   gaps          functions with branches never taken, ranked
   show          source of one file annotated with hit counts (one function,
                 or a line range for functions the data doesn't name)
-  overlap       branches and lines only one of two snapshots covers; --counts compares hit counts
+  overlap       branches and lines that only one of two snapshots of the same
+                code covers; --counts compares hit counts
                 (JaCoCo-derived input needs --union, the merged report)
   sites         reached / not reached for each sink line in a TSV file
 
@@ -490,9 +491,26 @@ def _same_code(a: FileCov, b: FileCov) -> bool:
     return a.lines.keys() == b.lines.keys() and a.branches.keys() == b.branches.keys()
 
 
+def _same_build(a: FileCov, b: FileCov) -> bool:
+    """Whether two reports of a file can come from one build.
+
+    In C and C++, their lines can differ even then: each harness uses other
+    templates, inline functions and macros. But a function that both ran has
+    to start at the same line. Others don't count, because llvm-cov can list
+    a function at another line until it runs. So an edit goes unnoticed if no
+    function that both ran starts below it."""
+    if a.origin == "jacoco" or JAVASCRIPT.search(a.path):
+        return _same_code(a, b)
+    for name in a.functions.keys() & b.functions.keys():
+        (start_a, _, hits_a), (start_b, _, hits_b) = a.functions[name], b.functions[name]
+        if hits_a and hits_b and start_a != start_b:
+            return False
+    return True
+
+
 def _require_same_code(before: dict, files: dict, report: str) -> None:
     """Stop unless this report is of the same code as those before it."""
-    different = sorted(name for name in before.keys() & files.keys() if not _same_code(before[name], files[name]))
+    different = sorted(name for name in before.keys() & files.keys() if not _same_build(before[name], files[name]))
     if different:
         more = " and %d more" % (len(different) - 5) if len(different) > 5 else ""
         raise UsageError(
@@ -1416,6 +1434,7 @@ def cmd_overlap(args) -> int:
     scope = load_scope(args.scope)
     a_files, a_missing = filter_scope(load(args.a, args.root), scope)
     b_files, b_missing = filter_scope(load(args.b, args.root), scope)
+    _require_same_code(a_files, b_files, args.b)
     if args.counts:
         if is_jacoco(a_files) or is_jacoco(b_files):
             raise UsageError(
