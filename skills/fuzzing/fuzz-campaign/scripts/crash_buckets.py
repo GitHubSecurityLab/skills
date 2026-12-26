@@ -157,10 +157,7 @@ JS_BARE_FRAME = re.compile(r"^\s*at\s+(?:async\s+)?(/[^()]*?|[^()\s]+?):(\d+):(\
 JS_STACK_OVERFLOW = "RangeError: Maximum call stack size exceeded"
 V8_OOM = re.compile(r"^FATAL ERROR: .*JavaScript heap out of memory")
 
-ASAN_ERROR = re.compile(
-    r"==\d+==\s*ERROR:\s*(AddressSanitizer|MemorySanitizer|ThreadSanitizer|"
-    r"HWAddressSanitizer|LeakSanitizer):\s*(.*)$"
-)
+SAN_ERROR = re.compile(r"==\d+==\s*ERROR:\s*(\w+Sanitizer):\s*(.*)$")
 UBSAN_ERROR = re.compile(r"^(.+?:\d+(?::\d+)?):\s*runtime error:\s*(.*)$")
 SAN_WARNING = re.compile(r"==\d+==\s*WARNING:\s*(MemorySanitizer|ThreadSanitizer):\s*(.*)$")
 BUILD_ID = re.compile(r"\s*\(BuildId: [0-9a-fA-F]+\)$")
@@ -349,10 +346,10 @@ def _first_report(lines: list, extra_skip) -> tuple:
         if JUNIT_FINDING.search(stripped):
             return _junit_result(lines, index, extra_skip), index
 
-        match = ASAN_ERROR.search(stripped) or SAN_WARNING.search(stripped)
+        match = SAN_ERROR.search(stripped) or SAN_WARNING.search(stripped)
         if match:
             tool, detail = match.group(1), match.group(2)
-            if tool == "LeakSanitizer":
+            if tool == "LeakSanitizer" and detail.startswith("detected memory leaks"):
                 return _leak_result(lines, index, extra_skip), index
             kind = detail.split(" on ")[0].split(" (")[0].strip()
             for follow in lines[index + 1 : index + 4]:

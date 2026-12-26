@@ -217,6 +217,13 @@ class LinuxFormatTests(unittest.TestCase):
             text = "==9==ERROR: AddressSanitizer: BUS on unknown address %s bp 0x7ffd8d5e1c30 sp 0x7ffd8d5e1c10 T0)\n" % address
             self.assertEqual(cb.analyze(text)["kind"], kind)
 
+    def test_a_signal_in_a_build_without_asan(self):
+        # Every sanitizer's runtime reports it in the same form. libFuzzer brings UBSan's.
+        with open(os.path.join(FIX, "linux", "wild-read.log"), encoding="utf-8") as handle:
+            text = handle.read()
+        for tool in ("UndefinedBehaviorSanitizer", "LeakSanitizer"):
+            self.assertEqual(cb.analyze(text.replace("AddressSanitizer", tool)), cb.analyze(text))
+
     def test_oom_skips_engine_and_malloc(self):
         result = analyze_fixture("linux", "oom.log")
         self.assertEqual(result["kind"], "out-of-memory (malloc)")
