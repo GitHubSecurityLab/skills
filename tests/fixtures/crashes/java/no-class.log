@@ -1,0 +1,13 @@
+== Java Exception: INFO: Instrumented org.mvel2.util.StringAppender (took 4 ms, size +17%)
+[Error: unbalanced braces ( ... )]
+[Near : {... foo((( ....}]
+                ^
+[Line: 1, Column: 4]
+	at org.mvel2.util.ParseTools.balancedCaptureWithLineAccounting(ParseTools.java:1498)
+	at org.mvel2.compiler.AbstractParser.nextToken(AbstractParser.java:535)
+	at org.mvel2.MVELInterpretedRuntime.parseAndExecuteInterpreted(MVELInterpretedRuntime.java:92)
+	at org.mvel2.MVELInterpretedRuntime.parse(MVELInterpretedRuntime.java:58)
+	at org.mvel2.MVEL.eval(MVEL.java:98)
+	at toy.LibsTest.run(LibsTest.java:11)
+	at toy.LibsTest.fuzzerTestOneInput(LibsTest.java:29)
+DEDUP_TOKEN: 888f7c46cce36660

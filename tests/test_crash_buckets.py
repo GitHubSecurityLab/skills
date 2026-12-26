@@ -74,7 +74,8 @@ harness's handler, whose check fails; clang merged its two checks' abort()
 calls, so the frame has no line. java/property-cause, the same day (macOS
 arm64, Jazzer 0.30.0, Zulu JDK 21): the finding's excerpt of a JUnit run under
 Maven whose check, JUnit 5's assertDoesNotThrow, keeps org.json's exception as
-its cause.
+its cause. java/no-class (MVEL 2.6.0, standalone) and java/no-class-junit
+(SnakeYAML 2.2, JUnit under Maven), made the same way: one finding's excerpt.
 """
 
 import contextlib
@@ -628,6 +629,9 @@ def _chain(cause: str, frame: str, junit: bool = False) -> str:
         "\tSuppressed: java.io.IOException: close failed\n"
         "\t\tat com.example.Stream.close(Stream.java:5)\n"
         "\t\t... 2 more\n"
+        "\tCaused by: java.io.EOFException\n"
+        "\t\tat com.example.Stream.flush(Stream.java:9)\n"
+        "\t\t... 3 more\n"
         "Caused by: %s\n"
         "\tat %s\n"
         "\tat com.example.Codec.decode(Codec.java:28)\n"
@@ -655,6 +659,9 @@ class JavaChainTests(unittest.TestCase):
         self.assertEqual(names(a)[0], "com.example.Fields.get")
         self.assertEqual(a["location"], "Fields.java:12")
         self.assertNotEqual(cb.signature(a, 3), cb.signature(b, 3))
+        # Also if the exception around it has no stack.
+        c = cb.analyze("== Java Exception: com.example.Failed: x\nCaused by: java.io.IOException: y\n\tat com.example.Fields.get(Fields.java:12)\n")
+        self.assertEqual(cb.signature(c, 3), ("java.io.IOException", "com.example.Fields.get"))
 
     def test_an_exception_from_the_jdk_is_named_by_the_projects_function(self):
         # The JVM names the module of the JDK's frames, whatever their package.
@@ -704,14 +711,64 @@ class JavaChainTests(unittest.TestCase):
             "\tat java.base/java.util.regex.Pattern$Loop.match(Pattern.java:5078)\n")
         self.assertEqual(cb.signature(result, 3), ("stack-overflow", "lib.Rules.match", "lib.Rules.matchAll", "lib.Rules.load"))
 
+    def test_an_exception_may_print_no_class_name(self):
+        # MVEL's. Jazzer logs a class that the exception loads to print itself, within the first line.
+        result = analyze_fixture("java", "no-class.log")
+        self.assertEqual(result["kind"], "Java exception")
+        self.assertEqual(names(result)[0], "org.mvel2.util.ParseTools.balancedCaptureWithLineAccounting")
+        self.assertEqual(result["location"], "ParseTools.java:1498")
+        # SnakeYAML's, as a cause. Its text ends with a blank line.
+        result = analyze_fixture("java", "no-class-junit.log")
+        self.assertEqual(result["kind"], "Java exception")
+        self.assertEqual(names(result)[0], "org.yaml.snakeyaml.parser.ParserImpl.parseNode")
+        self.assertEqual(result["location"], "ParserImpl.java:515")
+        # The JDK's XML parser prints a class, but no colon after it.
+        result = cb.analyze("== Java Exception: org.xml.sax.SAXParseException; lineNumber: 1; columnNumber: 3; Premature end of file.\n"
+                            "\tat lib.Xml.readConfig(Xml.java:14)\n")
+        self.assertEqual(cb.signature(result, 3), ("org.xml.sax.SAXParseException", "lib.Xml.readConfig"))
+
+    def test_what_only_looks_like_a_cause_without_a_class_name(self):
+        frame = "\tat com.example.State.check(State.java:3)\n"
+        for rest in ("Caused by: a missing key\n" + frame,  # a line of the message
+                     frame + "Caused by: [CIRCULAR REFERENCE: java.lang.IllegalStateException: bad]\n"):
+            result = cb.analyze("== Java Exception: java.lang.IllegalStateException: bad\n" + rest)
+            self.assertEqual(cb.signature(result, 3), ("java.lang.IllegalStateException", "com.example.State.check"))
+
+    def test_jazzers_log_lines_dont_cut_off_the_cause(self):
+        text = _chain("java.lang.IllegalStateException: bad", "com.example.State.check(State.java:3)")
+        logged = text.replace("\nCaused by: ", "\nINFO: Instrumented com.example.Text (took 1 ms, size +20%)\n"
+                                              "INFO: New number of coverage counters: 1024\nCaused by: ")
+        self.assertEqual(cb.analyze(logged), cb.analyze(text))
+
+    def test_a_trace_ends_before_the_next_one(self):
+        other = ("java.lang.AssertionError: 1 != 2\n\tat com.example.OtherTest.test(OtherTest.java:5)\n"
+                 "Caused by: java.io.IOException: closed\n\tat com.example.Other.read(Other.java:9)\n")
+        frame = "\tat com.example.State.check(State.java:3)\n"
+        result = cb.analyze("== Java Exception: java.lang.IllegalStateException: bad\n" + frame + "DEDUP_TOKEN: 1\n" + other)
+        self.assertEqual(names(result), ["com.example.State.check"])
+        # Also after a cause that has no stack, or only "... 2 more".
+        text = _chain("java.lang.IllegalStateException: bad", "com.example.State.check(State.java:3)")
+        head, _, _ = text.partition(frame)
+        for rest in (text,
+                     "\ncom.example.OtherTest.test -- Time elapsed: 0 s <<< FAILURE!\n" + other,
+                     "\n[INFO] Results:\n[ERROR] Failed to execute goal\n" + other,  # mvn -e
+                     "\t... 2 more\n\n" + other):
+            self.assertEqual(names(cb.analyze(head + rest)), ["com.example.Codec.decode"], rest)
+        # A message may have lines like Maven's, such as those of its own exceptions.
+        result = cb.analyze("== Java Exception: java.lang.IllegalStateException: 1 problem\n[ERROR] 'version' is missing.\n" + frame)
+        self.assertEqual(names(result), ["com.example.State.check"])
+
     def test_standalone_and_junit_agree(self):
         cause, frame = "java.lang.ArrayIndexOutOfBoundsException: Index 5", "com.example.Fields.get(Fields.java:12)"
         self.assertEqual(cb.signature(cb.analyze(_chain(cause, frame)), 3),
                          cb.signature(cb.analyze(_chain(cause, frame, junit=True)), 3))
 
     def test_suppressed_exceptions_are_not_the_cause(self):
-        result = cb.analyze(_chain("java.lang.IllegalStateException: bad", "com.example.State.check(State.java:3)"))
-        self.assertNotIn("com.example.Stream.close", names(result))
+        text = _chain("java.lang.IllegalStateException: bad", "com.example.State.check(State.java:3)")
+        self.assertNotIn("com.example.Stream.close", names(cb.analyze(text)))
+        # Nor is a suppressed exception's own cause.
+        head, _, _ = text.partition("\nCaused by: ")
+        self.assertEqual(cb.analyze(head)["kind"], "com.example.CodecException")
 
     def test_jazzer_stack_overflow_and_out_of_memory(self):
         overflow = (
@@ -909,6 +966,12 @@ class PropertyTests(unittest.TestCase):
         self.assertIn("PROPERTY: events: ", sig("java.lang.AssertionError: PROPERTY: events: key is empty", reader)[1])
         # A recursion in the library is the same one, whichever check runs into it.
         self.assertEqual(sig("java.lang.StackOverflowError", reader, reader), ("stack-overflow", "lib.Reader.next"))
+
+    def test_a_java_check_may_print_no_class_name(self):
+        # Google Truth's assertWithMessage().
+        self.assertEqual(self.sig("== Java Exception: PROPERTY: round-trip: compact output differs\nexpected: b\nbut was : c\n"
+                                  "\tat toy.PageTest.check(PageTest.java:4)\n"),
+                         ("Java exception", "PROPERTY: round-trip: compact output differs (PageTest.java)"))
 
     def test_numbers_and_quoted_text_dont_count(self):
         text = self.text("native", "property-1.log")

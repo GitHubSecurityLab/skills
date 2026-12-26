@@ -12,7 +12,8 @@ crash inputs, one log per input. Recognized reports:
     function don't collide; UBSan's texts for a bad shift, which depend on the
     number's sign, become "invalid shift exponent" or "invalid left shift"
   - Jazzer (Java): "== Java Exception: ..." with "at pkg.Class.method(...)",
-    and in JUnit mode "FuzzTestFindingException" followed by "Caused by: ..."
+    and in JUnit mode "FuzzTestFindingException" followed by "Caused by: ...";
+    the kind is the exception's class, or "Java exception" if it prints none
   - FuzzTest: "=== BUG FOUND!", then the report of a signal (an abort) if
     any; a watchdog message before it ("[!] Per-input timeout exceeded",
     "[!] RSS limit exceeded"); else a property failure's check
@@ -161,10 +162,15 @@ UBSAN_ERROR = re.compile(r"^(.+?:\d+(?::\d+)?):\s*runtime error:\s*(.*)$")
 SAN_WARNING = re.compile(r"==\d+==\s*WARNING:\s*(MemorySanitizer|ThreadSanitizer):\s*(.*)$")
 BUILD_ID = re.compile(r"\s*\(BuildId: [0-9a-fA-F]+\)$")
 LIBFUZZER_ERROR = re.compile(r"==\d+==\s*ERROR:\s*libFuzzer:\s*(.*)$")
-JAVA_EXCEPTION = re.compile(r"^==\s*Java Exception:\s*([\w$.]+)(?::\s*(.*))?$")
+# How an exception prints itself: "<class>: <message>", "<class>", "<class>; ..."
+# (the JDK's XML parser), or only a text (SnakeYAML; Google Truth for a failed check).
+JAVA_THROWABLE = r"\s*(?:(?!PROPERTY:)([\w$.]+)(?:[:;]\s*|\s*$))?(.*)"
+JAVA_EXCEPTION = re.compile(r"^==\s*Java Exception:" + JAVA_THROWABLE)
 JAVA_ASSERT = re.compile(r"^==\s*Java Assertion Error")
 JUNIT_FINDING = re.compile(r"com\.code_intelligence\.jazzer\.junit\.FuzzTestFindingException:")
-CAUSED_BY = re.compile(r"^Caused by:\s*([\w$.]+)(?::\s*(.*))?$")
+# Surefire's line before a test's report, or Maven's after the last one.
+JUNIT_NEXT = re.compile(r" <<< (ERROR|FAILURE)!$|^\[INFO\]")
+CAUSED_BY = re.compile(r"^Caused by:(?! \[CIRCULAR REFERENCE)" + JAVA_THROWABLE)
 FUZZTEST_BUG = re.compile(r"^=== BUG FOUND!")
 FUZZTEST_COUNTEREXAMPLE = re.compile(r"^(.+?:\d+): Counterexample found for (\S+?)\.?$")
 GTEST_FAILURE = re.compile(r"^(.+:\d+): Failure$")
@@ -305,7 +311,8 @@ def native_stacks(lines: list, start: int) -> list:
 def analyze(text: str, extra_skip=None, roots=()) -> dict:
     """Return {'kind', 'frames' (all), 'top' (filtered), 'location', 'engine',
     'recursion', 'property'}."""
-    lines = text.splitlines()
+    # Printing a Java exception can load classes, which Jazzer logs in the middle of the report.
+    lines = re.sub(r"INFO: (Instrumented|New number of) .*\n", "", text).splitlines()
     result, start = _first_report(lines, extra_skip)
     before = lines[:start]
     result["recursion"] = _recursion(result, roots)
@@ -466,28 +473,25 @@ def _java_kind(cls: str, message: str) -> str:
 def _java_chain(lines: list, index: int, cls: str, message) -> list:
     """The throwable at `index` and its causes: [[class, message, frames], ...],
     outermost first. Suppressed exceptions and their causes are left out."""
-    chain = [[cls, message, []]]
-    suppressed = False
+    chain = [[cls or "Java exception", message, []]]
+    ended = False
     for line in lines[index + 1 :]:
-        if line.startswith("Caused by:"):
-            cause = CAUSED_BY.match(line.strip())
-            if cause:
-                chain.append([cause.group(1), cause.group(2), []])
-                suppressed = False
-                continue
-        if re.match(r"^\s+Suppressed:", line):
-            suppressed = True
+        cause = CAUSED_BY.match(line)
+        if cause and (cause.group(1) or chain[-1][2] or ended):  # or else a line of the message
+            chain.append([cause.group(1) or "Java exception", cause.group(2), []])
+            ended = False
             continue
-        if suppressed and line[:1] in (" ", "\t"):
+        if re.match(r"^\s+(Suppressed:|\.\.\. \d+ more\s*$)", line):
+            ended = True  # only suppressed exceptions and the next cause may follow
+            continue
+        if ended and line[:1] in (" ", "\t"):
             continue
         frame = JAVA_FRAME.match(line)
         if frame:
             chain[-1][2].append(frame.group(2, 3, 1))
             continue
-        if re.match(r"^\s+\.\.\. \d+ more\s*$", line):
-            continue
-        if chain[-1][2] or suppressed or not line.strip() and any(c[2] for c in chain):
-            break  # text after the frames: the trace ended
+        if chain[-1][2] or ended or JAVA_EXCEPTION.match(line) or JUNIT_NEXT.search(line):
+            break  # the trace ended, or the next report starts
         # Otherwise the message continues (a detector's description, a cause's text).
     return chain
 
