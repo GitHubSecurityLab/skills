@@ -44,6 +44,8 @@ FUZZ_TEST(ParserTest, ParseSerializeRoundTrips)
     other files;
   - files: `.WithSeeds(fuzztest::ReadFilesFromDirectory(dir))`, which
     fits fuzz tests with one string parameter.
+- If seeds are longer than 5,000 bytes: add `.WithMaxSize(<n>)` to the
+  domain. FuzzTest otherwise skips them, with only a warning in the log.
 - Dictionary on a string or container domain, in libFuzzer's dictionary
   format:
   `fuzztest::Arbitrary<std::string>().WithDictionary(fuzztest::ReadDictionaryFromFile(path))`.
