@@ -27,7 +27,8 @@ Add CLI targets under the directory the project uses for tests or tools
 
 **TypeScript:** compile the sources to CommonJS, one-to-one and
 unminified, into `.seclab/fuzz/build/ts/`. The target loads them from
-there (`F` and `P` as in `run.md`).
+there (`F` and `P` as in `run.md`). A compiled file's path there is its
+source's path from the repository root.
 - Not a bundle or a minified build: its lcov no longer matches the source
   files.
 - Why CommonJS: it loads whatever the project's own module settings are.
@@ -38,15 +39,18 @@ there (`F` and `P` as in `run.md`).
   the target imports, and tsc adds what they import. It compiles nothing
   else, since test runners also search `.seclab/` and would run compiled
   copies of the project's tests.
+- Nothing may land in the project. `tsc` writes files from outside
+  `--rootDir` next to their sources, so that's the repository root.
+  `--declarationDir null` drops the project's own place for declarations.
 
 <!-- ci: js-ts-build -->
 ```sh
-rm -rf "$F/build/ts" && mkdir "$F/build/ts"; C="$P/<tsconfig>"
+rm -rf "$F/build/ts" && mkdir "$F/build/ts"; R=$(cd "$F/../.." && pwd); C="$R/<tsconfig>"
 if [ -f "$C" ]; then
-  printf '{"extends": "%s", "include": [], "files": ["%s"]}\n' "$C" "$P/<entry>" > "$F/build/tsconfig.json"
+  printf '{"extends": "%s", "include": [], "files": ["%s"]}\n' "$C" "$R/<entry>" > "$F/build/tsconfig.json"
   "$P/node_modules/.bin/tsc" -p "$F/build/tsconfig.json" --noEmit false --emitDeclarationOnly false \
-    --noEmitOnError false --incremental --tsBuildInfoFile "$F/build/ts/tsbuildinfo" --rootDir "$P" \
-    --outDir "$F/build/ts" --sourceMap --module commonjs --moduleResolution null ||
+    --noEmitOnError false --incremental --tsBuildInfoFile "$F/build/ts/tsbuildinfo" --rootDir "$R" \
+    --outDir "$F/build/ts" --declarationDir null --sourceMap --module commonjs --moduleResolution null ||
     echo "tsc exited $?: check the .js files"
   echo '{"type": "commonjs"}' > "$F/build/ts/package.json"
 else
@@ -54,15 +58,16 @@ else
 fi
 ```
 
-- `<tsconfig>` is the path from `$P` of the config that compiles the
-  target's sources: the one the project's build passes to `tsc` (`-p` or
-  `-b`), else `tsconfig.json`. If that config only lists `references`,
-  take the referenced one that includes the sources. A config without
-  the project's `compilerOptions` still builds, with `tsc`'s defaults,
-  which differ from the project's.
-- `<entry>` is the path from `$P` of the module the target imports. For
-  several modules, give `files` one `"%s"` per module, as in
-  `["%s", "%s"]`, and pass one `"$P/<module>"` argument per module.
+- `<tsconfig>` is the path from the repository root of the config that
+  compiles the target's sources: the one the project's build passes to
+  `tsc` (`-p` or `-b`), else `tsconfig.json`. If that config only lists
+  `references`, take the referenced one that includes the sources. A
+  config without the project's `compilerOptions` still builds, with
+  `tsc`'s defaults, which differ from the project's.
+- `<entry>` is the path from the repository root of the module the target
+  imports. For several modules, also in other packages, give `files` one
+  `"%s"` per module, as in `["%s", "%s"]`, and pass one `"$R/<module>"`
+  argument per module: the next build deletes this one's files.
 
 `tsc` exits 2 on a type error, or on a project option that only fits ESM
 (such as `verbatimModuleSyntax`). It still writes the files: the command
