@@ -36,7 +36,7 @@ unless they start with `.seclab/`:
 
    | The project has | Format | Develop runs | Long runs |
    |---|---|---|---|
-   | `LLVMFuzzerTestOneInput` harnesses (in-tree or in its OSS-Fuzz folder) | keep it | libFuzzer | AFL++ on Linux (when installed), libFuzzer copies otherwise and on macOS |
+   | `LLVMFuzzerTestOneInput` harnesses (in-tree or in its OSS-Fuzz folder) | keep it | libFuzzer | AFL++ on Linux, libFuzzer copies on macOS |
    | `FUZZ_TEST`s | keep them | FuzzTest | FuzzTest |
    | Only native AFL++ harnesses (`__AFL_LOOP`, or a `main()` reading a file) | `LLVMFuzzerTestOneInput` for the same code (`aflpp.md`) | libFuzzer | as in the first row |
    | No harnesses, and the user names an engine | that engine's | that engine | that engine |
@@ -64,11 +64,8 @@ unless they start with `.seclab/`:
 
 ## Engine versions
 
-Install the AFL++ and FuzzTest releases that `aflpp.md` and `fuzztest.md`
-name. If the project already pins one, keep its version and say so.
-Install a newer release only when the user asks, after checking its
-license. AFL++ is AGPL-3.0-or-later since 5.00c: invoke installed copies
-only; never copy its code or commit files it generates.
+Use the latest AFL++ release, and the FuzzTest release that `fuzztest.md`
+names. If the project already pins one, keep its version and say so.
 
 ## Engine output locations in the project tree
 

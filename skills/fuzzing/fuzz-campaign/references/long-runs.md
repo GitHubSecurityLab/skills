@@ -54,10 +54,16 @@ If a fix changes that commit, check all the results against the new one.
      5 minutes. Ctrl-C or closing the terminal stops all copies
      (`stopped`), so over SSH it runs inside `tmux` or `screen`.
    - The run's cores and duration.
-   - For AFL++ and Jazzer (Java): whether the run is `continuous`, that
-     is, keeps going past findings. When a known, unfixed bug would flood
-     the run, offer stopping at the first finding instead. Jazzer.js
-     copies always stop at their first finding.
+   - What happens at a finding:
+
+     | Engine | At a finding |
+     |---|---|
+     | AFL++ | the run keeps going (`continuous`) |
+     | Jazzer (Java) | the run keeps going, but a timeout ends the copy |
+     | libFuzzer, FuzzTest, Jazzer.js | the copy stops, so the run can end long before its time is up |
+
+     If a known, unfixed bug would flood a run that keeps going, offer
+     stopping at the first finding instead.
    - Which worktree the run depends on: don't switch branches or rebuild
      there while it runs.
    - Where results land (`.seclab/fuzz/runs/<id>/`), and to check free

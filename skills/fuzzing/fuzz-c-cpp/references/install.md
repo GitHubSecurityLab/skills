@@ -20,7 +20,7 @@ Check their versions, and check that a libFuzzer binary links:
 printf 'extern "C" int LLVMFuzzerTestOneInput(const unsigned char*, unsigned long){return 0;}' \
   | <llvm_bin>/clang++ -x c++ -fsanitize=fuzzer,address - -o .seclab/fuzz/build/toolchain-check && echo libFuzzer ok
 rm -f .seclab/fuzz/build/toolchain-check
-afl-fuzz --version         # AFL++, if used
+PATH="$HOME/.local/bin:$PATH" afl-fuzz --version   # AFL++, for long runs on Linux
 ```
 
 ## Install plan
@@ -38,7 +38,7 @@ devcontainer, ship without package lists.
 | Meson | `meson.build` | `sudo apt-get install -y meson ninja-build` | `brew install meson` | seconds |
 | autotools | `configure.ac` | `sudo apt-get install -y autoconf automake libtool pkg-config make` | `brew install autoconf automake libtool pkg-config` | seconds |
 | Bazel | `MODULE.bazel`, `WORKSPACE` | Bazelisk as `~/.local/bin/bazel` (below) | `brew install bazelisk` | seconds; the first build downloads Bazel |
-| AFL++ | Linux long runs | `sudo apt-get install -y build-essential llvm-<v>-dev`, then build a release (`aflpp.md`) | optional: `brew install afl++` | 1–3 minutes |
+| AFL++ | Linux, for long runs, unless the engine is FuzzTest (`SKILL.md`, "Choose the harness format and engine") | `sudo apt-get install -y build-essential lld-<v> llvm-<v>-dev`, then build a release (`aflpp.md`) | optional: `brew install afl++` | 1–3 minutes |
 | The project's own dependencies | its README, CI files, OSS-Fuzz `Dockerfile` | as they say | as they say | varies |
 
 Times were measured on a clean Ubuntu 24.04 with a fast network; slower
@@ -54,8 +54,12 @@ machines take a few times longer.
 - **Other Linux systems:** install the same tools with the system's
   package manager. Fedora: `sudo dnf install -y clang lld llvm
   compiler-rt`; AFL++ also needs `gcc-c++ make llvm-devel`.
-- **AFL++ on Linux:** packages are often far behind (4.09c on Ubuntu
-  24.04): build a release instead.
+- **AFL++ on Linux** keeps going past crashes, while a libFuzzer copy stops
+  at its first finding. Plan it at a campaign's setup, although only the
+  long runs need it:
+  - If the environment is disposable, install it with the rest.
+  - Otherwise, offer it in the plan, and install it only after a yes.
+    Without AFL++, long runs use libFuzzer copies.
 
 Bazelisk on Linux:
 

@@ -783,13 +783,13 @@ def build_aflpp_toy(ctx: Context) -> None:
     """The aflpp-plain, aflpp and cmplog variants, through build.md's compiler wrappers."""
     bindir = aflpp_bin()
     lto = system() == "Linux" and os.path.exists(os.path.join(bindir, "afl-clang-lto"))
-    compiler = "afl-clang-lto" if lto else "afl-clang-fast"
+    compiler = os.path.join(bindir, "afl-clang-lto" if lto else "afl-clang-fast")
     ctx.block("aflpp-wrappers", afl_cc=compiler)
     for variant, cc in (("aflpp-plain", compiler), ("aflpp", "$F/build/bin/aflpp-cc"), ("cmplog", "$F/build/bin/cmplog-cc")):
         ctx.sh(
-            'export PATH="{b}:$PATH" && out="$F/build/{v}" && mkdir -p "$out" && "{w}" -g -O1 -c src/record.c -o "$out/record.o" && '
+            'out="$F/build/{v}" && mkdir -p "$out" && "{w}" -g -O1 -c src/record.c -o "$out/record.o" && '
             'for h in fuzz_record fuzz_computed fuzz_slow; do "{w}" -g -O1 -fsanitize=fuzzer fuzz/$h.c "$out/record.o" -o "$out/$h" || exit; done'.format(
-                b=bindir, v=variant, w=cc
+                v=variant, w=cc
             )
         )
 
@@ -1144,10 +1144,7 @@ def c_aflpp(ctx: Context) -> None:
     stats = ctx.sh('cat "$F"/runs/$H-long1/out/{main,cmplog1}/fuzzer_stats').stdout
     limits = [int(n) for n in re.findall(r"exec_timeout +: (\d+)", stats)]
     ctx.expect(len(limits) == 2 and max(limits) <= 1000, "the instances without ASan stop an input within a second (%s ms)" % limits)
-    path = ctx.env["PATH"]
-    ctx.env["PATH"] = aflpp_bin() + os.pathsep + path
-    out = ctx.block("c-check-run", id="record-long1").stdout
-    ctx.env["PATH"] = path
+    out = ctx.block("c-check-run", id="record-long1", aflpp_bin=aflpp_bin()).stdout
     ctx.expect("record-long1" in out and "Summary stats" in out, "the run check shows the run and AFL++'s summary")
 
     # An AFL++ crash reproduces on the libFuzzer build (same harness).

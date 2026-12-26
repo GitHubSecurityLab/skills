@@ -4,21 +4,22 @@ Docs: https://github.com/AFLplusplus/AFLplusplus/tree/stable/docs, mainly
 `fuzzing_in_depth.md`. The installed version lists its options with
 `afl-fuzz -hh`. Environment variables: `docs/env_variables.md`.
 
-License: AGPL-3.0-or-later since 5.00c. Invoke installed copies only;
-never copy AFL++'s code. Harness-side files such as the libFuzzer driver
-keep their Apache-2.0 headers.
-
 ## Install
 
-- **Linux:** build a pinned release at user level, with the packages
-  from `install.md`. Ubuntu's `afl++` package is outdated.
-  1. `git clone --depth 1 --branch v5.03c https://github.com/AFLplusplus/AFLplusplus`
-  2. `LLVM_CONFIG=<llvm_bin>/llvm-config make all PREFIX=$HOME/.local`,
+- **Linux:** build the latest release at user level, with the packages
+  from `install.md`. The system's own `afl++` package is often far behind.
+  1. Outside the checkout:
+     `git clone --depth 1 --branch <release> https://github.com/AFLplusplus/AFLplusplus`,
+     where `<release>` is the latest release's tag.
+  2. In the clone: `LLVM_CONFIG=<llvm_bin>/llvm-config make all PREFIX=$HOME/.local`,
      then `make install PREFIX=$HOME/.local` (the prefix is compiled in).
+     `<aflpp_bin>` is then the absolute path of `~/.local/bin`, which may
+     not be on `PATH` yet.
   3. `make all` skips LLVM mode when LLVM mode fails to build: check that
      `afl-clang-fast` and `afl-clang-lto` exist.
-- **macOS:** `brew install afl++` (uses Homebrew LLVM). 5.03c changed
-  shared memory on macOS: rebuild targets built with older versions.
+- **macOS:** `brew install afl++` (uses Homebrew LLVM).
+- **After an upgrade:** rebuild the targets, because each contains the
+  runtime of the AFL++ that built it.
 
 ## Builds
 
@@ -33,7 +34,8 @@ them. `aflpp`'s wrappers also add the UBSan flags, with `$UB` and
 `$HARDEN` from env.sh written out. `aflpp-plain` needs no wrapper: it
 calls `<afl_cc>` and `<afl_cc>++` directly.
 
-`<afl_cc>`, the AFL++ compiler the wrappers call, is:
+`<afl_cc>`, the AFL++ compiler the wrappers call, is the full path in
+`<aflpp_bin>` of:
 - `afl-clang-lto` where it builds. It instruments at link time, which
   gives the best coverage. It needs `lld` of the same LLVM version, and
   `AR=llvm-ar RANLIB=llvm-ranlib`.
@@ -80,8 +82,7 @@ Check objects, because every binary linked with AFL++'s runtime contains
 `__cmplog_ins_hook`, whether or not the library was compiled for CmpLog.
 
 With `afl-clang-lto`, the objects are LLVM bitcode. ASan and CmpLog
-instrument them at compile time; the edges are added at the link
-(checked with 5.03c and LLVM 20 on arm64):
+instrument them at compile time; the edges are added at the link:
 - Run `build.md`'s check with `<llvm_bin>/llvm-nm` in place of `nm`:
   the LLVM that AFL++ was built with ("Install", above). An older LLVM's
   `nm`, or GNU `nm` without that LLVM's gold plugin, can't read the
@@ -206,7 +207,8 @@ run's `<tree_build>` (`run.md`, "Long runs"):
 
 ## Progress and stopping
 
-- `afl-whatsup -s .seclab/fuzz/runs/<id>/out` summarizes all instances.
+- `<aflpp_bin>/afl-whatsup -s .seclab/fuzz/runs/<id>/out` summarizes all
+  instances.
 - Per instance, `out/<name>/fuzzer_stats` has `execs_per_sec`,
   `corpus_count`, `saved_crashes`, `saved_hangs`, `last_find` (Unix time
   of the last new path), `bitmap_cvg` and `stability`.
@@ -246,9 +248,7 @@ the new one. To keep using the native harness, follow AFL++'s docs
 
 ## macOS
 
-- AFL++ 5.03c and later use POSIX shared memory, and run without
-  `afl-system-config`. Older versions need `afl-system-config`, which
-  uses `sudo`.
+- AFL++ runs without `afl-system-config`, which needs `sudo`.
 - The crash reporter slows crash handling; the spec's
   `AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1` lets `afl-fuzz` start anyway.
   Turning the crash reporter off needs `sudo`: print the command from

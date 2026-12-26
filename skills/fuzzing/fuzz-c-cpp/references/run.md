@@ -135,8 +135,8 @@ The engine depends on the system and the harness:
 
 | Long runs on | Engine |
 |---|---|
-| Linux, AFL++ installed | AFL++, the mix in `aflpp.md` next to this file |
-| macOS; Linux without AFL++; a harness with a libFuzzer custom mutator | libFuzzer, N copies |
+| Linux, except as below | AFL++, the mix in `aflpp.md` next to this file. If it's missing: `install.md`, "Install plan" |
+| macOS; Linux if the user declined AFL++ (`decisions.md`) or it can't be installed; a harness with a libFuzzer custom mutator | libFuzzer, N copies |
 | FuzzTest | N copies of the fuzz test (`fuzztest.md`) |
 
 `<tree>` is the run's worktree, and `<tree_build>` its
@@ -211,5 +211,5 @@ $L start --id merge-$H-<n> --harness $H --timeout <timeout_s> \
 ```sh
 $L status <id>                                          # states, findings, status lines
 tail -n 3 .seclab/fuzz/runs/<id>/copy-0/log             # libFuzzer status
-afl-whatsup -s .seclab/fuzz/runs/<id>/out               # AFL++ summary while it runs
+<aflpp_bin>/afl-whatsup -s .seclab/fuzz/runs/<id>/out   # AFL++ summary while it runs
 ```

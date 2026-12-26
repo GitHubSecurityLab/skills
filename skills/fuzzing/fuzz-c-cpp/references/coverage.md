@@ -139,12 +139,8 @@ For replay, exact subsets and the state-leak check, see `fuzztest.md`,
 
 ## Optional tools
 
-Two optional tools come from the AFL++ project:
-- `fuzz-reachability`: the functions an entry point can statically reach.
+Two tools of the AFL++ project help if they're installed:
+- `fuzz-reachability` lists the functions an entry point can statically
+  reach. It separates "reachable but not reached", an input problem, from
+  "unreachable from this harness", a harness problem.
 - `cov-analysis`: replays, stability, report diffs.
-
-They're not run here. They're AGPL-3.0, so only invoke them; never commit
-or propose code they generate.
-- If `fuzz-reachability` is installed: it separates "reachable but not
-  reached", an input problem, from "unreachable from this harness", a
-  harness problem.

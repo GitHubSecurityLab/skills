@@ -99,9 +99,8 @@ unless they start with `.seclab/`:
        | LC_ALL=C grep -x -E '"([^"\\]|\\["\\]|\\x[0-9A-Fa-f]{2})*"' | sort -u >> .seclab/fuzz/dict/<harness>.dict || :
      ```
    - keywords and tag names from the format spec, field separators;
-   - for a common format, AFL++'s bundled dictionaries (`dictionaries/` in
-     its installation) are a reference for tokens. Read them; don't copy
-     their files into the workspace (AGPL);
+   - for a common format, the matching dictionary from AFL++, such as
+     `xml.dict` (https://github.com/AFLplusplus/AFLplusplus/tree/stable/dictionaries);
    - keep it focused: dozens to a few hundred entries from this format.
 
    File syntax (libFuzzer, AFL++, Jazzer, Jazzer.js): one entry per line,

@@ -199,7 +199,7 @@ A long run fuzzes one harness for hours or days, with several copies (parallel f
 - **The agent prepares the command; the user starts it** (§3.1). A develop budget sets neither the duration nor permission to launch. In autonomous mode the launcher refuses detached and non-terminal long starts to catch accidental execution during handover. This is not proof of who is at the terminal (§5). Delegating a start requires a separate explicit request in interactive mode.
 - **Each run uses a git worktree of its launch commit,** outside the checkout, so develop can keep changing the checkout while the run's builds stay as they were.
 - **Copies are independent processes, with one launcher per harness,** so several harnesses can run at once on one machine.
-- **Copies keep going past findings** where the engine allows it (AFL++, Jazzer), since a stopped copy leaves its cores idle; triage groups the duplicates.
+- **Copies keep going past findings** where the engine allows it (AFL++, Jazzer), since a stopped copy leaves its cores idle; triage groups the duplicates. So C/C++ long runs on Linux use AFL++, except for FuzzTest: the agent installs it by default in a disposable environment, and offers it elsewhere.
 - **A run that died isn't resumed:** its corpus already carries the progress.
 
 Analysis, when the user asks, turns a run's results into evidence, fixes and next steps:
