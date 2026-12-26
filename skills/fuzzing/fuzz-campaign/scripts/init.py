@@ -72,7 +72,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(HERE)
-SCRIPTS = ("launcher.py", "coverage.py", "crash_buckets.py", "reach.py")
+SCRIPTS = ("launcher.py", "coverage.py", "crash_buckets.py", "reach.py", "jest_runner.cjs")
 EXCLUDES = (".seclab/", ".cifuzz-corpus/")
 SUBDIRS = ("bin", "cmd", "build", "targets", "sinks", "corpus", "dict", "coverage", "crashes", "reports")
 LEDGER = os.path.join(".seclab", "fuzz", "CAMPAIGN.md")

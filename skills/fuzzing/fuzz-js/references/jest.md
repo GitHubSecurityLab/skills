@@ -104,11 +104,10 @@ Each key also works as an environment variable with a JSON value
 per-run settings this way, because from scratch the upward search doesn't
 find a sub-package's file. Full list: `docs/fuzz-settings.md`.
 
-**Check:** `jest <test file>` passes in regression mode. Run it through
-the launcher like the replay in "Coverage" below, without the name
-pattern and the coverage options. Its output lists the fuzz test with an
-`<empty>` case. If the check fails, see "Common failures" at the end of
-this file.
+**Check:** `jest <test file>` passes in regression mode. Run it with the
+command of "Reproduce" (Triage, below), without the name pattern. Its
+output lists the fuzz test with an `<empty>` case. If the check fails, see
+"Common failures" at the end of this file.
 
 ## Writing a fuzz test
 
@@ -261,22 +260,30 @@ To minimize the corpus on request:
 
 ## Coverage
 
+Coverage runs start in `/`, because `babel-jest` instruments only files
+below the directory that Jest starts in. Their test runner,
+`jest_runner.cjs`, goes back to scratch before any input runs, so that the
+fuzzed code can't overwrite the project's files.
+
 Replay in regression mode, without `JAZZER_FUZZ`, with run id
 `cov-<h>-<n>`. With `--coverage`, the replay runs every input of the
 generated corpus and of the regression directory once:
 
 <!-- ci: jest-cov-replay -->
 ```sh
-$L start --id cov-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_PATH" --env JAZZER_TIMEOUT=<input_timeout_ms> \
-  --env NODE_OPTIONS=--max-old-space-size=<memory_mb> -- \
+$L start --id cov-$H-<n> --harness $H --timeout <timeout_s> --cwd / --env PATH="$RUN_PATH" \
+  --env JAZZER_TIMEOUT=<input_timeout_ms> --env NODE_OPTIONS=--max-old-space-size=<memory_mb> -- \
   "$P/node_modules/.bin/jest" --config "$P/<jest_config>" --rootDir "$P" "$P/<test_file>" \
-  --testNamePattern '^<test_title>$' --coverage --coverageReporters=json --coverageDirectory="{run}/raw"
+  --testNamePattern '^<test_title>$' --testRunner "$F/bin/jest_runner.cjs" \
+  --coverage --coverageProvider=babel --coverageReporters=json --coverageDirectory="{run}/raw"
 ```
 
 - An input that throws fails only its own test, and Jest exits 1. The
   report is still written. Hand failing inputs to `fuzz-triage`.
 - The report includes every file the test loaded, the test file too.
   `coverage.py --scope` filters it to the scope files.
+- `--coverageProvider=babel`: reports of Jest's other provider, `v8`,
+  can't be compared or combined.
 - Export as for CLI targets (`coverage.md`, "Export").
 - **A prototype pollution stays:** every later input fails with the same
   report, and runs on the polluted prototype. Replay every input but the
@@ -312,9 +319,9 @@ throws:
 <!-- ci: jest-reach -->
 ```sh
 python3 "$F/bin/reach.py" --harness $H --corpus "$P/.cifuzz-corpus/<corpus_dir>" --corpus "$P/<regression_dir>" \
-  --file <file> --line <line> --env PATH="$RUN_PATH" --env JAZZER_TIMEOUT=<input_timeout_ms> \
+  --file <file> --line <line> --cwd / --env PATH="$RUN_PATH" --env JAZZER_TIMEOUT=<input_timeout_ms> \
   --env NODE_OPTIONS=--max-old-space-size=<memory_mb> --ok-exit 0,1 --timeout <timeout_s> \
-  --replay "'$P/node_modules/.bin/jest' --config '$P/<jest_config>' --rootDir '$P' '$P/<test_file>' --testNamePattern '^<test_title> ({names})(?!.)' --coverage --coverageReporters=json --coverageDirectory={out}" \
+  --replay "'$P/node_modules/.bin/jest' --config '$P/<jest_config>' --rootDir '$P' '$P/<test_file>' --testNamePattern '^<test_title> ({names})(?!.)' --testRunner '$F/bin/jest_runner.cjs' --coverage --coverageProvider=babel --coverageReporters=json --coverageDirectory={out}" \
   --export "python3 '$F/bin/coverage.py' merge {out}/coverage-final.json --root '$F/../..' -o {lcov}"
 ```
 

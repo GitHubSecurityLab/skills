@@ -84,7 +84,7 @@ class InitTest(unittest.TestCase):
     def test_without_ledger_sets_up_and_asks_for_the_branch(self):
         result = self.init()
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        for name in ("launcher.py", "coverage.py", "crash_buckets.py", "reach.py"):
+        for name in ("launcher.py", "coverage.py", "crash_buckets.py", "reach.py", "jest_runner.cjs"):
             self.assertTrue(os.path.exists(self.path("bin", name)), name)
         self.assertTrue(os.path.isdir(self.path("build")))
         # The agent's file tools may not create parent directories.

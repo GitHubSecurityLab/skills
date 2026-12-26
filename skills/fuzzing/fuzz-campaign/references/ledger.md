@@ -28,7 +28,7 @@ Rules:
   fuzz/
     CAMPAIGN.md                   index (template below)
     decisions.md                  append-only log of decisions
-    bin/                          coverage.py, crash_buckets.py, launcher.py, reach.py (copied by init.py)
+    bin/                          coverage.py, crash_buckets.py, jest_runner.cjs, launcher.py, reach.py (copied by init.py)
     cmd/                          saved commands, as scripts (fuzz-harness's runs.md)
     targets/<target>.md           one per target (template below)
     targets/<target>.scope        scope files, one path from the repository root per line (coverage.py --scope)

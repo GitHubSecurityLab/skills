@@ -1669,13 +1669,22 @@ def js(ctx: Context) -> None:
     ctx.sh('rm "%s"/repeat-*' % regression_dir)
     pids = re.findall(r"==(\d+)== Uncaught Exception", ctx.log("repro-record-2"))
     ctx.expect(len(pids) == 3 and len(set(pids)) == 1, "the copies of a finding run in one process (%s)" % pids)
+    # Babel's output has no positions for the code in functions, as when it compiles classes: only the source has line 7.
+    ctx.sh("""echo 'module.exports = { plugins: [() => ({ visitor: { Function(path) {
+      path.traverse({ enter(inner) { inner.node.loc = null; } });
+    } } })] };' > babel.config.js""")
+    ctx.sh("""echo 'console.log("cwd: " + process.cwd());' >> src/record.fuzz.js""")
     ctx.block("jest-cov-replay", n=1, timeout_s=300, **jest)
     ctx.expect_state("cov-record-1", "finished")
     ctx.block("js-cov-export", n=1, round=1)
     ctx.expect_covered("$F/coverage/$H/r1.lcov", "src/record.js")
+    ctx.expect("DA:7," in ctx.sh('cat "$F/coverage/$H/r1.lcov"').stdout, "the Jest replay measures the source, not Babel's output")
     out = ctx.block("jest-reach", corpus_dir=corpus_dir, regression_dir=regression_dir, file="src/record.js", line=7,
                     timeout_s=300, **jest).stdout
     ctx.expect("reached: " in out, "reach.py finds a Jest input that reaches src/record.js:7")
+    cwds = set(ctx.sh('grep -ho "cwd: .*" "$F"/runs/cov-*/copy-0/log "$F"/runs/reach-*/copy-0/log').stdout.splitlines())
+    ctx.expect(cwds and all("/.seclab/fuzz/runs/" in cwd for cwd in cwds), "the fuzzed code runs in scratch (%s)" % ", ".join(cwds))
+    ctx.sh("rm babel.config.js && git checkout -q src/record.fuzz.js")
     ctx.sh('PATH="%s:$PATH" npm install --no-save --no-audit --no-fund --loglevel=error jest@30.5.2' % node_bin())
     ctx.block("jest-probe", n=2, ok=(1,))
     ctx.expect_state("jest-probe-2", "exited 1")

@@ -81,6 +81,7 @@ The scripts live in `fuzz-campaign/scripts/`. `init.py` copies the ones the agen
 | `coverage.py` | Turns coverage reports into what the agent needs: coverage of the target's files, branches never taken, annotated source, comparisons between measurements, and which dangerous operations were reached; converts Java's JaCoCo reports too |
 | `crash_buckets.py` | Groups crash reports that are likely the same bug, by the top stack frames in the project's code, or by the line a check that failed in the harness prints |
 | `reach.py` | Finds the corpus inputs that reach a given line, as starting points for inputs aimed at that line |
+| `jest_runner.cjs` | The test runner of Jest coverage runs: they start outside scratch, and it goes back there before any input runs |
 | `hook.py` | The plugin's hooks: after a compaction, blocks the agent's other tool calls until it has read the ledger and loaded again the skills it was working in (§4) |
 
 Three decisions shape how the scripts run:
