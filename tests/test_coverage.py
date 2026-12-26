@@ -388,7 +388,9 @@ class ProjectSummaryTests(unittest.TestCase):
     def test_project_leaves_out_what_the_scope_excludes(self):
         data = "".join("SF:/work/%s\nDA:1,%d\nend_of_record\n" % record for record in (
             ("src/a.c", 1), ("src/testing.c", 0), ("src/a_test.c", 1), ("src/test/b.c", 1), ("src/fuzz/c.c", 1)))
-        for scope in ("src/\n!*_test.c\n!src/test/\n!src/fuzz/\n", "!*_test.c\n!./src/test\n!src/fuzz\nsrc/\n"):
+        for scope in ("src/\n!*_test.c\n!src/test/\n!src/fuzz/\n", "!*_test.c\n!./src/test\n!src/fuzz\nsrc/\n",
+                      "src/\n!src/**/*_test.c\n!**/test/**/*.c\n!src/**/fuzz/**/*.c\n",
+                      "src/\n!src/*_test.c\n!src/test**/*.c\n!src/fuzz/\n"):
             with self.subTest(scope=scope):
                 code, out, err = self.project(scope, data)
                 self.assertEqual((code, err), (0, ""))

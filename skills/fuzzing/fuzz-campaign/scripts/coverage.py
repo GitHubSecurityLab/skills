@@ -374,8 +374,12 @@ def _named_files(files: dict, name: str) -> list:
 
 def _left_out(display: str, scope: list) -> bool:
     """Scope entries that start with '!' leave files out: `!src/test/` a
-    directory, `!*_test.cc` every path the pattern matches ('*' also matches '/')."""
+    directory, `!*_test.cc` every path the pattern matches. '*' also matches
+    '/', and '**/' zero or more directories."""
     patterns = [_norm(entry[1:]) for entry in scope if entry.startswith("!")]
+    for pattern in patterns:  # also those added here, for patterns with several "**/"
+        parts = pattern.split("/")
+        patterns += ["/".join(parts[:i] + parts[i + 1 :]) for i, part in enumerate(parts) if part == "**"]
     return any(fnmatch.fnmatchcase(display, p) or fnmatch.fnmatchcase(display, p + "/*") for p in patterns)
 
 
