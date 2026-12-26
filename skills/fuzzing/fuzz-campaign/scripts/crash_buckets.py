@@ -144,7 +144,8 @@ HARNESS_DIR_FILES = re.compile(r"(^|/)fuzz(ing)?/[^/]+$")
 
 NATIVE_FRAME = re.compile(r"^\s*#(\d+)\s+0x[0-9a-fA-F]+\s+(?:in\s+)?(.*)$")
 # A module prefix: "java.base/", or in thread dumps "java.base@21.0.1/" and "app//".
-JAVA_FRAME = re.compile(r"^\s*at\s+((?:[\w.\-@]*/)*)([\w$.<>]+)\(([^)]*)\)\s*$")
+# Kotlin has functions like "read-OFDN734" (value classes) and tests like "it loads (twice)".
+JAVA_FRAME = re.compile(r"^\s*at\s+((?:[\w.\-@]*/)*)([\w$]+\.[^/]*[^\s(/])\(([^()]*)\)\s*$")
 JDK_MODULE = re.compile(r"(^|/)(java|jdk)\.")
 JAVA_THREAD = re.compile(r'^(Thread\[|")')
 # "at fn (path:line:col)", whose path may have spaces (CommonJS paths aren't
@@ -209,6 +210,13 @@ def _normalize(text: str) -> str:
 
 # --------------------------------------------------------------------------
 # Frame parsing
+
+
+def java_frame(line: str):
+    """(function, location, module) of a Java stack frame, or None. A name's spaces and
+    parentheses become "·": _strip_params would take them for parts of a C++ name."""
+    match = JAVA_FRAME.match(line)
+    return match and (re.sub(r"[ ()]", "·", match.group(2)), match.group(3), match.group(1))
 
 
 def js_frame(line: str):
@@ -449,9 +457,9 @@ def _java_fuzzing_thread(lines: list) -> list:
         if JAVA_THREAD.match(line) and current:
             threads.append(current)
             current = []
-        frame = JAVA_FRAME.match(line)
+        frame = java_frame(line)
         if frame:
-            current.append(frame.group(2, 3, 1))
+            current.append(frame)
     if current:
         threads.append(current)
     for frames in threads:
@@ -489,9 +497,9 @@ def _java_chain(lines: list, index: int, cls: str, message) -> list:
             continue
         if ended and line[:1] in (" ", "\t"):
             continue
-        frame = JAVA_FRAME.match(line)
+        frame = java_frame(line)
         if frame:
-            chain[-1][2].append(frame.group(2, 3, 1))
+            chain[-1][2].append(frame)
             continue
         if chain[-1][2] or ended or JAVA_EXCEPTION.match(line) or JUNIT_NEXT.search(line):
             break  # the trace ended, or the next report starts
@@ -593,7 +601,8 @@ def _entry_point(function: str, engine: str) -> bool:
 
 def is_harness_frame(frame: tuple, engine: str = "") -> bool:
     function, location, _module = frame
-    if _entry_point(function, engine):
+    # Kotlin's conventions allow spaces ("·", see java_frame) only in the names of tests.
+    if _entry_point(function, engine) or engine == "jazzer" and "·" in function:
         return True
     path = location.rsplit(":", 2)[0] if location else ""
     if HARNESS_DIR_FILES.search(path) or function == "fuzz" and HARNESS_DIRS.search(path):

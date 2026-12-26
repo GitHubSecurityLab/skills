@@ -735,6 +735,31 @@ class JavaChainTests(unittest.TestCase):
                             "\tat lib.Xml.readConfig(Xml.java:14)\n")
         self.assertEqual(cb.signature(result, 3), ("org.xml.sax.SAXParseException", "lib.Xml.readConfig"))
 
+    def test_kotlin_function_names(self):
+        # A function that takes a value class, and a test whose name is a sentence.
+        result = cb.analyze(
+            "== Java Exception: lib.ConfigException: bad config\n"
+            "\tat lib.Config.load(Config.kt:19)\n"
+            "\tat toy.ConfigTest.it's loaded, too (with a wrapper)(ConfigTest.kt:7)\n"
+            "Caused by: java.lang.NumberFormatException: For input string: \"x\"\n"
+            "\tat java.base/java.lang.Integer.parseInt(Integer.java:662)\n"
+            "\tat lib.Config.port-BD0na0E(Config.kt:14)\n"
+            "\tat lib.Config.load$lambda$1(Config.kt:21)\n"
+            "\t... 2 more\n")
+        self.assertEqual(cb.signature(result, 3), ("java.lang.NumberFormatException", "lib.Config.port-BD0na0E", "lib.Config.load$lambda$1"))
+        self.assertEqual(result["location"], "Config.kt:14")
+
+    def test_a_kotlin_test_named_by_a_sentence_is_the_harness(self):
+        # The message's second line isn't a frame.
+        report = "== Java Exception: java.lang.IllegalStateException: bad\nat config.yaml (line 3)\n%s\tat toy.ListTest.%s(ListTest.kt:5)\n"
+        for name, whole in (("parses (strict)", "toy.ListTest.parses··strict·"), ("parses (lenient)", "toy.ListTest.parses··lenient·")):
+            result = cb.analyze(report % ("\tat lib.Json.parse(Json.kt:3)\n", name))
+            self.assertEqual(cb.signature(result, 3)[1:], ("lib.Json.parse",))
+            # Its whole name counts if nothing else is left.
+            self.assertEqual(cb.signature(cb.analyze(report % ("", name)), 3)[1:], (whole,))
+        # A name in JS or C++ can have a "·" of its own.
+        self.assertFalse(cb.is_harness_frame(("col·lecció", "src/a.js:1", ""), "jazzer.js"))
+
     def test_what_only_looks_like_a_cause_without_a_class_name(self):
         frame = "\tat com.example.State.check(State.java:3)\n"
         for rest in ("Caused by: a missing key\n" + frame,  # a line of the message
