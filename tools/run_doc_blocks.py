@@ -191,11 +191,18 @@ def latest_jazzer() -> str:
         return re.search("<release>(.*)</release>", page.read().decode()).group(1)
 
 
+def latest_fuzztest() -> str:
+    """FuzzTest's latest release on GitHub."""
+    with urllib.request.urlopen("https://github.com/google/fuzztest/releases/latest") as page:
+        return page.url.rsplit("/", 1)[1]  # it redirects to the release's tag
+
+
 # Where the toys pin an engine: the file, the text before the version, and the latest release.
 PINS = (
     ("package.json", r'"@jazzer\.js/[a-z-]+": "', lambda: "latest"),
     ("pom.xml", r"<jazzer\.version>", latest_jazzer),
     ("build.gradle", r"jazzer-junit:", latest_jazzer),
+    ("CMakeLists.txt", r"fuzztest\.git GIT_TAG ", latest_fuzztest),
 )
 
 
@@ -206,7 +213,7 @@ def take_latest_releases(toy: str) -> None:
             with open(path) as handle:
                 text = handle.read()
             with open(path, "w") as handle:
-                handle.write(re.sub("(%s)[\\w.]+" % before, lambda match: match.group(1) + release(), text))
+                handle.write(re.sub("(%s)[\\w.-]+" % before, lambda match: match.group(1) + release(), text))
 
 
 class Context:

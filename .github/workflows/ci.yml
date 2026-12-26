@@ -152,13 +152,17 @@ jobs:
 
   e2e-c-aflpp:
     name: E2E C/C++ AFL++
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       AFLPP_VERSION: v5.03c
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: AFL++'s latest release
+        if: env.DOCBLOCKS_LATEST
+        run: |
+          url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/AFLplusplus/AFLplusplus/releases/latest)
+          echo "AFLPP_VERSION=${url##*/}" >> "$GITHUB_ENV"
       - name: LLVM
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-20 llvm-20 llvm-20-dev lld-20 libclang-rt-20-dev
@@ -180,7 +184,6 @@ jobs:
 
   e2e-c-fuzztest:
     name: E2E C/C++ FuzzTest
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

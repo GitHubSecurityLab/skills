@@ -171,17 +171,22 @@ class ScenarioRunTests(unittest.TestCase):
 class LatestReleaseTests(unittest.TestCase):
     def test_every_engine_version_that_a_toy_pins_is_replaced(self):
         # A version that stays would make the weekly run test an old release, unnoticed.
-        central = lambda url: io.BytesIO(b"<latest>99.1-beta</latest>\n<release>99.0</release>")
-        with tempfile.TemporaryDirectory() as tmp, mock.patch("urllib.request.urlopen", central):
+        def urlopen(url):  # Maven Central's page, or GitHub's redirect to the release's tag
+            page = io.BytesIO(b"<latest>99.1-beta</latest>\n<release>99.0</release>")
+            page.url = "https://github.com/google/fuzztest/releases/tag/99.0"
+            return page
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("urllib.request.urlopen", urlopen):
             shutil.copytree(rdb.TOYS, os.path.join(tmp, "toys"))
             rdb.take_latest_releases(tmp)
             versions = []
-            for name in ("package.json", "pom.xml", "build.gradle"):
+            for name in ("package.json", "pom.xml", "build.gradle", "CMakeLists.txt"):
                 for path in glob.glob(os.path.join(tmp, "**", name), recursive=True):
                     with open(path) as handle:
-                        versions += [line.strip() for line in handle if "jazzer" in line and re.search(r"latest|\d\.\d", line)]
-        self.assertGreater(len(versions), 5)
-        self.assertEqual([line for line in versions if "latest" not in line and "99.0" not in line], [])
+                        versions += [line.strip() for line in handle
+                                     if re.search("jazzer|fuzztest", line) and re.search(r"latest|\d[.-]\d", line)]
+        self.assertGreater(len(versions), 6)
+        self.assertEqual([line for line in versions if not re.search(r"latest|99\.0(?![\w.-])", line)], [])
 
 
 class RepositoryTests(unittest.TestCase):
