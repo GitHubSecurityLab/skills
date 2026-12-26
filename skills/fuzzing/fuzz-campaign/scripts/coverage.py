@@ -108,9 +108,14 @@ class FileCov:
             return hit, len(self.lines)
         return self.fallback.get("LH", 0), self.fallback.get("LF", 0)
 
+    @property
+    def native(self) -> bool:
+        """C or C++: all but JavaScript and Java, because headers can have any name."""
+        return self.origin != "jacoco" and not JAVASCRIPT.search(self.path)
+
     def function_counts(self) -> tuple:
         if self.functions:
-            if self.origin != "jacoco" and NATIVE_SOURCE.search(self.path):
+            if self.native:
                 # llvm lists template instantiations, and a static inline
                 # function per translation unit, all at one start line.
                 spans: dict = {}
@@ -123,7 +128,6 @@ class FileCov:
         return self.fallback.get("FNH", 0), self.fallback.get("FNF", 0)
 
 
-NATIVE_SOURCE = re.compile(r"\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|h\+\+|inc|inl|ipp|tcc|txx|def|m|mm)$", re.I)
 JAVASCRIPT = re.compile(r"\.[cm]?[jt]sx?$", re.I)
 
 
@@ -499,7 +503,7 @@ def _same_build(a: FileCov, b: FileCov) -> bool:
     to start at the same line. Others don't count, because llvm-cov can list
     a function at another line until it runs. So an edit goes unnoticed if no
     function that both ran starts below it."""
-    if a.origin == "jacoco" or JAVASCRIPT.search(a.path):
+    if not a.native:
         return _same_code(a, b)
     for name in a.functions.keys() & b.functions.keys():
         (start_a, _, hits_a), (start_b, _, hits_b) = a.functions[name], b.functions[name]
@@ -1076,7 +1080,7 @@ def cmd_gaps(args) -> int:
               "found; the gaps below are lines only.")
         print()
     for display, cov in files.items():
-        if cov.origin != "jacoco" and NATIVE_SOURCE.search(display):
+        if cov.native:
             text = _source_lines(_find_source(display, args.source_root, args.root), cache)
             _drop_outside_functions(cov, _function_ranges(cov), text)
     _print_blocked(files, args.source_root, args.root, args.top, cache)

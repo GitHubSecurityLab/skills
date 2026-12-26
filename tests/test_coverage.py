@@ -60,6 +60,13 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(parse.function_counts(), (2, 2))
         self.assertEqual(parse.functions["parse_body"][0], 15)
 
+    def test_instances_of_a_template_count_as_one_function(self):
+        for path in ("src/vec.hpp", "src/vec.tpp", "include/vec"):
+            vec = cov.FileCov(path)
+            vec.add_function("_Z3sumIhEiPKT_i", 5, None, 1)
+            vec.add_function("_Z3sumIaEiPKT_i", 5, None, 0)
+            self.assertEqual(vec.function_counts(), (1, 1), path)
+
     def test_istanbul_unevaluated_branches(self):
         files = cov.parse_lcov(fx("istanbul.lcov"))
         js = files["/work/js/lib/parse.js"]
@@ -635,12 +642,12 @@ class OwnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_lcov(tmp, source, [(3, "f", 2)], {1: 2, 3: 2, 4: 2, 5: 2}, {1: [0, 2], 4: [0, 2]})
             with open(path, "a") as handle:
-                handle.write("SF:%s/src/m.h\nDA:2,0\nBRDA:2,0,0,0\nBRDA:2,0,1,0\nend_of_record\n" % tmp)
+                handle.write("SF:%s/src/m.tpp\nDA:2,0\nBRDA:2,0,0,0\nBRDA:2,0,1,0\nend_of_record\n" % tmp)
             _, out, _ = run("gaps", path, "--root", tmp)
         self.assertIn("## Blocked branches (1)", out)
         self.assertIn("| src/p.c:4 | f |", out)
         self.assertNotIn("outside functions", out)
-        self.assertNotIn("m.h", out)
+        self.assertNotIn("m.tpp", out)
 
     def test_a_macro_definition_after_a_function_isnt_its_gap(self):
         # llvm's FN has no end line: state.cc's CHECK, between helper and parse_item, is in
