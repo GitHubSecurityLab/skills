@@ -50,14 +50,24 @@ unless they start with `.seclab/`:
       variants, deterministically (fixed seed).
 
    Add deliberately broken variants too (truncated, wrong magic, fields out
-   of range, deep nesting): error-handling code that still processes
-   attacker data is attack surface. Sources from outside the project (5
-   and 6) stay local and are never proposed upstream.
+   of range, nested one level too deep): error-handling code that still
+   processes attacker data is attack surface. Sources from outside the
+   project (5 and 6) stay local and are never proposed upstream.
    - If the corpus passes about 10,000 files after an import: minimize it
      before the gate (`fuzz-coverage`'s corpus.md).
    - After an import, list the files above the harness's input cap
      (`find <dir> -type f -size +<cap>c`). They slow every execution: keep
      them only if the format needs that size, and then raise the cap.
+   - For each construct that nests, such as arrays or objects: run the
+     harness once on an input nested a million levels deep (the language
+     skill's triage.md, "Reproduce"). If the parser has no depth limit, its
+     stack overflows. Normal runs miss that, because the input cap keeps
+     their inputs too short.
+     - If the harness has a size limit of its own: lift it for this run.
+     - If the run crashes: triage it like an external crash
+       (`fuzz-triage`, "Collect"), with the limit still lifted.
+     - Keep these inputs out of the corpus, where they would slow down
+       every run.
 2. **Write seeds in the harness's input layout,** so each one means what
    it says:
    - raw-bytes harnesses (a format parser taking `bytes`, `byte[]`,

@@ -317,6 +317,9 @@ input's. `crash_buckets.py` reads all of these reports.
     "<build>/fuzztest/<test_binary>" --gtest_filter=<fuzz_test> \
     --time_limit_per_input=<input_timeout_s>s --rss_limit_mb=<memory_mb> --stack_limit_kb=0
   ```
+- **For an input of your own**, such as a deeply nested one
+  (`fuzz-harness`'s seeds.md): call the property function with it in a
+  temporary `TEST`, and run that test in the `fuzztest` build.
 - **A leak has no reproducer:** FuzzTest checks for leaks only once, at
   exit, after the test has passed. So a run with no finding whose log ends
   in a LeakSanitizer report

@@ -182,10 +182,9 @@ unless they start with `.seclab/`:
    bucket. The fix counts as mechanically validated until the user
    reviews the patch (report.md, "Report checkpoint").
 9. **Clean up after the fix** (for each validated bucket):
-   - If the bucket's original input is missing from the harness's
-     persistent corpus (a merge or a sink try left it out while it
-     crashed), copy it back. It now runs code the fuzzer couldn't pass
-     before.
+   - If a merge or a sink try left the bucket's original input out of the
+     harness's persistent corpus while it crashed: copy it back. It now
+     runs code the fuzzer couldn't pass before.
    - If the bug is a leak in `leaks/<h>.supp`, remove its line.
    - If long runs are going on the unfixed build, leave them running:
      they belong to the user. Their analysis (`fuzz-campaign`) offers a
