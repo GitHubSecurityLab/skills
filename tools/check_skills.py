@@ -85,16 +85,16 @@ LANGUAGE_LINES = 150
 LONG_FILES = {
     "skills/fuzzing/fuzz-c-cpp/references/build.md": (277, "variants, recipes, coverage production builds, in-tree builds, instrumentation checks"),
     "skills/fuzzing/fuzz-c-cpp/references/aflpp.md": (269, "AFL++'s builds, checks and long runs, read only for AFL++ long runs"),
-    "skills/fuzzing/fuzz-c-cpp/references/run.md": (215, "libFuzzer and AFL++ commands for each kind of run, seed replay included"),
+    "skills/fuzzing/fuzz-c-cpp/references/run.md": (217, "libFuzzer and AFL++ commands for each kind of run, seed replay included"),
     "skills/fuzzing/fuzz-c-cpp/references/fuzztest.md": (421, "FuzzTest's whole path, coverage and triage included, read only for FuzzTest projects"),
     "skills/fuzzing/fuzz-java/references/build.md": (190, "Maven, and Gradle with one module or several"),
     "skills/fuzzing/fuzz-java/references/harness.md": (247, "parameter styles, seeds, the bug-detector table and the hook API"),
-    "skills/fuzzing/fuzz-java/references/run.md": (275, "standalone runs, seed replay and JUnit runs"),
+    "skills/fuzzing/fuzz-java/references/run.md": (276, "standalone runs, seed replay and JUnit runs"),
     "skills/fuzzing/fuzz-java/references/triage.md": (188, "reproduction, minimization, the typed-input decoder"),
     "skills/fuzzing/fuzz-java/references/coverage.md": (174, "JaCoCo setup, replay, export and combining"),
     "skills/fuzzing/fuzz-js/references/harness.md": (225, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
     "skills/fuzzing/fuzz-js/references/run.md": (160, "CLI develop, seed replay, long runs and corpus merges"),
-    "skills/fuzzing/fuzz-js/references/jest.md": (420, "the whole Jest path, read only when the Jest probe passes"),
+    "skills/fuzzing/fuzz-js/references/jest.md": (421, "the whole Jest path, read only when the Jest probe passes"),
 }
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")

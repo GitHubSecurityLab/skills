@@ -107,7 +107,6 @@ CLI targets write only where their arguments say. Jest fuzz tests:
   their trigger value (`jaz_zer`). Every other input reaches the real
   `child_process`, `fs` or network call. A fuzzed `execSync` runs random
   shell commands (`fuzz-harness`'s input-and-side-effects.md).
-- **The run stops at the first finding.**
 - Use `--sync` for synchronous targets, the common case, and never for
   async code (`run.md`).
 - Committing a crash file into a directory the project's tests replay:

@@ -75,8 +75,8 @@ What the steps in this file read. Paths are relative to `.seclab/fuzz/`
 unless they start with `.seclab/`:
 - Findings of each run: `runs/<id>/artifacts/copy-<i>/` (libFuzzer
   `crash-*`, `timeout-*`, `oom-*`, `leak-*`; Jest `finding`), AFL++
-  `runs/<id>/out/<instance>/crashes/` and `hangs/`. `launcher.py status
-  <id>` lists the new ones.
+  `runs/<id>/out/<instance>/crashes/` and `hangs/`. When a run ends, the
+  launcher lists the new ones.
 - `crashes/*.md`: the known buckets. `targets/<id>.md`: Harness, notes on
   fuzzing-only patches. `.seclab/threat-model.md`: the threat model.
 - Standalone use: without a threat model, invoke `security-threat-model` in
@@ -352,8 +352,12 @@ decide which bugs block; the first one that applies wins:
 
 1. **A crash on the seeds or in the gate is blocking,** even if the engine
    would skip it while fuzzing.
-2. **A bug found while fuzzing is blocking** when it ends two fuzzing
-   rounds, or two long-run copies, of the same harness early.
+2. **A bug found while fuzzing is blocking** in two cases, each within
+   one harness:
+   - **Rounds:** in two of them, no fuzzer copy ran the full time, and
+     this bug ended at least one copy in each.
+   - **Long runs:** it ended two copies early.
+
    Reproduction attempts don't count, and neither does an engine leak
    (step 3), which isn't a target bug.
 3. **A bug the engine skips while fuzzing isn't blocking:** AFL++ and

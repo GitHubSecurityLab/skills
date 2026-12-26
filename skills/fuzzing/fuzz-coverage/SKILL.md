@@ -106,19 +106,21 @@ before the steps that need it:
 A missing sink list needs nothing supplied: step 7 then skips `sites` and
 only reads the gaps' code.
 
-1. **Run a round.** Each round is one develop run, as `fuzz-harness`'s
-   runs.md describes, with the command and environment from the language
-   skill's run.md. It resumes from the harness's corpus.
-   - Before the round, check that the harness has a current pass
+1. **Run a round.** A round is one develop run that resumes from the
+   harness's corpus. Start it as `fuzz-harness`'s runs.md says, with the
+   command and environment from the language skill's run.md.
+   - **Before it:** check that the harness has a current pass
      (`fuzz-harness`'s gate.md, "Reusing a gate result").
-   - It lasts the next value of the `round_minutes` schedule (1, 2, 4, 8
-     minutes by default). Rounds are short; the hours go into long
-     runs.
-   - Its id is `r<round>-<h>`, where `<h>` is the harness id and `<round>`
+   - **Copies:** a round runs one or more fuzzer processes at once, called
+     copies. How many: `fuzz-harness`'s runs.md, "Develop runs".
+   - **Length:** the next value of the `round_minutes` schedule. The
+     default is 1, 2 and 4 minutes with at least four copies, and 1, 2, 4
+     and 8 with fewer. Rounds are short; the hours go into long runs.
+   - **Id:** `r<round>-<h>`, where `<h>` is the harness id and `<round>`
      is the number its snapshot gets (step 2).
-   - If it found crashes: first take its snapshot (step 2) and add its row
-     (step 3). Then hand the findings to `fuzz-triage`. For a blocking bug,
-     follow `fuzz-triage`, "Blocking bugs".
+   - **If it found crashes:** first take its snapshot (step 2) and add its
+     row (step 3). Then hand the findings to `fuzz-triage`. For a blocking
+     bug, follow `fuzz-triage`, "Blocking bugs".
 2. **Snapshot.** Replay the corpus in the coverage build and export lcov
    to `coverage/<h>/r<round>.lcov`, with the commands in the language
    skill's coverage.md. Every replay of a harness's corpus takes the next
@@ -137,7 +139,12 @@ only reads the gaps' code.
      that the previous one has. It says so, and this snapshot is the new
      baseline.
 
-   Add a row to Coverage rounds, with the run's executions.
+   Add a row to Coverage rounds:
+   - **Copies at full time:** how many copies ran until the end, such as
+     5 of 6. A crash ends a copy early.
+   - **Executions:** those of all copies together.
+   - **Speed per copy:** the average executions per second of the copies
+     that ran the full time.
 4. **Another round?** Diagnosis (steps 5–8) starts when the rounds end, not
    earlier: until then, the fuzzer may still reach the gaps by itself.
 
@@ -147,16 +154,18 @@ only reads the gaps' code.
 
    | The round doesn't count if | Rerun it |
    |---|---|
-   | a crash ended it early | after triage |
+   | crashes ended every copy early | after triage |
    | `summary` couldn't compare it (step 3) | right away |
    | it was too slow | right away, once; if the rerun is slow too, it counts |
 
-   Too slow means less than half the speed of the harness's last gate or
-   counted round, whichever came later. Skip gate rows without a speed and
-   upstreaming rows (`fuzz-harness`'s gate.md, "Record"). Usually, a busy
-   host or a slow input held the round back. If the rerun is slow too, the
-   harness itself got slower: find the cause (`fuzz-harness`'s gate.md,
-   "Fast enough").
+   To check whether it was too slow, take the last round that counted and
+   had the same number of copies at full time. Less than half its speed per
+   copy is too slow.
+   - If there's no such round: skip this check. Don't take the gate's speed
+     instead: it runs one copy, and copies slow each other down.
+   - If the rerun is slow too: the harness itself got slower. Find the
+     cause (`fuzz-harness`'s gate.md, "Fast enough"). Otherwise, a busy
+     host or a slow input held the round back.
 
    **Then: what next?** After a round that counts, take the first row that
    fits:
@@ -169,9 +178,9 @@ only reads the gaps' code.
    | The schedule is used up, and this round gained less than 1% | diagnose |
    | The schedule is used up, and this round gained 1% or more | run an extra round of the same length |
 
-   - **Nothing new:** both rounds covered no new scope branches and found
-     no crash, with at least 100,000 executions together. Look only at
-     rounds since the last action, and skip those that don't count.
+   - **Nothing new:** both rounds covered no new scope branches, with at
+     least 100,000 executions together. Look only at rounds since the last
+     action, and skip those that don't count.
    - **Gain:** the new scope branches, as a share of those covered before
      the round. 18 new ones on 1,410 are 1.3%. The points in `summary` are
      smaller, because they're a share of all branches.

@@ -149,12 +149,12 @@ Docs: `doc/quickstart-cmake.md`, `doc/quickstart-bazel.md`.
 
 ## Run
 
-A develop run. `L`, `F`, `H` and the environment are as in `run.md`;
-`<fuzz_test>` is `<Suite.Test>`:
+A develop run. `L`, `F`, `H`, `<copies>` and the environment are as in
+`run.md`; `<fuzz_test>` is `<Suite.Test>`:
 
 <!-- ci: fuzztest-develop -->
 ```sh
-$L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
+$L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus "$F/corpus/$H" \
   --env FUZZTEST_TESTSUITE_IN_DIR="$F/corpus/$H" --env FUZZTEST_TESTSUITE_OUT_DIR="$F/corpus/$H" \
   --env FUZZTEST_REPRODUCERS_OUT_DIR="{run}/artifacts/copy-{copy}" \
   --env ASAN_OPTIONS="$ASAN_OPTIONS" --env UBSAN_OPTIONS="$UBSAN_OPTIONS" --env PATH="$RUN_PATH" -- \
@@ -178,8 +178,8 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
 - `--list_fuzz_tests` lists the fuzz tests. Status lines look like
   `[*] Corpus size: <n> | Edges covered: <n> | ...`. Durations are
   written `30s`, `5m`, `2h`, `inf`.
-- The run stops at the first finding; `--continue_after_crash` only works
-  with Bazel's Centipede engine.
+- Each copy stops at its first finding; `--continue_after_crash` only
+  works with Bazel's Centipede engine.
 - **Minimizing a corpus, and merging a long run's** (undocumented
   upstream; re-check after an upgrade): minimize the union of the
   persistent corpus and the long run's corpus, on the current build. The
@@ -321,14 +321,14 @@ input's. `crash_buckets.py` reads all of these reports.
   (`fuzz-harness`'s seeds.md): call the property function with it in a
   temporary `TEST`, and run that test in the `fuzztest` build.
 - **A leak has no reproducer:** FuzzTest checks for leaks only once, at
-  exit, after the test has passed. So a run with no finding whose log ends
-  in a LeakSanitizer report
-  (`ERROR: LeakSanitizer: detected memory leaks`) found a leak. It ends
-  `failed`, or `stopped` if it was stopped by hand, as a long run with no
-  duration is. To find the inputs that leak, replay the run's corpus one
-  file per process, on the fuzzing build. `<corpus>` is `$F/corpus/$H` for
-  a develop run, `$F/runs/<id>/corpus` for a long run, and the inputs'
-  directory for a sink try:
+  exit, after the test has passed. So if a copy has no finding, but its
+  log ends in a LeakSanitizer report
+  (`ERROR: LeakSanitizer: detected memory leaks`), it found a leak. Its
+  state is `failed`, or `stopped` if it was stopped by hand, as a long run
+  with no duration is. To find the inputs that leak, replay the run's
+  corpus one file per process, on the fuzzing build. `<corpus>` is
+  `$F/corpus/$H` for a develop run, `$F/runs/<id>/corpus` for a long run,
+  and the inputs' directory for a sink try:
   <!-- ci: fuzztest-leak-replay -->
   ```sh
   $L start --id leaks-$H-<n> --harness $H --timeout <timeout_s> --env ASAN_OPTIONS="$ASAN_OPTIONS" \

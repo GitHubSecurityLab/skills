@@ -123,10 +123,10 @@ finding seen by both only once.
 
 ## 4. The gate run
 
-Fuzz for `gate_seconds` (default 60) in a launcher develop run with the
-id from Prepare. Start it as runs.md next to this file says, with the
-command from the language skill's run.md. The steps below read the run's
-log and statistics.
+Fuzz for `gate_seconds` (default 60) in a launcher develop run of one
+copy, with the id from Prepare. Start it as runs.md next to this file
+says, with the command from the language skill's run.md. The steps below
+read the run's log and statistics.
 
 A gate that validates fixes (`fuzz-triage`'s fix.md, "Validate") fuzzes
 for the longer of `gate_seconds` and the first value of `round_minutes`,
@@ -152,12 +152,13 @@ handing over the findings together:
 ## 7. Fast enough
 
 Record executions per second from the gate run's final statistics. Find
-the cause before long runs if the speed is:
-- below `min_exec_per_sec` (default 100); or
-- after a corpus import or a change to the code, the build or the
-  harness, below half of this harness's most recent speed: from a gate
-  row that has one, not counting upstreaming rows ("Record"), or from a
-  round that counted.
+the cause before long runs in two cases:
+- The speed is below `min_exec_per_sec` (default 100).
+- After a corpus import, or a change to the code, the build or the
+  harness, the speed is less than half of the latest one before. If a
+  round has counted since the last gate, that's the round's speed per
+  copy. Otherwise, it's the last gate's speed. Skip gate rows without a
+  speed and upstreaming rows ("Record").
 
 Neither case is a gate failure. Look for the cause among setup per input,
 logging, large inputs (a missing or raised input cap) and slow I/O.

@@ -77,16 +77,18 @@ each of its commands adds it right after loading `env.sh`:
 
 ## Develop runs (gate, rounds)
 
-A develop run is one libFuzzer process, which writes new inputs into the
-persistent corpus. `<max_len>` is the harness's input cap (target file,
-Harness; `harness.md` next to this file). Always pass it: without it,
-libFuzzer guesses `-max_len` from the corpus. A few imported 1 MiB files
-then make every input up to 1 MiB long, and small seeds cap inputs at
-4 KiB.
+A develop run starts one or more copies of libFuzzer. They share the
+persistent corpus: each copy writes its new inputs into it, and reads what
+the others wrote.
+- `<copies>`: see `fuzz-harness`'s runs.md, "Develop runs".
+- `<max_len>` is the harness's input cap (target file, Harness;
+  `harness.md` next to this file). Always pass it. Otherwise, libFuzzer
+  guesses it from the corpus: a few imported 1 MiB files make every input
+  up to 1 MiB long, and small seeds cap inputs at 4 KiB.
 
 <!-- ci: c-develop -->
 ```sh
-$L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
+$L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus "$F/corpus/$H" \
   --env ASAN_OPTIONS="$ASAN_OPTIONS" --env UBSAN_OPTIONS="$UBSAN_OPTIONS" --env PATH="$RUN_PATH" -- \
   "$F/build/libfuzzer/<binary>" -max_total_time=<run_s> -rss_limit_mb=<memory_mb> -max_len=<max_len> \
   -timeout=<input_timeout_s> -print_final_stats=1 -artifact_prefix="{run}/artifacts/copy-{copy}/" \
@@ -96,8 +98,8 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
 - New inputs go into the first corpus directory.
 - If there are extra seed directories: they go after the first, and
   libFuzzer only reads them.
-- The run stops at the first finding (`crash-*`, `leak-*`, `timeout-*`,
-  `oom-*`). The next round resumes from the corpus.
+- Each copy stops at its first finding (`crash-*`, `leak-*`, `timeout-*`,
+  `oom-*`); the others continue. The next round resumes from the corpus.
 - Status lines read `#<n> NEW|REDUCE|pulse|DONE cov: <edges>
   ft: <features> corp: <inputs>/<bytes> exec/s: <n> rss: <mb>`. The final
   statistics (`-print_final_stats=1`) include

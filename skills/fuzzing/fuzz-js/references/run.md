@@ -45,16 +45,24 @@ below). Call the project's binary directly
 
 **Synchronous targets** (no promise returned, the common case) run with
 `--sync`, which makes them 5 to 50 times faster. The commands below have
-it. Drop it for an async target, and record in the target file (Harness)
-which kind the target is. The gate's log tells which: Jazzer.js ends an
-async-mode run of a synchronous target with "Fuzzing in synchronous mode
-seems beneficial!".
+it.
 
-**Develop runs:** one process, which writes into the persistent corpus.
+**Async targets** run without `--sync`. Each copy uses about two cores, so
+count two per copy when you size rounds and long runs (`fuzz-campaign`'s
+long-runs.md, "Cores and memory").
+
+Record in the target file (Harness) which kind the target is. The gate's
+log tells which: Jazzer.js ends an async-mode run of a synchronous target
+with "Fuzzing in synchronous mode seems beneficial!".
+
+**Develop runs** start one or more copies of Jazzer.js. They share the
+persistent corpus: each copy writes its new inputs into it, and reads what
+the others wrote. For `<copies>`, see `fuzz-harness`'s runs.md, "Develop
+runs".
 
 <!-- ci: js-cli-develop -->
 ```sh
-$L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" --env PATH="$RUN_PATH" -- \
+$L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus "$F/corpus/$H" --env PATH="$RUN_PATH" -- \
   "$P/node_modules/.bin/jazzer" "$P/<target_file>" "$F/corpus/$H" --timeout=<input_timeout_ms> --sync \
   -- -max_total_time=<run_s> -rss_limit_mb=<memory_mb> -print_final_stats=1 \
   -artifact_prefix="{run}/artifacts/copy-{copy}/" -dict="$F/dict/$H.dict"
@@ -74,9 +82,6 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" --
 **Long runs:** N copies. List the run's own corpus first and the
 persistent corpus second. Every copy writes new inputs into the run's
 corpus and re-reads them from there.
-- An async target's copy uses about two cores: count two cores per copy
-  when sizing its long runs (`fuzz-campaign`'s long-runs.md, "Cores and
-  memory").
 - Each copy stops at its first finding; the others continue. A known bug
   without a fix would stop the copies again and again: fix it first
   (`fuzz-triage`, "Blocking bugs").

@@ -63,12 +63,14 @@ JAVA_TOOL_OPTIONS`). Jazzer writes helper scripts into that scratch.
 
 ## Develop runs (gate, rounds)
 
-A develop run is one JVM, which writes new inputs into the persistent
-corpus:
+A develop run starts one or more copies of Jazzer, each in its own JVM.
+They share the persistent corpus: each copy writes its new inputs into it,
+and reads what the others wrote. For `<copies>`, see `fuzz-harness`'s
+runs.md, "Develop runs":
 
 <!-- ci: java-develop -->
 ```sh
-$L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
+$L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus "$F/corpus/$H" \
   --env PATH="$RUN_PATH" --env JAVA_HOME="$JAVA_HOME" -- \
   "$JAVA_HOME/bin/java" $JOPTS -cp "$CP" \
   com.code_intelligence.jazzer.Jazzer --target_class=<fuzz_class> --target_method=<fuzz_method> \
@@ -80,8 +82,9 @@ $L start --id r<round>-$H --harness $H --time <run_s> --corpus "$F/corpus/$H" \
   test's inputs directory under `src/test/resources`.
 - The fuzz test's inputs directory and `.cifuzz-corpus/` are read as extra
   seeds if they exist.
-- The run stops at the first finding: a `crash-*` file with exit 77, or a
-  `timeout-*` file with exit 70. The next round resumes from the corpus.
+- Each copy stops at its first finding (`crash-*` with exit status 77,
+  `timeout-*` with 70); the others continue. The next round resumes from
+  the corpus.
 - Status lines are libFuzzer's: `#<n> NEW cov: <n> ft: <n> corp: ...
   exec/s: <n>`. The final statistics give executions per second.
 - Instrumentation check (`build.md`): each target class needs a plain

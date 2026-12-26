@@ -487,8 +487,8 @@ def c_libfuzzer(ctx: Context) -> None:
     ctx.block("c-cov-replay", n=0, timeout_s=120, **common)
     ctx.block("c-cov-export", n=0, round=0, binary="fuzz_record")
 
-    # Develop round: finds the planted overflow.
-    ctx.block("c-develop", round=1, run_s=120, **common)
+    # Develop round: both copies find the planted overflow.
+    ctx.block("c-develop", round=1, copies=2, run_s=120, **common)
     ctx.expect_state("r1-record", "found-crash")
     ctx.expect("-max_len is not provided" not in ctx.log("r1-record"), "the develop run takes the harness's input cap")
     finding = ctx.findings("r1-record")[0]
@@ -558,7 +558,7 @@ def c_libfuzzer(ctx: Context) -> None:
     ctx.set(H="table")
     ctx.sh('mkdir -p "$F/corpus/$H" && printf 1234 > "$F/corpus/$H/seed" && cp "$F/dict/record.dict" "$F/dict/$H.dict"')
     for n, setting in ((1, ""), (2, limit.replace("<limit>", "256") + "\n")):
-        ctx.block("c-develop", round=n, run_s=10, add=("$L start", setting), **dict(common, binary="fuzz_table"))
+        ctx.block("c-develop", round=n, copies=1, run_s=10, add=("$L start", setting), **dict(common, binary="fuzz_table"))
     ctx.expect([os.path.basename(f)[:4] for f in ctx.findings("r1-table")] == ["oom-"], "an oversized allocation ends a round")
     ctx.expect_state("r2-table", "finished")
 
@@ -566,7 +566,7 @@ def c_libfuzzer(ctx: Context) -> None:
     build_c_toy(ctx, ("libfuzzer",), harness="fuzz_trap")
     ctx.set(H="trap")
     ctx.sh('mkdir -p "$F/corpus/$H" && printf 1234 > "$F/corpus/$H/seed" && cp "$F/dict/record.dict" "$F/dict/$H.dict"')
-    ctx.block("c-develop", round=1, run_s=10, **dict(common, binary="fuzz_trap"))
+    ctx.block("c-develop", round=1, copies=1, run_s=10, **dict(common, binary="fuzz_trap"))
     ctx.expect(ctx.findings("r1-trap") and "fuzz_trap.c" in ctx.log("r1-trap"), "a trap leaves a report and a crash file")
     ctx.set(H="record")
 
@@ -651,7 +651,7 @@ def c_libfuzzer(ctx: Context) -> None:
         ctx.F = ctx.sh('. .seclab/fuzz/env.sh && echo "$F"').stdout.strip()
         ctx.set(F=ctx.F)
         build_c_toy(ctx, ("libfuzzer",))
-        ctx.block("c-develop", round=1, run_s=60, **common)
+        ctx.block("c-develop", round=1, copies=1, run_s=60, **common)
         meta = ctx.meta("r1-record")
     finally:
         ctx.repo, ctx.F, ctx.env = saved
@@ -1007,7 +1007,7 @@ def c_shared(ctx: Context) -> None:
 
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && echo \'"REC1"\' > "$F/dict/$H.dict"')
     common = dict(binary="fuzz/record_fuzzer", memory_mb=2048, input_timeout_s=10, max_len=4096)
-    ctx.block("c-develop", round=1, run_s=120, **common)
+    ctx.block("c-develop", round=1, copies=1, run_s=120, **common)
     ctx.expect_state("r1-record", "found-crash")
     ctx.expect("INFO: Loaded 2 modules" in ctx.log("r1-record"), "the binary loads the build's instrumented library")
 
@@ -1233,7 +1233,7 @@ def java(ctx: Context) -> None:
     common = dict(fuzz_class="toy.RecordFuzzTest", fuzz_method="parse", memory_mb=512, input_timeout_s=10)
     jacoco = dict(classfiles="--classfiles record/target/classes", source_roots="--source-root record/src/main/java")
 
-    ctx.block("java-develop", round=1, run_s=120, **common)
+    ctx.block("java-develop", round=1, copies=2, run_s=120, **common)
     ctx.expect_state("r1-record", "found-crash")
     finding = ctx.findings("r1-record")[0]
     ctx.expect("r1-record" in ctx.block("java-check-run", id="r1-record").stdout, "the run check shows the run")
@@ -1252,7 +1252,7 @@ def java(ctx: Context) -> None:
     token = re.search(r"^DEDUP_TOKEN: ([0-9a-f]{16})$", ctx.log("r1-record"), re.M).group(1)
     ctx.sh('mkdir -p "$F/corpus/skip" && cp "$F/corpus/$H"/* "$F/corpus/skip/" && cp "$F/dict/$H.dict" "$F/dict/skip.dict"')
     ctx.set(H="skip")
-    ctx.block("java-develop", round=1, run_s=20, **dict(common, fuzz_method="parse --ignore=" + token))
+    ctx.block("java-develop", round=1, copies=1, run_s=20, **dict(common, fuzz_method="parse --ignore=" + token))
     ctx.expect_state("r1-skip", "finished")
     ctx.set(H="record")
 
@@ -1278,7 +1278,7 @@ def java(ctx: Context) -> None:
     # project code): the values that crash.
     ctx.set(H="typed")
     ctx.sh('mkdir -p "$F/corpus/$H" && cp record.dict "$F/dict/$H.dict"')
-    ctx.block("java-develop", round=1, run_s=60, **dict(common, fuzz_method="parseTyped"))
+    ctx.block("java-develop", round=1, copies=1, run_s=60, **dict(common, fuzz_method="parseTyped"))
     ctx.expect_state("r1-typed", "found-crash")
     ctx.block("java-decode", n=1, timeout_s=120, fuzz_class="toy.RecordFuzzTest", fuzz_method="parseTyped",
               finding=ctx.findings("r1-typed")[0])
@@ -1476,7 +1476,7 @@ def js_ts(ctx: Context) -> None:
     ctx.set(H="record-ts")
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && touch "$F/dict/$H.dict"')
     cli = dict(target_file="fuzz/record.fuzz.js", input_timeout_ms=5000, memory_mb=2048)
-    ctx.block("js-cli-develop", round=1, run_s=60, **cli)
+    ctx.block("js-cli-develop", round=1, copies=1, run_s=60, **cli)
     ctx.expect_state("r1-record-ts", "found-crash")
     ctx.expect("TypeError" in ctx.log("r1-record-ts"), "the target loads the build and finds the planted bug")
     ctx.block("js-cli-cov-replay", n=1, timeout_s=120, **cli)
@@ -1514,7 +1514,7 @@ def java_gradle(ctx: Context, task: str, module: str, fuzz_class: str, method: s
         with open(os.path.join(ctx.F, "env.sh"), "a") as handle:
             handle.write('JOPTS="$JOPTS %s"\n' % jopts)
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && echo \'"ab"\' > "$F/dict/$H.dict"')
-    ctx.block("java-develop", round=1, run_s=60, fuzz_class=fuzz_class, fuzz_method=method, input_timeout_s=10, memory_mb=512)
+    ctx.block("java-develop", round=1, copies=1, run_s=60, fuzz_class=fuzz_class, fuzz_method=method, input_timeout_s=10, memory_mb=512)
     ctx.expect_state("r1-" + module, "found-crash")
     ctx.block("java-instrumented", run_id="r1-" + module, target_classes=classes)
 
@@ -1664,7 +1664,7 @@ def js(ctx: Context) -> None:
     # Jest: the persistent corpus is the package's .cifuzz-corpus.
     ctx.sh('mkdir -p ".cifuzz-corpus/%s" && cp seeds/ok ".cifuzz-corpus/%s/"' % (corpus_dir, corpus_dir))
     ctx.sh('cp record.dict "$F/dict/$H.dict"')
-    ctx.block("jest-develop", round=1, run_s=120, corpus_dir=corpus_dir, **jest)
+    ctx.block("jest-develop", round=1, copies=2, run_s=120, corpus_dir=corpus_dir, **jest)
     ctx.expect_state("r1-record", "found-crash")
     finding = ctx.findings("r1-record")[0]
     ctx.expect(ctx.files(regression_dir) == [], "no crash file lands in the regression directory")
@@ -1710,7 +1710,7 @@ def js(ctx: Context) -> None:
     ctx.set(H="record-cli")
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && cp record.dict "$F/dict/$H.dict"')
     cli = dict(target_file="fuzz/record.js", input_timeout_ms=5000, memory_mb=2048)
-    ctx.block("js-cli-develop", round=1, run_s=120, **cli)
+    ctx.block("js-cli-develop", round=1, copies=2, run_s=120, **cli)
     ctx.expect_state("r1-record-cli", "found-crash")
     ctx.expect("synchronous mode seems beneficial" not in ctx.log("r1-record-cli"),
                "the synchronous target runs with --sync")
@@ -1953,7 +1953,7 @@ def c_fuzztest(ctx: Context) -> None:
                   memory_mb=2048 if linux else 0, input_timeout_s=10, build="$F/build")
 
     # A first round without a finding fills the flat corpus; then the planted bug.
-    ctx.block("fuzztest-develop", round=1, run_s=120, **common)
+    ctx.block("fuzztest-develop", round=1, copies=2, run_s=120, **common)
     ctx.expect_state("r1-record", "found-crash")
     ctx.expect(len(ctx.files(".seclab/fuzz/corpus/record")) >= 1, "the round wrote inputs to the flat corpus")
     if linux:  # the only system where FuzzTest checks the stack
@@ -2047,12 +2047,12 @@ def c_fuzztest(ctx: Context) -> None:
     # ASan keeps its signal handlers, so its report has the crash's address. FuzzTest still writes a reproducer.
     ctx.set(H="wild")
     ctx.sh('mkdir -p "$F/corpus/$H"')
-    ctx.block("fuzztest-develop", round=1, run_s=10, **dict(common, fuzz_test="RecordTest.WritesWild"))
+    ctx.block("fuzztest-develop", round=1, copies=1, run_s=10, **dict(common, fuzz_test="RecordTest.WritesWild"))
     ctx.expect("SEGV on unknown address 0x000041414140" in ctx.log("r1-wild") and ctx.findings("r1-wild"),
                "a wild write is reported with its address, and has a reproducer")
     ctx.set(H="overflow")
     ctx.sh('mkdir -p "$F/corpus/$H"')
-    ctx.block("fuzztest-develop", round=1, run_s=10, **dict(common, fuzz_test="RecordTest.OverflowsStack"))
+    ctx.block("fuzztest-develop", round=1, copies=1, run_s=10, **dict(common, fuzz_test="RecordTest.OverflowsStack"))
     ctx.expect("AddressSanitizer: stack-overflow" in ctx.log("r1-overflow") and ctx.findings("r1-overflow"),
                "a stack overflow is reported as one, and has a reproducer")
 
@@ -2061,7 +2061,7 @@ def c_fuzztest(ctx: Context) -> None:
     ctx.set(H="leaking")
     ctx.sh('mkdir -p "$F/corpus/$H"')
     leaks = dict(common, fuzz_test="RecordTest.LeaksMemory")
-    ctx.block("fuzztest-develop", round=1, run_s=10, **leaks)
+    ctx.block("fuzztest-develop", round=1, copies=1, run_s=10, **leaks)
     ctx.expect("LeakSanitizer: detected memory leaks" in ctx.log("r1-leaking") and not ctx.findings("r1-leaking"),
                "the run's log ends in a leak report, with no finding")
     # Symbolizing the leak report can take a while: here 20 s. The deadline, 60 s past the run's time,
@@ -2071,7 +2071,7 @@ def c_fuzztest(ctx: Context) -> None:
     with open(slow, "w") as handle:
         handle.write('#!/bin/sh\nsleep 20\nexec "%s" "$@"\n' % os.path.join(llvm_bin(), "llvm-symbolizer"))
     os.chmod(slow, 0o755)
-    ctx.block("fuzztest-develop", round=2, run_s=10, replace=(('ASAN_OPTIONS="$ASAN_OPTIONS"',
+    ctx.block("fuzztest-develop", round=2, copies=1, run_s=10, replace=(('ASAN_OPTIONS="$ASAN_OPTIONS"',
               'ASAN_OPTIONS="$ASAN_OPTIONS:external_symbolizer_path=%s"' % slow),), **leaks)
     ctx.expect_state("r2-leaking", "failed")
     ctx.expect("in CopyPrefix" in ctx.log("r2-leaking"), "the deadline lets the slowly symbolized leak report finish")

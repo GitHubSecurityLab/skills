@@ -84,7 +84,7 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
 | coverage_goal | <percent of branches in combined scope, or none> |
 | gate_seconds | 60 |
 | min_exec_per_sec | 100 |
-| round_minutes | 1, 2, 4, 8 |
+| round_minutes | 1, 2, 4 with at least four fuzzer copies; 1, 2, 4, 8 with fewer |
 | long_run_hours | 4 |
 | memory_mb | 2048 |
 | input_timeout_s | 10 |
@@ -299,7 +299,7 @@ Configuration matrix: <harness: the configurations it covers, and the bounds it 
 | Date | Harness | Result | Notes (commit, local build script hashes, failed check, core function reached by the seeds, speed, state-leak check) |
 
 ## Coverage rounds
-| Round | Harness | Duration | Executions | Scope branches | Change | Action before this round (its aim) | Kept |
+| Round | Harness | Duration | Copies at full time | Executions | Speed per copy | Scope branches | Change | Action before this round (its aim) | Kept |
 
 ## Notes
 ```

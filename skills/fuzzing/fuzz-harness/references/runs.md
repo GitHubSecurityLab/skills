@@ -75,13 +75,20 @@ Options, `spec.json`, states and exit codes:
 
 ### 2. Develop runs (the agent)
 
-One plain process each, in the foreground. Choose the flags first:
+Run them in the foreground. Choose the flags first:
 
 - **Timed runs** (`--time <s>`) fuzz; **self-ending runs** (`--timeout <s>`,
   only a kill limit) replay, merge or reproduce. For no time limit, omit
   `--time` (0 is refused).
 - **Rounds** use the harness's persistent corpus as their output corpus
   (`--corpus`), so each round starts from the previous one's inputs.
+- **Copies** (`--copies`): how many fuzzer processes run at once.
+  - A gate runs one copy.
+  - Rounds and other timed runs use one copy per free core, minus the
+    system's share: two cores if the machine has eight or more, otherwise
+    one. Leave a few GB of memory to the system, too: if the copies don't
+    fit into the rest, use fewer, but at least one. Count cores and memory
+    as `fuzz-campaign`'s long-runs.md, "Cores and memory", says.
 - **Longer than the agent can wait for one command** (Claude Code: 2
   minutes by default, at most 10), such as the 240 s round below: add
   `--detach`, then call `$L wait <id> --max 100` until it prints
@@ -92,7 +99,7 @@ One plain process each, in the foreground. Choose the flags first:
 Then start it:
 
 ```sh
-$L start --id r3-<h> --harness <h> --time 240 --corpus "$F/corpus/<h>" \
+$L start --id r3-<h> --harness <h> --copies 6 --time 240 --corpus "$F/corpus/<h>" \
   --env ASAN_OPTIONS=... -- <command>
 $L start --id cov-<h>-4 --harness <h> --timeout 1800 -- <replay command>
 ```
@@ -101,13 +108,13 @@ $L start --id cov-<h>-4 --harness <h> --timeout 1800 -- <replay command>
   (`finished`, `found-crash`, `failed`, `exited <code>`, `timed out`,
   `stopped`, `failed to start: <error>`), with the findings counted
   separately and listed by path.
-  Look at the log's tail only when needed: `tail -n 20 .seclab/fuzz/runs/<id>/copy-0/log`.
+  Look at the log's tail only when needed: `tail -n 20 .seclab/fuzz/runs/<id>/copy-<i>/log`.
 - **Exit status:** a single-copy self-ending run returns its command's
   exit status (124 if it timed out); any run, detached too, returns 127
   if a command can't be started, and its other copies are stopped.
 - **Exit status alone doesn't identify a finding:** libFuzzer exits 72 when
   stopped, Jest exits 1 for a finding and for a configuration error, and
-  merges and Jazzer `--keep_going` exit 0 after crashes. Replays in
+  merges and Jazzer with `--keep_going=0` exit 0 after crashes. Replays in
   regression mode or with file arguments may write no finding file (Jazzer
   and the Jazzer.js CLI write none for inputs given as files): read their
   logs, which show the exception.

@@ -10,9 +10,10 @@ launch commit (`fuzz-harness`'s gate.md, "Reusing a gate result").
 If a fix changes that commit, check all the results against the new one.
 
 1. **Cores and memory.** Use all the machine's cores when develop is
-   finished, and all but one or two when it continues. Subtract the cores
-   of runs already going (`$L status`), and divide the rest among the
-   harnesses handed over together.
+   finished. When it continues, leave two cores if the machine has eight
+   or more, otherwise one. Subtract the cores of runs already going
+   (`$L status`), and divide the rest among the harnesses handed over
+   together.
 
    Then cap the copies so that their memory fits in the available memory
    minus a few GB for the system. Count `memory_mb` per copy, plus about
@@ -54,6 +55,8 @@ If a fix changes that commit, check all the results against the new one.
      5 minutes. Ctrl-C or closing the terminal stops all copies
      (`stopped`), so over SSH it runs inside `tmux` or `screen`.
    - The run's cores and duration.
+   - If the launcher refuses the command because a round is using the
+     cores: run it again a few minutes later.
    - What happens at a finding:
 
      | Engine | At a finding |
