@@ -7,9 +7,9 @@ agent can act on.
 
 Commands:
   from-jacoco   convert a JaCoCo XML report to lcov (tagged as JaCoCo-derived:
-                its branch identities are invented per line, so several such
-                files are never combined; merge the .exec files instead)
-  merge         combine reports from the same build into one lcov file
+                its branch identities are invented per line)
+  merge         convert JavaScript reports to lcov and combine them; for C/C++
+                and Java, combine the profiles or .exec files instead
   summary       branch/line/function coverage, optionally limited to scope
                 files and compared with a previous snapshot of the same code;
                 without a scope, it lists only files with covered lines
@@ -123,12 +123,7 @@ class FileCov:
 
 
 NATIVE_SOURCE = re.compile(r"\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|h\+\+|inc|inl|ipp|tcc|txx|def|m|mm)$", re.I)
-NATIVE_HEADER = re.compile(r"\.(h|hh|hpp|hxx|h\+\+|inc|inl|ipp|tcc|txx|def)$", re.I)
-
-
-def _is_native_header(path: str) -> bool:
-    base = os.path.basename(path)
-    return bool(NATIVE_HEADER.search(base)) or (bool(base) and "." not in base)
+JAVASCRIPT = re.compile(r"\.[cm]?[jt]sx?$", re.I)
 
 
 def _int(text: str) -> int:
@@ -254,107 +249,19 @@ def is_jacoco(files: dict) -> bool:
     return any(cov.origin == "jacoco" for cov in files.values())
 
 
-def _code_layout(cov: FileCov) -> tuple:
-    """The same in two reports of the same code. Functions don't count: older
-    JS reports lack their ends, and list two of the same name only once."""
-    return (
-        frozenset(cov.lines),
-        frozenset(cov.branches),
-        cov.line_counts()[1],
-        cov.branch_counts()[1],
-    )
-
-
-# Clang numbers namespace-scope unnamed structs/lambdas ($_0, $_1, ...) per TU
-# across all included headers, so the same index can name different header lines
-# in two harnesses from the same build.
-TU_UNNAMED = re.compile(r"\$_\d+")
-
-
-def _header_spans(cov: FileCov) -> tuple:
-    """(exact {name: (start, end)}, bare {stripped_name: {(start, end), ...}})
-    for functions with a start line, skipping TU-sequential unnamed symbols."""
-    exact = {}
-    bare: dict = {}
-    for name, (start, end, _hits) in cov.functions.items():
-        if start is None or TU_UNNAMED.search(name):
-            continue
-        span = (start, end)
-        exact[name] = span
-        stripped = FILE_PREFIX.sub("", name, count=1)
-        bare.setdefault(stripped, set()).add(span)
-    return exact, bare
-
-
-def load_many(paths: list, root=None) -> dict:
-    """Parse and merge reports from the same build. With root, paths are
-    mapped relative to it so mixed spellings match."""
-    merged: dict = {}
-    jacoco_inputs = []
-    layouts: dict = {}
-    headers: dict = {}
-    mismatches: dict = {}
-    mapper = PathMapper(root) if root else None
-    for path in paths:
-        files = parse_istanbul(path) if path.endswith(".json") else parse_lcov(path)
-        if is_jacoco(files):
-            jacoco_inputs.append(path)
-        one: dict = {}
-        for name, cov in files.items():
-            key = mapper.display(name) if mapper else _norm(name)
-            cov.path = key
-            if key in one:
-                one[key].merge(cov)
-            else:
-                one[key] = cov
-        for key, cov in one.items():
-            if _is_native_header(key):
-                exact, bare = _header_spans(cov)
-                exact_seen, bare_seen = headers.setdefault(key, ({}, {}))
-                for fname, span in exact.items():
-                    if fname in exact_seen:
-                        if exact_seen[fname][0] != span:
-                            mismatches.setdefault(key, (exact_seen[fname][1], path))
-                    else:
-                        exact_seen[fname] = (span, path)
-                for stripped, spans in bare.items():
-                    if stripped in bare_seen:
-                        prev_spans, prev_path = bare_seen[stripped]
-                        if prev_spans.isdisjoint(spans):
-                            mismatches.setdefault(key, (prev_path, path))
-                        else:
-                            prev_spans.update(spans)
-                    else:
-                        bare_seen[stripped] = (set(spans), path)
-            else:
-                layout = _code_layout(cov)
-                if key in layouts:
-                    if layouts[key][0] != layout:
-                        mismatches.setdefault(key, (layouts[key][1], path))
-                else:
-                    layouts[key] = (layout, path)
-            if key in merged:
-                merged[key].merge(cov)
-            else:
-                merged[key] = cov
-    if len(jacoco_inputs) > 1:
-        raise UsageError(
-            "several JaCoCo-derived lcov files (%s): JaCoCo reports only counts per "
-            "line, so combining them double-counts or misses branches. Merge the "
-            ".exec files with `jacococli merge` and convert the merged report instead."
-            % ", ".join(jacoco_inputs)
-        )
-    if mismatches:
-        bad = sorted(mismatches)
-        pair = mismatches[bad[0]]
-        shown = ", ".join(bad[:5]) + (" and %d more" % (len(bad) - 5) if len(bad) > 5 else "")
-        raise UsageError(
-            "lcov files come from different builds (%d %s: %s; e.g. %s vs %s): "
-            "merging them corrupts line and branch counts. Rebuild every harness on the "
-            "current code, replay their corpora, and merge again."
-            % (len(bad), "file differs" if len(bad) == 1 else "files differ", shown, pair[0], pair[1])
-        )
-    return merged
+def load(path: str, root=None) -> dict:
+    """Read one report into {source path: FileCov}. With root, the paths are
+    relative to it, however the report spells them."""
+    files = parse_istanbul(path) if path.endswith(".json") else parse_lcov(path)
+    mapper = PathMapper(root)
+    found: dict = {}
+    for name, cov in files.items():
+        cov.path = mapper.display(name)
+        if cov.path in found:
+            found[cov.path].merge(cov)
+        else:
+            found[cov.path] = cov
+    return found
 
 
 def write_lcov(files: dict, out) -> None:
@@ -467,29 +374,20 @@ def _left_out(display: str, scope: list) -> bool:
     return any(fnmatch.fnmatchcase(display, p) or fnmatch.fnmatchcase(display, p + "/*") for p in patterns)
 
 
-def filter_scope(files: dict, mapper: PathMapper, scope: list) -> tuple:
+def filter_scope(files: dict, scope: list) -> tuple:
     """Return ({display: FileCov} in scope, [scope entries with no data])."""
-    shown = {}
-    for name, cov in files.items():
-        display = mapper.display(name)
-        if display in shown:
-            shown[display].merge(cov)
-        else:
-            copy = FileCov(display)
-            copy.merge(cov)
-            shown[display] = copy
     if not scope:
-        return shown, []
+        return files, []
     selected = {}
     unmatched = []
     for entry in scope:
         if entry.startswith("!"):
             continue
-        hits = [d for d in shown if _entry_matches(d, entry) and not _left_out(d, scope)]
+        hits = [d for d in files if _entry_matches(d, entry) and not _left_out(d, scope)]
         if not hits:
             unmatched.append(entry)
         for display in hits:
-            selected[display] = shown[display]
+            selected[display] = files[display]
     return selected, unmatched
 
 
@@ -585,17 +483,42 @@ def demangle(names: list) -> dict:
 # Commands
 
 
-def _load(args, paths: list) -> dict:
-    return load_many(paths, getattr(args, "root", None))
+def _same_code(a: FileCov, b: FileCov) -> bool:
+    """Whether two snapshots have the same lines and branches. Functions don't
+    count: older JS reports lack their ends, and list two of the same name
+    only once."""
+    return a.lines.keys() == b.lines.keys() and a.branches.keys() == b.branches.keys()
+
+
+def _require_same_code(before: dict, files: dict, report: str) -> None:
+    """Stop unless this report is of the same code as those before it."""
+    different = sorted(name for name in before.keys() & files.keys() if not _same_code(before[name], files[name]))
+    if different:
+        more = " and %d more" % (len(different) - 5) if len(different) > 5 else ""
+        raise UsageError(
+            "different code in %s%s: %s doesn't match the reports before it. Replay every harness's corpus on the "
+            "current code, and export again." % (", ".join(different[:5]), more, report)
+        )
 
 
 def cmd_merge(args) -> int:
-    files = _load(args, args.lcov)
+    merged: dict = {}
+    for report in args.reports:
+        files = load(report, args.root)
+        if files and not any(JAVASCRIPT.search(name) for name in files):
+            raise UsageError(
+                "%s isn't a JavaScript report, and only those can be merged here. For C/C++, merge the profiles and "
+                "export once (fuzz-c-cpp's coverage.md, \"Combining harnesses\"). For Java, merge the .exec files and "
+                "convert the result (fuzz-java's coverage.md, \"Combining Java coverage\")." % report
+            )
+        _require_same_code(merged, files, report)
+        for name, cov in files.items():
+            merged.setdefault(name, FileCov(name)).merge(cov)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as out:
-            write_lcov(files, out)
+            write_lcov(merged, out)
     else:
-        write_lcov(files, sys.stdout)
+        write_lcov(merged, sys.stdout)
     return 0
 
 
@@ -605,8 +528,8 @@ def cmd_project(args) -> int:
     if not entries or "." in map(_norm, entries):
         raise UsageError("project scope must list the production files and directories, not the whole repository")
     # A file record without lines isn't a measurement.
-    measured = {name: cov for name, cov in _load(args, [args.lcov]).items() if cov.lines}
-    files, missing = filter_scope(measured, PathMapper(args.root), scope)
+    measured = {name: cov for name, cov in load(args.lcov, args.root).items() if cov.lines}
+    files, missing = filter_scope(measured, scope)
     print("## Project coverage (%d files)" % len(files))
     print()
     if missing:
@@ -617,18 +540,12 @@ def cmd_project(args) -> int:
     return 0
 
 
-def _same_code(a: FileCov, b: FileCov) -> bool:
-    """Whether two snapshots have matching line, branch and function layouts."""
-    return _code_layout(a) == _code_layout(b)
-
-
 def cmd_summary(args) -> int:
-    mapper = PathMapper(args.root)
     scope = load_scope(args.scope)
-    files, unmatched = filter_scope(_load(args, args.lcov), mapper, scope)
+    files, unmatched = filter_scope(load(args.lcov, args.root), scope)
     prev_files = {}
     if args.prev:
-        prev_files, _ = filter_scope(_load(args, [args.prev]), mapper, scope)
+        prev_files, _ = filter_scope(load(args.prev, args.root), scope)
     differs = sorted(d for d in set(files) & set(prev_files) if not _same_code(files[d], prev_files[d]))
     # A file only the new snapshot has counts as reached (JS loads files lazily); one only the
     # previous snapshot has would drop its coverage from the totals.
@@ -1079,12 +996,11 @@ def _print_blocked(files: dict, source_root, root, top: int, cache: dict) -> Non
 MTIME_SLACK = 2.0
 
 
-def _stale_note(lcov_paths: list, sources: list) -> str:
-    """A note naming the sources ([(display, path)]) changed after the oldest
-    lcov file was written: the coverage's line numbers may no longer match."""
+def _stale_note(lcov: str, sources: list) -> str:
+    """A note naming the sources ([(display, path)]) changed after the lcov
+    file was written: the coverage's line numbers may no longer match."""
     try:
-        oldest = min(lcov_paths, key=os.path.getmtime)
-        written = os.path.getmtime(oldest) + MTIME_SLACK
+        written = os.path.getmtime(lcov) + MTIME_SLACK
         stale = sorted(d for d, path in sources if path and os.path.getmtime(path) > written)
     except (OSError, ValueError):
         return ""
@@ -1092,7 +1008,7 @@ def _stale_note(lcov_paths: list, sources: list) -> str:
         return ""
     more = " and %d more" % (len(stale) - 5) if len(stale) > 5 else ""
     return ("**Stale:** %s changed after %s was written: line numbers may have moved. "
-            "Replay and export on the current build." % (", ".join(stale[:5]) + more, oldest))
+            "Replay and export on the current build." % (", ".join(stale[:5]) + more, lcov))
 
 
 DEFINE = re.compile(r"^\s*#\s*define\b")
@@ -1122,9 +1038,8 @@ def _drop_outside_functions(cov: FileCov, ranges: list, text: list) -> None:
 
 
 def cmd_gaps(args) -> int:
-    mapper = PathMapper(args.root)
     scope = load_scope(args.scope)
-    files, unmatched = filter_scope(_load(args, args.lcov), mapper, scope)
+    files, unmatched = filter_scope(load(args.lcov, args.root), scope)
     cache: dict = {}
     note = _stale_note(args.lcov, [(d, _find_source(d, args.source_root, args.root)) for d in files])
     if note:
@@ -1223,7 +1138,7 @@ def _find_source(display: str, source_root, root=None) -> str:
 
 
 def cmd_show(args) -> int:
-    files = _load(args, args.lcov)
+    files = load(args.lcov, args.root)
     matches = _named_files(files, args.file)
     if not matches:
         print("error: %s is not in the coverage data" % args.file, file=sys.stderr)
@@ -1498,10 +1413,9 @@ def _report_counts(args, a_files: dict, b_files: dict, missing: list) -> int:
 
 
 def cmd_overlap(args) -> int:
-    mapper = PathMapper(args.root)
     scope = load_scope(args.scope)
-    a_files, a_missing = filter_scope(_load(args, [args.a]), mapper, scope)
-    b_files, b_missing = filter_scope(_load(args, [args.b]), mapper, scope)
+    a_files, a_missing = filter_scope(load(args.a, args.root), scope)
+    b_files, b_missing = filter_scope(load(args.b, args.root), scope)
     if args.counts:
         if is_jacoco(a_files) or is_jacoco(b_files):
             raise UsageError(
@@ -1516,7 +1430,7 @@ def cmd_overlap(args) -> int:
                 "A and B directly. Merge their .exec files with `jacococli merge`, "
                 "convert the merged report, and pass it as --union."
             )
-        u_files, _ = filter_scope(_load(args, [args.union]), mapper, scope)
+        u_files, _ = filter_scope(load(args.union, args.root), scope)
         if not is_jacoco(u_files):
             raise UsageError("--union must be the JaCoCo-derived lcov of A and B merged")
         result = _overlap_by_union(a_files, b_files, u_files)
@@ -1604,8 +1518,7 @@ def _locate(path: str, line: int, code: str) -> tuple:
 
 
 def cmd_sites(args) -> int:
-    mapper = PathMapper(args.root)
-    files, _ = filter_scope(_load(args, args.lcov), mapper, [])
+    files = load(args.lcov, args.root)
     with open(args.sites, encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(
             (row for row in handle if not row.lstrip().startswith("#")), delimiter="\t"
@@ -1781,8 +1694,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", help="output file (default: stdout)")
     p.set_defaults(func=cmd_from_jacoco)
 
-    p = sub.add_parser("merge", help="merge lcov files or Istanbul JSON reports from the same build")
-    p.add_argument("lcov", nargs="+")
+    p = sub.add_parser("merge", help="convert JavaScript reports of the same code to lcov, and combine them")
+    p.add_argument("reports", nargs="+", metavar="report", help="Istanbul JSON report or lcov file")
     p.add_argument("-o", "--output", help="output file (default: stdout)")
     p.add_argument("--root", help="repository root; written paths are made relative to it")
     p.set_defaults(func=cmd_merge)
@@ -1794,7 +1707,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_project)
 
     p = sub.add_parser("summary", help="coverage totals and per-file table")
-    p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
+    p.add_argument("lcov")
     with_root(p)
     with_scope(p)
     p.add_argument(
@@ -1805,7 +1718,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_summary)
 
     p = sub.add_parser("gaps", help="blocked branches, then functions with untaken branches, ranked")
-    p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
+    p.add_argument("lcov")
     with_root(p)
     with_scope(p)
     p.add_argument("--top", type=int, default=25, help="max rows listed per table (default 25)")
@@ -1813,7 +1726,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_gaps)
 
     p = sub.add_parser("show", help="annotated source of one file")
-    p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
+    p.add_argument("lcov")
     p.add_argument("--file", required=True, help="source file (path or unique suffix)")
     only = p.add_mutually_exclusive_group()
     only.add_argument("--function", help="limit output to one function")
@@ -1848,7 +1761,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_overlap)
 
     p = sub.add_parser("sites", help="reached / not reached per sink site")
-    p.add_argument("lcov", nargs="+", help="lcov file(s); several are merged")
+    p.add_argument("lcov")
     with_root(p)
     p.add_argument(
         "--sites",

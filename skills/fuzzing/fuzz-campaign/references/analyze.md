@@ -60,9 +60,10 @@ checkout's `.cifuzz-corpus`.
    then combine the snapshots as in `SKILL.md`, "Combined coverage".
 
    Then update each target's sink states as `fuzz-coverage`, "Check the
-   sinks", does. Base them on `sites` run on the new snapshots of the
-   target's harnesses (`sites` merges several lcov files), and on the
-   buckets phase 1 triaged. Step 6 picks what follows.
+   sinks", does. Base them on the buckets that phase 1 triaged, and on
+   `sites`. Run `sites` on the new snapshot of each of the target's
+   harnesses: a site is reached if one of them reaches it. Step 6 picks
+   what follows.
 6. **Sort each harness.** Judge its growth on every copy that meets both
    of these conditions:
    - It wasn't cut short by a finding: its state is `finished`,

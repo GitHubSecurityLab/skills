@@ -103,13 +103,13 @@ class MergeTests(unittest.TestCase):
     def test_merge_sums_and_round_trips(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "merged.lcov")
-            code, _, _ = run("merge", fx("llvm-round1.lcov"), fx("llvm-round1.lcov"), "-o", out)
+            code, _, _ = run("merge", fx("istanbul.lcov"), fx("istanbul.lcov"), "-o", out)
             self.assertEqual(code, 0)
-            merged = cov.parse_lcov(out)["/work/proj/src/parse.c"]
-            single = cov.parse_lcov(fx("llvm-round1.lcov"))["/work/proj/src/parse.c"]
+            merged = cov.parse_lcov(out)["/work/js/lib/parse.js"]
+            single = cov.parse_lcov(fx("istanbul.lcov"))["/work/js/lib/parse.js"]
             self.assertEqual(merged.lines[5], 2 * single.lines[5])
             self.assertEqual(merged.branch_counts(), single.branch_counts())
-            self.assertEqual(merged.functions["parse_body"][2], 2)
+            self.assertEqual(merged.functions["parseQuery"][2], 10)
 
     def test_merge_keeps_unevaluated_branches(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -118,100 +118,42 @@ class MergeTests(unittest.TestCase):
             with open(out) as handle:
                 self.assertIn("BRDA:13,1,0,-", handle.read())
 
-    def test_merge_rejects_different_builds_across_subcommands(self):
+    def test_merge_is_only_for_javascript(self):
         with tempfile.TemporaryDirectory() as tmp:
-            os.makedirs(os.path.join(tmp, "src"))
-            self._write(tmp, "src/parse.c", "int f(int x) {\n  return x;\n}\n")
-            a = self._write(tmp, "a.lcov", "SF:%s/src/parse.c\nFN:1,f\nFNDA:1,f\nDA:1,1\nDA:2,1\nend_of_record\n" % tmp)
-            b = self._write(tmp, "b.lcov", "SF:src/parse.c\nFN:1,f\nFNDA:1,f\nDA:1,1\nDA:2,1\nDA:3,0\nend_of_record\n")
-            sites = self._write(tmp, "sites.tsv", "id\tfile\tline\ns1\tsrc/parse.c\t2\n")
+            java = self._write(tmp, "java.lcov", "TN:jacoco-derived\nSF:src/X.java\nDA:6,1\nend_of_record\n")
+            for report in (fx("llvm-round1.lcov"), java):
+                code, _, err = run("merge", report, report)
+                self.assertEqual(code, 1, report)
+                self.assertIn("%s isn't a JavaScript report" % report, err)
+            # Istanbul's report of a run that loaded none of the instrumented files.
+            self.assertEqual(run("merge", self._write(tmp, "coverage-final.json", "{}")), (0, "", ""))
+
+    def test_merge_refuses_reports_of_different_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self._write(tmp, "a.lcov", "SF:/w/src/parse.js\nDA:1,1\nDA:2,1\nend_of_record\n")
+            b = self._write(tmp, "b.lcov", "SF:src/parse.js\nDA:1,1\nDA:2,1\nDA:3,0\nend_of_record\n")
             out = os.path.join(tmp, "merged.lcov")
-            for argv in (
-                ("merge", a, b, "--root", tmp, "-o", out),
-                ("summary", a, b, "--root", tmp),
-                ("gaps", a, b, "--root", tmp),
-                ("show", a, b, "--root", tmp, "--file", "parse.c"),
-                ("sites", a, b, "--root", tmp, "--sites", sites),
-            ):
-                code, _, err = run(*argv)
-                self.assertEqual(code, 1, argv)
-                self.assertIn("different builds (1 file differs: src/parse.c", err, argv)
+            code, _, err = run("merge", a, a, b, "--root", "/w", "-o", out)
+            self.assertEqual(code, 1)
+            self.assertIn("different code in src/parse.js: %s doesn't match" % b, err)
             self.assertFalse(os.path.exists(out))
-            # Mixed absolute and --root-relative spellings of the same build merge cleanly in merge and show.
-            same_b = self._write(tmp, "same_b.lcov", "SF:src/parse.c\nFN:1,f\nFNDA:2,f\nDA:1,2\nDA:2,2\nend_of_record\n")
-            code, _, err = run("merge", a, same_b, "--root", tmp, "-o", out)
-            self.assertEqual(code, 0, err)
-            self.assertEqual(cov.parse_lcov(out)["src/parse.c"].lines, {1: 3, 2: 3})
-            code, shown, err = run("show", a, same_b, "--root", tmp, "--file", "parse.c")
-            self.assertEqual(code, 0, err)
-            self.assertIn("3 |   return x;", shown)
 
     def test_merge_truncates_many_mismatched_files_deterministically(self):
         with tempfile.TemporaryDirectory() as tmp:
-            a = self._write(tmp, "a.lcov", "".join("SF:src/f%d.c\nDA:1,1\nend_of_record\n" % i for i in range(6)))
-            b = self._write(tmp, "b.lcov", "".join("SF:src/f%d.c\nDA:1,1\nDA:2,0\nend_of_record\n" % i for i in range(6)))
+            a = self._write(tmp, "a.lcov", "".join("SF:src/f%d.js\nDA:1,1\nend_of_record\n" % i for i in range(6)))
+            b = self._write(tmp, "b.lcov", "".join("SF:src/f%d.js\nDA:1,1\nDA:2,0\nend_of_record\n" % i for i in range(6)))
             code, _, err = run("merge", a, b)
             self.assertEqual(code, 1)
-            self.assertIn("6 files differ: src/f0.c, src/f1.c, src/f2.c, src/f3.c, src/f4.c and 1 more", err)
-            self.assertIn("e.g. %s vs %s" % (a, b), err)
+            self.assertIn("in src/f0.js, src/f1.js, src/f2.js, src/f3.js, src/f4.js and 1 more: %s doesn't" % b, err)
 
-    def test_merge_allows_same_build_header_differences(self):
+    def test_merge_folds_the_spellings_of_a_path(self):
+        text = "SF:/w/src/a.js\nDA:1,1\nDA:2,0\nend_of_record\nSF:/w/src/./a.js\nDA:2,3\nend_of_record\n"
         with tempfile.TemporaryDirectory() as tmp:
-            a = self._write(
-                tmp, "a.lcov",
-                "SF:src/visit.h\nFN:8,h1.c:visit\nFNDA:2,h1.c:visit\nFNDA:1,only_fnda\nDA:8,2\nend_of_record\n"
-                "SF:src/Util.HPP\nFN:10,f1\nFNDA:1,f1\nFN:30,f2\nFNDA:1,f2\nDA:10,1\nDA:30,1\nBRDA:30,0,0,1\nend_of_record\n"
-                "SF:/inc/vector\nFN:5,push\nFNDA:1,push\nDA:5,1\nDA:6,1\nend_of_record\n"
-                "SF:include/hdr.hpp\nFN:10,h1.cpp:_ZNK3$_1clEi\nFNDA:1,h1.cpp:_ZNK3$_1clEi\n"
-                "FN:11,h1.cpp:_ZNK3$_2clEi\nFNDA:1,h1.cpp:_ZNK3$_2clEi\nDA:10,1\nDA:11,1\nend_of_record\n",
-            )
-            b = self._write(
-                tmp, "b.lcov",
-                "SF:src/visit.h\nFN:8,h2.c:visit\nFNDA:3,h2.c:visit\nDA:8,3\nDA:9,1\nend_of_record\n"
-                "SF:src/Util.HPP\nFN:10,f1\nFNDA:2,f1\nDA:10,2\nend_of_record\n"
-                "SF:/inc/vector\nFN:5,push\nFNDA:4,push\nDA:5,4\nend_of_record\n"
-                "SF:include/hdr.hpp\nFN:10,h2.cpp:_ZNK3$_0clEi\nFNDA:2,h2.cpp:_ZNK3$_0clEi\n"
-                "FN:11,h2.cpp:_ZNK3$_1clEi\nFNDA:3,h2.cpp:_ZNK3$_1clEi\nDA:10,2\nDA:11,3\nend_of_record\n",
-            )
-            out = os.path.join(tmp, "merged.lcov")
-            code, _, err = run("merge", a, b, "-o", out)
+            twice, out = self._write(tmp, "twice.lcov", text), os.path.join(tmp, "merged.lcov")
+            relative = self._write(tmp, "relative.lcov", "SF:src/a.js\nDA:1,1\nDA:2,3\nend_of_record\n")
+            code, _, err = run("merge", twice, relative, "--root", "/w", "-o", out)
             self.assertEqual(code, 0, err)
-            merged = cov.parse_lcov(out)
-            self.assertEqual(merged["src/visit.h"].lines, {8: 5, 9: 1})
-            self.assertEqual(merged["src/Util.HPP"].lines, {10: 3, 30: 1})
-            self.assertEqual(merged["/inc/vector"].lines, {5: 5, 6: 1})
-            self.assertEqual(merged["include/hdr.hpp"].lines, {10: 3, 11: 4})
-
-    def test_merge_rejects_shifted_header_functions(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            # Exact shared function shifted.
-            a = self._write(tmp, "a.lcov", "SF:src/h.h\nFN:10,helper\nFNDA:1,helper\nDA:10,1\nend_of_record\n")
-            b = self._write(tmp, "b.lcov", "SF:src/h.h\nFN:12,helper\nFNDA:1,helper\nDA:12,1\nend_of_record\n")
-            code, _, err = run("merge", a, b)
-            self.assertEqual(code, 1)
-            self.assertIn("src/h.h", err)
-            # TU-prefixed static function shifted (including .c++: TU prefix).
-            s1 = self._write(tmp, "s1.lcov", "SF:src/v.h\nFN:8,a.c++:visit\nFNDA:1,a.c++:visit\nDA:8,1\nend_of_record\n")
-            s2 = self._write(tmp, "s2.lcov", "SF:src/v.h\nFN:11,b.c++:visit\nFNDA:1,b.c++:visit\nDA:11,1\nend_of_record\n")
-            code, _, err = run("merge", s1, s2)
-            self.assertEqual(code, 1)
-            self.assertIn("src/v.h", err)
-            # Non-transitive 3-input header mismatch: input 1 lacks f2, inputs 2 and 3 disagree on f2.
-            c1 = self._write(tmp, "c1.lcov", "SF:src/t.hpp\nFN:5,f1\nFNDA:1,f1\nDA:5,1\nend_of_record\n")
-            c2 = self._write(tmp, "c2.lcov", "SF:src/t.hpp\nFN:20,f2\nFNDA:1,f2\nDA:20,1\nend_of_record\n")
-            c3 = self._write(tmp, "c3.lcov", "SF:src/t.hpp\nFN:25,f2\nFNDA:1,f2\nDA:25,1\nend_of_record\n")
-            code, _, err = run("merge", c1, c2, c3)
-            self.assertEqual(code, 1)
-            self.assertIn("src/t.hpp", err)
-            self.assertIn("e.g. %s vs %s" % (c2, c3), err)
-
-    def test_merge_folds_within_file_before_cross_file_check(self):
-        text = "SF:/w/src/a.c\nDA:1,1\nDA:2,0\nend_of_record\nSF:/w/src/./a.c\nDA:2,3\nend_of_record\n"
-        with tempfile.TemporaryDirectory() as tmp:
-            path, out = self._write(tmp, "twice.lcov", text), os.path.join(tmp, "merged.lcov")
-            code, _, err = run("merge", path, path, "--root", "/w", "-o", out)
-            self.assertEqual(code, 0, err)
-            self.assertEqual(cov.parse_lcov(out)["src/a.c"].lines, {1: 2, 2: 6})
+            self.assertEqual(cov.parse_lcov(out)["src/a.js"].lines, {1: 2, 2: 6})
 
     def test_merge_with_a_root_behind_a_symlink(self):
         # Reports have real paths, but on macOS, /tmp and $TMPDIR are symlinks.
@@ -219,10 +161,10 @@ class MergeTests(unittest.TestCase):
             repo, link = os.path.join(os.path.realpath(tmp), "repo"), os.path.join(tmp, "link")
             os.mkdir(repo)
             os.symlink(repo, link)
-            path = self._write(tmp, "r.lcov", "SF:%s/src/a.c\nDA:1,1\nend_of_record\n" % repo)
+            path = self._write(tmp, "r.lcov", "SF:%s/src/a.js\nDA:1,1\nend_of_record\n" % repo)
             code, out, err = run("merge", path, "--root", link)
         self.assertEqual(code, 0, err)
-        self.assertIn("SF:src/a.c\n", out)
+        self.assertIn("SF:src/a.js\n", out)
 
     def test_merge_reads_istanbul_reports(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -252,19 +194,6 @@ class MergeTests(unittest.TestCase):
             merged = cov.parse_lcov(out)["src/records.js"]
         self.assertEqual(merged.functions["load"], [26, None, 3])
         self.assertEqual(sorted({line for line, _, _ in merged.branches}), [14, 22, 31, 38])
-
-    def test_merge_handles_three_fallback_only_files(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            same = "SF:src/y.c\nBRF:10\nBRH:4\nLF:20\nLH:5\nend_of_record\n"
-            p1 = self._write(tmp, "p1.lcov", same)
-            p2 = self._write(tmp, "p2.lcov", same)
-            p3 = self._write(tmp, "p3.lcov", same)
-            code, _, err = run("merge", p1, p2, p3)
-            self.assertEqual(code, 0, err)
-            diff = self._write(tmp, "diff.lcov", "SF:src/y.c\nBRF:10\nBRH:4\nLF:22\nLH:5\nend_of_record\n")
-            code, _, err = run("merge", p1, diff)
-            self.assertEqual(code, 1)
-            self.assertIn("src/y.c", err)
 
 
 class SummaryTests(unittest.TestCase):
@@ -1194,48 +1123,14 @@ class JacocoTests(unittest.TestCase):
                          % (1 if covered else 0, branches))
         return path
 
-    def test_jacoco_tag_survives_parse_and_merge(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            out = os.path.join(tmp, "m.lcov")
-            code, _, _ = run("merge", self._jacoco(tmp, "a.lcov", 1), fx("llvm-round1.lcov"), "-o", out)
-            self.assertEqual(code, 0)
-            files = cov.parse_lcov(out)
-            self.assertEqual(files["src/X.java"].origin, "jacoco")
-            self.assertEqual(files["/work/proj/src/parse.c"].origin, "")
-
     def test_jacoco_tag_stays_with_its_record(self):
+        # A TN: line applies to the record that follows it.
         with tempfile.TemporaryDirectory() as tmp:
-            native = os.path.join(tmp, "n.lcov")
-            with open(native, "w") as handle:
-                handle.write("SF:z/native.c\nDA:1,1\nend_of_record\n")
-            out = os.path.join(tmp, "m.lcov")
-            run("merge", self._jacoco(tmp, "a.lcov", 1), native, "-o", out)
-            files = cov.parse_lcov(out)
-            self.assertEqual((files["src/X.java"].origin, files["z/native.c"].origin), ("jacoco", ""))
-            # A TN: line applies to the record that follows it.
-            with open(out, "w") as handle:
+            path = os.path.join(tmp, "m.lcov")
+            with open(path, "w") as handle:
                 handle.write("TN:jacoco-derived\nSF:a/X.java\nDA:1,1\nend_of_record\nSF:z/native.c\nDA:1,1\nend_of_record\n")
-            self.assertEqual(cov.parse_lcov(out)["z/native.c"].origin, "")
-
-    def test_refuses_to_combine_jacoco_derived_files(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            a, b = self._jacoco(tmp, "a.lcov", 1), self._jacoco(tmp, "b.lcov", 1)
-            for argv in (("merge", a, b), ("summary", a, b), ("gaps", a, b)):
-                code, _, err = run(*argv)
-                self.assertEqual(code, 1, argv)
-                self.assertIn("jacococli merge", err)
-            # JaCoCo error takes precedence even when files also differ in layout or mix with mismatched native files.
-            c = os.path.join(tmp, "c.lcov")
-            with open(c, "w") as handle:
-                handle.write("TN:jacoco-derived\nSF:src/X.java\nDA:6,1\nDA:7,0\nend_of_record\n"
-                             "SF:src/n.c\nDA:1,1\nend_of_record\n")
-            d = os.path.join(tmp, "d.lcov")
-            with open(d, "w") as handle:
-                handle.write("TN:jacoco-derived\nSF:src/X.java\nDA:6,1\nend_of_record\n"
-                             "SF:src/n.c\nDA:1,1\nDA:2,0\nend_of_record\n")
-            code, _, err = run("merge", c, d)
-            self.assertEqual(code, 1)
-            self.assertIn("jacococli merge", err)
+            files = cov.parse_lcov(path)
+        self.assertEqual((files["a/X.java"].origin, files["z/native.c"].origin), ("jacoco", ""))
 
     def test_overlap_needs_union_for_jacoco(self):
         with tempfile.TemporaryDirectory() as tmp:
