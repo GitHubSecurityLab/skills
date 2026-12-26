@@ -5,11 +5,16 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "17 6 * * 1" # weekly, for links and agent releases that broke without a change here
+    - cron: "17 6 * * 1" # weekly, for links and releases (agents, engines) that broke without a change here
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  # The skills install an engine's latest release, so the weekly run tests that one. All other runs take the
+  # version that the toy pins (tools/run_doc_blocks.py).
+  DOCBLOCKS_LATEST: ${{ github.event_name == 'schedule' && '1' || '' }}
 
 jobs:
   scripts:
@@ -117,7 +122,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # End-to-end: the skills' marked engine commands, run on toy projects with
-  # planted bugs (tools/run_doc_blocks.py). Not on the weekly schedule.
+  # planted bugs (tools/run_doc_blocks.py). The weekly run leaves out the jobs that test no engine's release.
   e2e-c-libfuzzer:
     name: E2E C/C++ libFuzzer (${{ matrix.os }})
     if: github.event_name != 'schedule'
@@ -196,7 +201,6 @@ jobs:
 
   e2e-java:
     name: E2E Java (JDK ${{ matrix.java }}, ${{ matrix.os }})
-    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -238,7 +242,6 @@ jobs:
 
   e2e-js:
     name: E2E Jazzer.js (${{ matrix.os }})
-    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:

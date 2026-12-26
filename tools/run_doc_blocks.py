@@ -27,6 +27,10 @@ A scenario runs in a new temporary directory, or in
 $DOCBLOCKS_WORKDIR/<scenario> when that variable is set (emptied first).
 CI sets it so that build paths are the same on every run and ccache hits:
 coverage builds put the compiler's working directory into ccache's key.
+
+With $DOCBLOCKS_LATEST set, a scenario uses its engine's latest release, as
+the skills do, instead of the version that its toy pins. CI's weekly run
+sets it.
 """
 
 import argparse
@@ -42,6 +46,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS = os.path.join(ROOT, "skills")
@@ -174,6 +179,36 @@ class UsedBlocks(dict):
         return super().__getitem__(name)
 
 
+def latest() -> bool:
+    """Whether to test the engines' latest releases instead of the versions that the toys pin."""
+    return bool(os.environ.get("DOCBLOCKS_LATEST"))
+
+
+def latest_jazzer() -> str:
+    """Jazzer's latest release on Maven Central. GitHub lists a release only later, or never."""
+    url = "https://repo1.maven.org/maven2/com/code-intelligence/jazzer-junit/maven-metadata.xml"
+    with urllib.request.urlopen(url) as page:
+        return re.search("<release>(.*)</release>", page.read().decode()).group(1)
+
+
+# Where the toys pin an engine: the file, the text before the version, and the latest release.
+PINS = (
+    ("package.json", r'"@jazzer\.js/[a-z-]+": "', lambda: "latest"),
+    ("pom.xml", r"<jazzer\.version>", latest_jazzer),
+    ("build.gradle", r"jazzer-junit:", latest_jazzer),
+)
+
+
+def take_latest_releases(toy: str) -> None:
+    """Replace the engine versions that a copy of a toy pins."""
+    for name, before, release in PINS:
+        for path in glob.glob(os.path.join(toy, "**", name), recursive=True):
+            with open(path) as handle:
+                text = handle.read()
+            with open(path, "w") as handle:
+                handle.write(re.sub("(%s)[\\w.]+" % before, lambda match: match.group(1) + release(), text))
+
+
 class Context:
     def __init__(self, blocks: dict, scenario: Scenario, work: str, verbose: bool) -> None:
         self.blocks = UsedBlocks(blocks)
@@ -185,6 +220,8 @@ class Context:
         self.prelude = []
         self.verbose = verbose
         shutil.copytree(os.path.join(TOYS, scenario.toy), self.repo)
+        if latest():
+            take_latest_releases(self.repo)
         self.sh("git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm toy")
         self.sh('python3 "%s" --branch current --notice-shown > /dev/null' % os.path.join(SCRIPTS, "init.py"))
         for sub in ("corpus", "dict", "coverage", "crashes", "runs"):
@@ -1700,11 +1737,12 @@ def js(ctx: Context) -> None:
     cwds = set(ctx.sh('grep -ho "cwd: .*" "$F"/runs/cov-*/copy-0/log "$F"/runs/reach-*/copy-0/log').stdout.splitlines())
     ctx.expect(cwds and all("/.seclab/fuzz/runs/" in cwd for cwd in cwds), "the fuzzed code runs in scratch (%s)" % ", ".join(cwds))
     ctx.sh("rm babel.config.js && git checkout -q src/record.fuzz.js")
-    ctx.sh('PATH="%s:$PATH" npm install --no-save --no-audit --no-fund --loglevel=error jest@30.5.2' % node_bin())
-    ctx.block("jest-probe", n=2, ok=(1,))
-    ctx.expect_state("jest-probe-2", "exited 1")
-    ctx.expect("_buildTransformResult" in ctx.log("jest-probe-2"), "the probe fails on Jest 30.5 with the runner's known error")
-    ctx.expect(not os.path.exists(os.path.join(ctx.F, "jest-probe")), "the failed probe removes its directory too")
+    if not latest():  # a later release may support this Jest
+        ctx.sh('PATH="%s:$PATH" npm install --no-save --no-audit --no-fund --loglevel=error jest@30.5.2' % node_bin())
+        ctx.block("jest-probe", n=2, ok=(1,))
+        ctx.expect_state("jest-probe-2", "exited 1")
+        ctx.expect("_buildTransformResult" in ctx.log("jest-probe-2"), "the probe fails on Jest 30.5 with the runner's known error")
+        ctx.expect(not os.path.exists(os.path.join(ctx.F, "jest-probe")), "the failed probe removes its directory too")
 
     # CLI target.
     ctx.set(H="record-cli")

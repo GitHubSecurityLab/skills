@@ -2,13 +2,17 @@
 
 The scenarios themselves run in CI's end-to-end jobs."""
 
+import glob
 import importlib.util
+import io
 import os
 import re
+import shutil
 import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "tools", "run_doc_blocks.py")
@@ -162,6 +166,22 @@ class ScenarioRunTests(unittest.TestCase):
         self.register("ci-unused", ["c-ub", "c-env"], lambda ctx: ctx.env_block("c-ub"))
         with self.assertRaisesRegex(rdb.DocError, "lists blocks it didn't run: c-env"):
             rdb.run_scenario("ci-unused", keep=False, verbose=False)
+
+
+class LatestReleaseTests(unittest.TestCase):
+    def test_every_engine_version_that_a_toy_pins_is_replaced(self):
+        # A version that stays would make the weekly run test an old release, unnoticed.
+        central = lambda url: io.BytesIO(b"<latest>99.1-beta</latest>\n<release>99.0</release>")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("urllib.request.urlopen", central):
+            shutil.copytree(rdb.TOYS, os.path.join(tmp, "toys"))
+            rdb.take_latest_releases(tmp)
+            versions = []
+            for name in ("package.json", "pom.xml", "build.gradle"):
+                for path in glob.glob(os.path.join(tmp, "**", name), recursive=True):
+                    with open(path) as handle:
+                        versions += [line.strip() for line in handle if "jazzer" in line and re.search(r"latest|\d\.\d", line)]
+        self.assertGreater(len(versions), 5)
+        self.assertEqual([line for line in versions if "latest" not in line and "99.0" not in line], [])
 
 
 class RepositoryTests(unittest.TestCase):
