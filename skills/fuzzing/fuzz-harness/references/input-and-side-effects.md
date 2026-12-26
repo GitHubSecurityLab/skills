@@ -73,9 +73,9 @@ local, and clean up after each input.
 - Every location the harness configures (output, cache, log, database,
   temp directories) points into scratch, never to a path taken from input.
 - External services (databases, HTTP backends) become in-process fakes or a
-  service on localhost. A fake keeps the oracle: an in-memory H2 or SQLite
-  that parses the query, not a stub that accepts anything and hides the
-  SQL injection.
+  service on localhost. A fake must keep the oracle: to find SQL injection,
+  use a database that parses the query, such as in-memory H2 for Java, not
+  a stub that accepts anything.
 - Java and JS: keep the engines' network detectors on (SSRF). Allow only
   the localhost services the harness needs.
 - Clean up what the input created in scratch after each input; leftover
