@@ -90,13 +90,15 @@ sections by name.
    - README, docs, `SECURITY.md`, and examples: what the project is, who
      calls it, with what data. Read the cheapest first, and stop when you
      can describe the deployment; it decides which inputs are untrusted.
-   - Past advisories and CVEs: `gh api repos/OWNER/REPO/security-advisories`,
-     the project's OSV entries
-     (`curl -s -d '{"package":{"name":"<pkg>","ecosystem":"<ecosystem>"}}' https://api.osv.dev/v1/query`;
-     C/C++ without a package ecosystem: `"name":"<repository URL>","ecosystem":"GIT"`),
-     and security fixes in history: `git log --oneline -i -E --grep='cve|overflow|oob|out of bounds|use.after|double.free|leak|injection|traversal|security|crash|fuzz'`.
-     Past bugs show which code and bug classes matter. Record each
-     advisory or CVE, with its fix site, under Past advisories and CVEs.
+   - Past advisories and CVEs, since past bugs show which code and bug
+     classes matter. Record each one, with its fix site, under Past
+     advisories and CVEs. Look in three places:
+     - GitHub: `gh api --paginate repos/OWNER/REPO/security-advisories`.
+     - OSV: `curl -s -d '{"package":{"name":"<pkg>","ecosystem":"<ecosystem>"}}' https://api.osv.dev/v1/query`.
+       For C/C++ without a package ecosystem, send
+       `"name":"<repository URL>","ecosystem":"GIT"`. Ask twice, with the
+       URL as it is and in lowercase, because each finds other entries.
+     - The history's security fixes: `git log --oneline -i -E --grep='cve|overflow|oob|out of bounds|use.after|double.free|leak|injection|traversal|security|crash|fuzz'`.
    - How dependents use it (for libraries), to learn whether real callers
      pass untrusted data (the docs say only how they should): search
      public code for its main API calls, leaving out vendored copies of
