@@ -1835,13 +1835,19 @@ def js(ctx: Context) -> None:
         sites = [i for i, text in enumerate(handle, 1) if re.search(pattern, text)]
     ctx.expect(len(sites) == 1, "the catalog's regex pattern finds the regex literal")
     os.makedirs(os.path.join(ctx.F, "sinks"), exist_ok=True)
+    # Neither an attack that Node matches fast nor a match that would take hours keeps the regexes after it from the check.
+    # The attacks are for twice the timeout that the replay below uses, so that an estimate may be off.
+    regexes = ("\t\\s{0,31}!important$", "\t[\\r\\n]+$", "\t(x+x+)+y", "i\t^[a-z]+$")
     with open(os.path.join(ctx.F, "sinks", "trim.regex"), "w") as handle:
-        handle.write("src/tools.js:%d\t\t[\\r\\n]+$\nsrc/tools.js:1\ti\t^[a-z]+$\n" % sites[0])
-    out = ctx.block("redos-check", id="trim", input_timeout_s=1).stdout
-    ctx.expect("polynomial 2" in out and "\tsafe" in out, "recheck flags the quadratic regex and passes the safe one")
-    times = [int(t) for t in re.findall(r"chars (\d+) ms", out)]
-    ctx.expect(len(times) == 3 and times[2] > 2.5 * times[1], "the times grow faster than the size")
-    repro = re.search(r"repro: (\S+)", out).group(1)
+        handle.write("".join("src/tools.js:%d\t%s\n" % (sites[0], regex) for regex in regexes))
+    out = ctx.block("redos-check", id="trim", input_timeout_s=2).stdout
+    fast, trim, endless, safe = re.findall(r"^src/tools\.js:\d+\t(.*)$", out, re.M)
+    ctx.expect(fast.startswith("polynomial 2") and "repro: " not in fast, "an attack that Node matches fast gets no repro")
+    ctx.expect(endless.startswith("exponential") and "repro: " in endless, "the check stops an endless match and keeps its attack")
+    ctx.expect(trim.startswith("polynomial 2") and safe == "safe", "recheck flags the quadratic regex and passes the safe one")
+    times = [int(t) for t in re.findall(r"chars (\d+) ms", trim)]
+    ctx.expect(len(times) == 3 and times[2] > 6 * times[0], "the times grow faster than the size")
+    repro = re.search(r"repro: (\S+)", trim).group(1)
     ctx.block("js-cli-repro", n=1, timeout_s=120, finding=repro, target_file="fuzz/trim.js", input_timeout_ms=1000,
               memory_mb=2048, ok=(70,))
     ctx.expect_state("repro-trim-1", "exited 70")

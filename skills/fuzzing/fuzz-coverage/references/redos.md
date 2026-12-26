@@ -25,7 +25,7 @@ same text in more than one way:
      as a regex escape, such as `\t`, `\n` or `\x0b`: a raw one breaks
      the file's tab-separated lines.
 2. **Screen and time** them with `recheck`. It tells which ones backtrack
-   and, for each of those, writes an attack that should time out. It's
+   and, for most of those, writes an attack that should time out. It's
    optional and needs Node.js. Without `recheck`, read each regex for the
    shapes above and write the attack yourself: a prefix, a repeated part,
    and a suffix that makes the match fail. Your attack takes the place of
@@ -35,37 +35,49 @@ same text in more than one way:
    <!-- ci: redos-check -->
    ```sh
    npm install --prefix "$F/tools/recheck" --ignore-scripts --no-audit --no-fund --loglevel=error recheck@4.5.0
-   NODE_PATH="$F/tools/recheck/node_modules" node -e '
-   const fs = require("fs"), path = require("path"), { checkSync } = require("recheck");
-   const [list, out, limit] = process.argv.slice(1);
-   for (const line of fs.readFileSync(list, "utf8").split("\n").filter(Boolean)) {
+   NODE_PATH="$F/tools/recheck/node_modules" SYNCKIT_TIMEOUT=30000 node -e '
+   const fs = require("fs"), path = require("path"), vm = require("vm"), { checkSync } = require("recheck");
+   const [list, out, limit] = process.argv.slice(1), goal = 2000 * limit, maxLength = 2 ** 22;
+   fs.mkdirSync(out, { recursive: true });
+   for (const [i, line] of fs.readFileSync(list, "utf8").split("\n").filter(Boolean).entries()) {
      const [site, flags, source] = line.split("\t");
-     const r = checkSync(source, flags);
-     if (r.status !== "vulnerable") { console.log(`${site}\t${r.status}`); continue; }
-     const { pumps, suffix, base } = r.attack, exp = r.complexity.type === "exponential";
-     const attack = (n) => pumps.map((p) => p.prefix + p.pump.repeat(n + p.bias)).join("") + suffix;
-     const re = new RegExp(source, flags.replace(/[gy]/g, ""));
-     re.test(attack(1)); re.test(attack(1));
-     const ns = exp ? [base - 8, base - 6, base - 4] : [base >> 2, base >> 1, base];
-     const ms = ns.map((n) => { const t = process.hrtime.bigint(); re.test(attack(n)); return Number(process.hrtime.bigint() - t) / 1e6; });
-     let n = ns[2], t = ms[2];
-     while (t < 2000 * limit) { n = exp ? n + 2 : 2 * n; t *= Math.max(ms[2] / ms[1], 2); }
-     const file = path.join(out, site.replace(/[^\w.-]+/g, "_"));
-     fs.mkdirSync(out, { recursive: true });
-     fs.writeFileSync(file, attack(n));
-     console.log(`${site}\t${r.complexity.type} ${r.complexity.degree || ""}\t` +
-       ns.map((m, i) => `${attack(m).length} chars ${Math.round(ms[i])} ms`).join(", ") +
-       `\trepro: ${file} (${attack(n).length} chars, about ${Math.round(t / 1000)} s)`);
+     try {
+       const r = checkSync(source, flags); // recheck itself can hang: SYNCKIT_TIMEOUT ends it
+       if (r.status !== "vulnerable") { console.log(`${site}\t${r.status}`); continue; }
+       const { pumps, suffix } = r.attack, re = new RegExp(source, flags.replace(/[gy]/g, ""));
+       const attack = (n) => pumps.map((p) => p.prefix + p.pump.repeat(Math.max(n + p.bias, 0))).join("") + suffix;
+       // Double the attack until a match takes 100 ms. From how the last times grew, estimate when it takes the goal.
+       let n = 1, ms = 0, runs = [];
+       while (runs.length < 3 || (ms < 100 && attack(n).length < maxLength)) {
+         const text = attack(n *= 2), start = performance.now();
+         try { vm.runInNewContext("re.test(text)", { re, text }, { timeout: goal }); }
+         catch (e) { if (e.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e; }
+         ms = performance.now() - start;
+         runs.push([text.length, ms]);
+       }
+       runs = runs.slice(-3);
+       const growth = Math.sqrt(ms / runs[0][1]);
+       while (ms < goal && attack(n).length < maxLength) { n *= 2; ms *= growth; }
+       const file = path.join(out, String(i + 1));
+       if (ms >= goal) fs.writeFileSync(file, attack(n));
+       console.log(`${site}\t${r.complexity.type} ${r.complexity.degree || ""}\t` +
+         runs.map(([chars, t]) => `${chars} chars ${Math.round(t)} ms`).join(", ") +
+         (ms >= goal ? `\trepro: ${file} (${attack(n).length} chars)` : ""));
+     } catch (e) { console.log(`${site}\tunknown\t${e.message}`); }
    }
    ' "$F/sinks/<id>.regex" "$F/sinks/<id>.redos" <input_timeout_s>
    ```
-   Each regex prints one of:
+   Each regex prints one line, in the order of the list:
    - `safe`;
-   - `unknown`: syntax `recheck` can't parse; read the regex yourself;
-   - its complexity, its match times at three attack sizes, and `repro`:
-     the attack at a size estimated to take twice the input timeout. The
+   - `unknown`: `recheck` couldn't parse or analyze it. Read the regex
+     yourself;
+   - its complexity and its match times at three attack sizes. The
      complexity is `exponential` or `polynomial` with its degree
      (`polynomial 2` is quadratic).
+     - With `repro`: a file with an attack that should take twice the
+       input timeout.
+     - Without: this attack is fast in Node, but another one may be slow.
+       Read the regex yourself.
 
    If the project is Java, `recheck` and the times follow JavaScript's
    engine, so for Java they're a lead.
