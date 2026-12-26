@@ -87,6 +87,8 @@ it's short, and every rule in it applies. Then:
       builds or runs project code, such as a local replay of a CI job;
     - whether the work stays on this branch or moves to a new
       `seclab/fuzz-<date>` branch, if the request commits;
+    - the install plan, if tools that the request needs are missing
+      (`fuzz-harness`'s build.md, "Toolchain");
     - in interactive mode, the command that gives the agent access to
       `<repo>.seclab-worktrees/`, if the request writes there, such as a
       long-run command or upstreaming
@@ -337,7 +339,8 @@ per ready harness for the user to run in a terminal
 ([references/long-runs.md](references/long-runs.md)). Add to Next actions:
 "fuzz-campaign: analyze — <run ids>, after they end and the user asks".
 
-Include both coverage summaries from the index in the handover.
+In a campaign, include both coverage summaries from the index in the
+handover.
 In autonomous mode, audit before "Hand over". Reread and follow
 [references/autonomous.md](references/autonomous.md), "Pre-stop audit"
 and "Handover message", even if no harness is ready.
