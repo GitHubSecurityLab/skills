@@ -84,7 +84,7 @@ LANGUAGE_LINES = 150
 # A new overrun, or a listed file growing past its cap, still warns.
 LONG_FILES = {
     "skills/fuzzing/fuzz-c-cpp/references/build.md": (277, "variants, recipes, coverage production builds, in-tree builds, instrumentation checks"),
-    "skills/fuzzing/fuzz-c-cpp/references/aflpp.md": (251, "AFL++'s builds, checks and long runs, read only for AFL++ long runs"),
+    "skills/fuzzing/fuzz-c-cpp/references/aflpp.md": (254, "AFL++'s builds, checks and long runs, read only for AFL++ long runs"),
     "skills/fuzzing/fuzz-c-cpp/references/run.md": (208, "libFuzzer and AFL++ commands for each kind of run, seed replay included"),
     "skills/fuzzing/fuzz-c-cpp/references/fuzztest.md": (415, "FuzzTest's whole path, coverage and triage included, read only for FuzzTest projects"),
     "skills/fuzzing/fuzz-java/references/build.md": (190, "Maven, and Gradle with one module or several"),

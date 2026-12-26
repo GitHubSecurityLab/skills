@@ -781,7 +781,7 @@ def build_aflpp_toy(ctx: Context) -> None:
     for variant, cc in (("aflpp-plain", compiler), ("aflpp", "$F/build/bin/aflpp-cc"), ("cmplog", "$F/build/bin/cmplog-cc")):
         ctx.sh(
             'export PATH="{b}:$PATH" && out="$F/build/{v}" && mkdir -p "$out" && "{w}" -g -O1 -c src/record.c -o "$out/record.o" && '
-            '"{w}" -g -O1 -fsanitize=fuzzer fuzz/fuzz_record.c "$out/record.o" -o "$out/fuzz_record"'.format(
+            'for h in fuzz_record fuzz_computed; do "{w}" -g -O1 -fsanitize=fuzzer fuzz/$h.c "$out/record.o" -o "$out/$h" || exit; done'.format(
                 b=bindir, v=variant, w=cc
             )
         )
@@ -1116,11 +1116,9 @@ def c_aflpp(ctx: Context) -> None:
     ctx.env["PATH"] = path
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && cp record.dict "$F/dict/$H.dict"')
     common = dict(binary="fuzz_record", memory_mb=2048, build="$F/build")
-    ctx.write_block(
-        "aflpp-spec", ".seclab/fuzz/runs/record-long1/spec.json", harness="record", n=1, tree=ctx.repo, run_s=120,
-        aflpp_bin=aflpp_bin(), llvm_bin=llvm_bin(), workspace=ctx.F, input_timeout_ms=10000,
-        b=os.path.join(ctx.F, "build"), **common
-    )
+    spec = dict(common, harness="record", n=1, tree=ctx.repo, run_s=120, aflpp_bin=aflpp_bin(), llvm_bin=llvm_bin(),
+                workspace=ctx.F, input_timeout_ms=10000, b=os.path.join(ctx.F, "build"))
+    ctx.write_block("aflpp-spec", ".seclab/fuzz/runs/record-long1/spec.json", **spec)
     ctx.sh('cp "$F/dict/$H.dict" "$F/runs/$H-long1/$H.dict"')
     # 3 instances: CI runners for private repositories have 2 cores.
     ctx.sh('$L start --skip-cpu-check --spec "$F/runs/$H-long1/spec.json"')
@@ -1134,8 +1132,7 @@ def c_aflpp(ctx: Context) -> None:
     ctx.expect(findings and not any(f.endswith("README.txt") for f in findings), "findings are crash files only")
     logs = [ctx.log("record-long1", i) for i in range(len(states))]
     ctx.expect(not any("Mistyped AFL environment variable" in log for log in logs)
-               and all("Enabled environment variable %s " % v in logs[0] for v in ("AFL_CMPLOG_ONLY_NEW", "AFL_FAST_CAL")),
-               "AFL++ takes the spec's variables, the resume settings included")
+               and "Enabled environment variable AFL_FAST_CAL " in logs[0], "AFL++ takes the spec's variables")
     path = ctx.env["PATH"]
     ctx.env["PATH"] = aflpp_bin() + os.pathsep + path
     out = ctx.block("c-check-run", id="record-long1").stdout
@@ -1149,6 +1146,14 @@ def c_aflpp(ctx: Context) -> None:
     ctx.block("aflpp-merge", n=1, timeout_s=300, long_run="record-long1", input_timeout_s=10, max_len=4096, **common)
     ctx.expect_state("merge-record-1", "finished")
     ctx.expect(len(ctx.files(".seclab/fuzz/runs/merge-record-1/corpus")) >= 2, "the merge keeps the queues' inputs")
+
+    # CmpLog also runs on the starting corpus: nothing else finds a value computed from the seed's other bytes.
+    ctx.set(H="computed")
+    ctx.write_block("aflpp-spec", ".seclab/fuzz/runs/computed-long1/spec.json",
+                    **dict(spec, harness="computed", binary="fuzz_computed", run_s=5))
+    ctx.sh('mkdir -p "$F/corpus/$H" && printf 12345678 > "$F/corpus/$H/seed" && cp record.dict "$F/runs/$H-long1/$H.dict"')
+    ctx.sh('$L start --skip-cpu-check --spec "$F/runs/$H-long1/spec.json"')
+    ctx.expect(ctx.findings("computed-long1"), "CmpLog finds a computed value from the seed")
 
 
 def java_home() -> str:

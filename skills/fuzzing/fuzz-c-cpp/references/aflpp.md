@@ -123,7 +123,7 @@ run's `<tree_build>` (`run.md`, "Long runs"):
   "env": {
     "AFL_NO_UI": "1", "AFL_SKIP_CPUFREQ": "1", "AFL_TMPDIR": "{scratch}/tmp",
     "AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES": "1", "AFL_TRY_AFFINITY": "1",
-    "AFL_CRASHING_SEEDS_AS_NEW_CRASH": "1", "AFL_CMPLOG_ONLY_NEW": "1", "AFL_FAST_CAL": "1",
+    "AFL_CRASHING_SEEDS_AS_NEW_CRASH": "1", "AFL_FAST_CAL": "1",
     "ASAN_OPTIONS": "abort_on_error=1:symbolize=0:detect_leaks=0:malloc_context_size=0:max_allocation_size_mb=<memory_mb>",
     "UBSAN_OPTIONS": "halt_on_error=1:abort_on_error=1:symbolize=0",
     "PATH": "<aflpp_bin>:<llvm_bin>:/usr/bin:/bin"
@@ -166,8 +166,11 @@ run's `<tree_build>` (`run.md`, "Long runs"):
   when other processes are pinned.
 - **Seeds:** the harness's persistent corpus (`corpus/<h>/`). AFL++ needs
   at least one seed: if the corpus is empty, write a 1-byte file first.
-  The corpus comes from earlier runs, so `AFL_CMPLOG_ONLY_NEW` and
-  `AFL_FAST_CAL` skip CmpLog on it and shorten its calibration.
+  The corpus comes from earlier runs, so `AFL_FAST_CAL` shortens its
+  calibration.
+- **`AFL_CMPLOG_ONLY_NEW`** never: CmpLog would skip the whole starting
+  corpus. AFL++'s docs suggest it for a corpus from earlier runs, but ours
+  comes from libFuzzer, which has no CmpLog.
 - **`AFL_CRASHING_SEEDS_AS_NEW_CRASH=1`** writes a seed that crashes to
   `crashes/` as an ordinary finding, named
   `...op:dry_run,...,orig:<seed>`. It does so even when AFL++ then stops
