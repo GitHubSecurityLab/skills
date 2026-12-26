@@ -781,7 +781,7 @@ def build_aflpp_toy(ctx: Context) -> None:
     for variant, cc in (("aflpp-plain", compiler), ("aflpp", "$F/build/bin/aflpp-cc"), ("cmplog", "$F/build/bin/cmplog-cc")):
         ctx.sh(
             'export PATH="{b}:$PATH" && out="$F/build/{v}" && mkdir -p "$out" && "{w}" -g -O1 -c src/record.c -o "$out/record.o" && '
-            'for h in fuzz_record fuzz_computed; do "{w}" -g -O1 -fsanitize=fuzzer fuzz/$h.c "$out/record.o" -o "$out/$h" || exit; done'.format(
+            'for h in fuzz_record fuzz_computed fuzz_slow; do "{w}" -g -O1 -fsanitize=fuzzer fuzz/$h.c "$out/record.o" -o "$out/$h" || exit; done'.format(
                 b=bindir, v=variant, w=cc
             )
         )
@@ -1132,7 +1132,11 @@ def c_aflpp(ctx: Context) -> None:
     ctx.expect(findings and not any(f.endswith("README.txt") for f in findings), "findings are crash files only")
     logs = [ctx.log("record-long1", i) for i in range(len(states))]
     ctx.expect(not any("Mistyped AFL environment variable" in log for log in logs)
-               and "Enabled environment variable AFL_FAST_CAL " in logs[0], "AFL++ takes the spec's variables")
+               and all("Enabled environment variable %s " % v in logs[0] for v in ("AFL_FAST_CAL", "AFL_HANG_TMOUT")),
+               "AFL++ takes the spec's variables")
+    stats = ctx.sh('cat "$F"/runs/$H-long1/out/{main,cmplog1}/fuzzer_stats').stdout
+    limits = [int(n) for n in re.findall(r"exec_timeout +: (\d+)", stats)]
+    ctx.expect(len(limits) == 2 and max(limits) <= 1000, "the instances without ASan stop an input within a second (%s ms)" % limits)
     path = ctx.env["PATH"]
     ctx.env["PATH"] = aflpp_bin() + os.pathsep + path
     out = ctx.block("c-check-run", id="record-long1").stdout
@@ -1147,13 +1151,19 @@ def c_aflpp(ctx: Context) -> None:
     ctx.expect_state("merge-record-1", "finished")
     ctx.expect(len(ctx.files(".seclab/fuzz/runs/merge-record-1/corpus")) >= 2, "the merge keeps the queues' inputs")
 
-    # CmpLog also runs on the starting corpus: nothing else finds a value computed from the seed's other bytes.
-    ctx.set(H="computed")
-    ctx.write_block("aflpp-spec", ".seclab/fuzz/runs/computed-long1/spec.json",
-                    **dict(spec, harness="computed", binary="fuzz_computed", run_s=5))
-    ctx.sh('mkdir -p "$F/corpus/$H" && printf 12345678 > "$F/corpus/$H/seed" && cp record.dict "$F/runs/$H-long1/$H.dict"')
-    ctx.sh('$L start --skip-cpu-check --spec "$F/runs/$H-long1/spec.json"')
-    ctx.expect(ctx.findings("computed-long1"), "CmpLog finds a computed value from the seed")
+    def findings_of(harness: str, seed: str, **values) -> list:
+        ctx.set(H=harness)
+        ctx.write_block("aflpp-spec", ".seclab/fuzz/runs/%s-long1/spec.json" % harness,
+                        **dict(spec, harness=harness, binary="fuzz_" + harness, **values))
+        ctx.sh('mkdir -p "$F/corpus/$H" && printf "%s" > "$F/corpus/$H/seed" && cp record.dict "$F/runs/$H-long1/$H.dict"' % seed)
+        ctx.sh('$L start --skip-cpu-check --spec "$F/runs/$H-long1/spec.json"')
+        return ctx.findings(harness + "-long1")
+
+    # CmpLog runs on the starting corpus and isn't cut off: nothing else finds a value computed from the seed's other bytes.
+    ctx.expect(findings_of("computed", "12345678", run_s=5), "CmpLog finds a computed value from the seed")
+    # The ASan instance doesn't lose a hang to slow inputs on the same path.
+    hangs = [f for f in findings_of("slow", "0", run_s=10, input_timeout_ms=2000) if "/asan/hangs/" in f]
+    ctx.expect(hangs, "the ASan instance saves a hang")
 
 
 def java_home() -> str:

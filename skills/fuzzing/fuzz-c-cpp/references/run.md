@@ -11,7 +11,7 @@ server and cache live in the real `HOME`.
 | Setting | libFuzzer | AFL++ | FuzzTest |
 |---|---|---|---|
 | `memory_mb` | `-rss_limit_mb=<m>` (single allocations get the same limit) | `-m <m>` without ASan; `-m none` with ASan, plus `max_allocation_size_mb=<m>` in `ASAN_OPTIONS` | `--rss_limit_mb=<m>` (macOS: `0`, `fuzztest.md`) |
-| `input_timeout_s` | `-timeout=<s>` | `-t <s × 1000>` (milliseconds) | `--time_limit_per_input=<s>s` |
+| `input_timeout_s` | `-timeout=<s>` | `AFL_HANG_TMOUT=<s × 1000>` (milliseconds); `-t`: `aflpp.md`, "Timeouts" | `--time_limit_per_input=<s>s` |
 | run time (the launcher's `--time`) | `-max_total_time=<s>` | `-V <s>` | `--fuzz_for=<s>s` |
 
 - If the run has no duration: leave out `--time` (a spec's `"time"`) and

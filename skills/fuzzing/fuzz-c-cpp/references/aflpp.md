@@ -107,8 +107,8 @@ the run gets:
 
 | Cores | Instances |
 |---|---|
-| 1 | `-M main` on `aflpp`, with `-c <cmplog-binary> -l 2AT` |
-| 2 | `-M main` on `aflpp-plain` with `-c <cmplog-binary> -l 2AT`; `-S asan` on `aflpp` |
+| 1 | one: the `asan` command below, with `-M main` instead of `-S asan`, and with `-c <cmplog-binary> -l 2AT` added |
+| 2 | two: the `asan` command below as it is, and the `cmplog1` command with `-M main` instead of `-S cmplog1` |
 | 3 or more | `-M main` on `aflpp-plain`; exactly one `-S asan` on `aflpp`; `min(2, N-2)` CmpLog secondaries on `aflpp-plain` with `-c <cmplog-binary>`, one of them with `-l 2AT`; the rest on `aflpp-plain`, varied with `-P explore` or `-P exploit`, power schedules (`-p fast`, `explore`, `coe`, `rare`, ...), `-Z`, `AFL_DISABLE_TRIM=1`, and `-a text` or `-a binary` on a third each |
 
 Write the spec by hand into `runs/<h>-long<n>/spec.json`, and copy the
@@ -123,27 +123,39 @@ run's `<tree_build>` (`run.md`, "Long runs"):
   "env": {
     "AFL_NO_UI": "1", "AFL_SKIP_CPUFREQ": "1", "AFL_TMPDIR": "{scratch}/tmp",
     "AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES": "1", "AFL_TRY_AFFINITY": "1",
-    "AFL_CRASHING_SEEDS_AS_NEW_CRASH": "1", "AFL_FAST_CAL": "1",
+    "AFL_CRASHING_SEEDS_AS_NEW_CRASH": "1", "AFL_FAST_CAL": "1", "AFL_HANG_TMOUT": "<input_timeout_ms>",
     "ASAN_OPTIONS": "abort_on_error=1:symbolize=0:detect_leaks=0:malloc_context_size=0:max_allocation_size_mb=<memory_mb>",
     "UBSAN_OPTIONS": "halt_on_error=1:abort_on_error=1:symbolize=0",
     "PATH": "<aflpp_bin>:<llvm_bin>:/usr/bin:/bin"
   },
   "copies": [
     {"command": ["afl-fuzz", "-M", "main", "-i", "<workspace>/corpus/<harness>", "-o", "{run}/out", "-m", "<memory_mb>",
-                 "-t", "<input_timeout_ms>", "-x", "{run}/<harness>.dict", "-V", "<run_s>", "--", "<b>/aflpp-plain/<binary>"],
+                 "-t", "1000+", "-x", "{run}/<harness>.dict", "-V", "<run_s>", "--", "<b>/aflpp-plain/<binary>"],
      "findings": ["{run}/out/main/crashes", "{run}/out/main/hangs"], "corpus": "{run}/out/main/queue"},
     {"command": ["afl-fuzz", "-S", "asan", "-i", "<workspace>/corpus/<harness>", "-o", "{run}/out", "-m", "none",
                  "-t", "<input_timeout_ms>", "-x", "{run}/<harness>.dict", "-V", "<run_s>", "--", "<b>/aflpp/<binary>"],
      "findings": ["{run}/out/asan/crashes", "{run}/out/asan/hangs"], "corpus": "{run}/out/asan/queue"},
     {"command": ["afl-fuzz", "-S", "cmplog1", "-c", "<b>/cmplog/<binary>", "-l", "2AT", "-i", "<workspace>/corpus/<harness>",
-                 "-o", "{run}/out", "-m", "<memory_mb>", "-t", "<input_timeout_ms>", "-x", "{run}/<harness>.dict", "-V", "<run_s>",
+                 "-o", "{run}/out", "-m", "<memory_mb>", "-t", "1000", "-x", "{run}/<harness>.dict", "-V", "<run_s>",
                  "--", "<b>/aflpp-plain/<binary>"],
      "findings": ["{run}/out/cmplog1/crashes", "{run}/out/cmplog1/hangs"], "corpus": "{run}/out/cmplog1/queue"}
   ]
 }
 ```
 
-- **Every instance** has the same `-i`, `-o`, `-t` and `-x`.
+- **Every instance** has the same `-i`, `-o` and `-x`.
+- **Timeouts:** each input that hangs costs an instance its whole limit,
+  `-t` in milliseconds. So each kind of instance gets the lowest limit
+  that suits it:
+
+  | Instance | `-t` | Why |
+  |---|---|---|
+  | with ASan | `<input_timeout_ms>` | finds the hangs; the others can miss some |
+  | with CmpLog, but without ASan | `1000` | the CmpLog binary is many times slower than the plain one; the derived limit below could be too short for it |
+  | any other | `1000+` | AFL++ derives the limit from the seeds' run times, at most 1 second |
+
+  `AFL_HANG_TMOUT` is the full limit, so `hangs/` holds only inputs that
+  ran longer than that.
 - **Memory:** `-m <memory_mb>` on instances without ASan. The ASan
   instance gets `-m none`, since its shadow memory needs terabytes of
   address space; `max_allocation_size_mb` in `ASAN_OPTIONS` caps its
@@ -158,8 +170,9 @@ run's `<tree_build>` (`run.md`, "Long runs"):
 - **`AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES`** always. Without it,
   `afl-fuzz` refuses to start in two cases: `core_pattern` pipes crashes
   to a handler (Ubuntu's apport, GitHub's runners), or the macOS crash
-  reporter is on. The handler or crash reporter only makes crash handling
-  slower.
+  reporter is on. The handler or crash reporter delays each crash, so an
+  instance with a short limit may take it for a timeout. The ASan
+  instance still finds it.
 - **`AFL_TRY_AFFINITY`** always. With it, each instance binds to a free
   core when there is one, and runs unbound otherwise. Without it, an
   instance with no free core aborts with `No more free CPU cores`, e.g.
@@ -208,7 +221,7 @@ run's `<tree_build>` (`run.md`, "Long runs"):
 Each instance writes `out/<name>/queue/`, `crashes/`, `hangs/`,
 `fuzzer_stats` and `plot_data`. Crash files are named like
 `id:000000,sig:06,src:000002,time:13,execs:500,op:havoc,rep:2`; skip the
-`README.txt` in `crashes/`. The inputs in `hangs/` exceeded `-t`.
+`README.txt` in `crashes/`.
 
 ## Dictionaries and comparisons
 
