@@ -80,8 +80,8 @@ build files and no coverage build variant.
 
 **Exact subset** (`reach.py`, the gate's state-leak check): to run exactly
 the inputs in `{files}`, use step 2's command with `{files}` instead of
-the corpus directories. A directory replay would also run the test's
-inputs directory and `.cifuzz-corpus`.
+the corpus directories. A directory replay would also run the files in
+`<Class>Inputs/<method>/`.
 - For inputs given as files, Jazzer writes no finding file for an input
   that throws. With `--keep_going=0`, it still exits 0: look for
   `== Java Exception` in the log.

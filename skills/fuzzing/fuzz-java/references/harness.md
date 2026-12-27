@@ -95,13 +95,22 @@ class HeaderParserFuzzTest {
   - `p` (default 0.1) sets how often a value comes from the pool.
   - `files` globs resolve against the working directory. Under the
     launcher, that's the scratch directory.
-- Files in `src/test/resources/<package path>/<Class>Inputs/<method>/`
-  (or `<Class>Inputs/` for all methods) seed fuzzing, and run in every
-  regression run. Commit only regression inputs there; campaign seeds go
-  to `corpus/<h>/`.
-- Dictionaries: `@DictionaryEntries({"<tag", "xmlns"})` or
-  `@DictionaryFile(resourcePath = "header.dict")` on the method, or
-  `-dict` in standalone runs.
+- Campaign seeds go to `corpus/<h>/`. JUnit reads inputs from three more
+  places, and the campaign's runs from only one of them:
+
+  | Inputs of the project | Do the campaign's runs read them? |
+  |---|---|
+  | `src/test/resources/<package path>/<Class>Inputs/<method>/` | yes |
+  | files directly in `<Class>Inputs/`, for all fuzz tests of the class | no; copy them to `corpus/<h>/` |
+  | `.cifuzz-corpus/<fully.qualified.Class>/<method>/`, from the project's own fuzzing | no; copy them to `corpus/<h>/` |
+
+  Every regression run replays the files under `<Class>Inputs/`, so commit
+  only regression inputs there.
+- Dictionaries: the campaign's runs use `dict/<h>.dict`. JUnit runs use
+  the one in the fuzz test's annotation,
+  `@DictionaryEntries({"<tag", "xmlns"})` or
+  `@DictionaryFile(resourcePath = "header.dict")`. If the test has one,
+  copy its entries to `dict/<h>.dict`: that file replaces them.
 - If the fuzz test has JUnit argument sources (`@MethodSource`,
   `@ValueSource`): they seed fuzzing too. But they run in every replay
   JVM, which skews the gate's state-leak check and `reach.py`.

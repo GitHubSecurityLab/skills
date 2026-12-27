@@ -84,8 +84,9 @@ $L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus
 
 - Always pass `-artifact_prefix`. Without it, crash files land in the
   test's inputs directory under `src/test/resources`.
-- The fuzz test's inputs directory and `.cifuzz-corpus/` are read as extra
-  seeds if they exist.
+- Files in `<Class>Inputs/<method>/` are read as extra seeds. Files
+  directly in `<Class>Inputs/` aren't (`harness.md`, "Seeds and
+  dictionaries").
 - Each copy stops at its first finding (`crash-*` with exit status 77,
   `timeout-*` with 70); the others continue. The next round resumes from
   the corpus.

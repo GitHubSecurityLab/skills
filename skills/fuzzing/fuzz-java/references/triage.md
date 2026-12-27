@@ -28,7 +28,8 @@ $L start --id repro-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_P
 - **Several inputs** (a sink try, `fuzz-coverage`'s corpus.md): pass them
   all as file arguments. Each runs once, past findings, unless a timeout
   ends the JVM. The state is `exited 77` if one found a bug; its
-  `== Java Exception` follows the `Running:` line of its input.
+  `== Java Exception` follows the `Running:` line of its input. A later
+  input that throws with the same stack prints nothing.
 
 ## Reading findings
 
