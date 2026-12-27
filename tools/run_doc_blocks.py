@@ -1647,11 +1647,30 @@ def node_bin() -> str:
     return os.path.dirname(found)
 
 
+LEAKY_JEST = """\
+// State leaks between inputs: only those after the first in a process take stalePath().
+const { parseRecord } = require("./record");
+
+let calls = 0;
+
+function stalePath() {
+  return calls;
+}
+
+describe("leaky", () => {
+  it.fuzz("parse", (data) => {
+    if (calls++ > 0) stalePath();
+    parseRecord(data);
+  });
+});
+"""
+
+
 @scenario(
     "js",
     "js",
     ["js-toolchain-check", "js-env", "jest-fuzz-config", "jest-probe", "jest-own-run", "jest-develop", "jest-repro", "jest-cov-replay", "js-cov-export", "jest-reach",
-     "jest-cov-combine", "js-cli-develop", "js-cli-seed-replay", "js-cli-repro", "js-cli-minimize", "js-reproducer", "js-cli-cov-replay",
+     "jest-leak-check", "jest-cov-combine", "js-cli-develop", "js-cli-seed-replay", "js-cli-repro", "js-cli-minimize", "js-reproducer", "js-cli-cov-replay",
      "js-cov-combine", "js-cli-long", "js-cli-merge",
      "js-cli-reach", "js-cli-leak-check", "js-check-run", "redos-check", "js-hang-profile",
      "js-pp-tripwire", "js-http", "js-feedback-check", "js-object-input", "js-shadowing", "upstreaming-workspace"],
@@ -1745,6 +1764,25 @@ def js(ctx: Context) -> None:
     cwds = set(ctx.sh('grep -ho "cwd: .*" "$F"/runs/cov-*/copy-0/log "$F"/runs/reach-*/copy-0/log').stdout.splitlines())
     ctx.expect(cwds and all("/.seclab/fuzz/runs/" in cwd for cwd in cwds), "the fuzzed code runs in scratch (%s)" % ", ".join(cwds))
     ctx.sh("rm babel.config.js && git checkout -q src/record.fuzz.js")
+    # The gate's leak check: clean for this harness, a difference for a leaky one. It's no pass if an input crashes,
+    # or if none runs, as with a wrong title.
+    leak = dict(jest, corpus_dir=corpus_dir, sample_size=8, timeout_s=120)
+    out = ctx.block("jest-leak-check", n=1, **leak).stdout
+    ctx.expect(clean_leak_check(out), "the Jest leak check finds nothing in a clean harness")
+    out = ctx.block("jest-leak-check", n=2, ok=(1,), **dict(leak, test_title="record prase")).stdout
+    ctx.expect(out.startswith("inconclusive: the one side didn't run every input"), "a title that selects no input is no pass")
+    ctx.set(H="leaky-jest")
+    with open(os.path.join(ctx.repo, "src", "leaky.fuzz.js"), "w") as handle:
+        handle.write(LEAKY_JEST)
+    ctx.sh('mkdir -p .cifuzz-corpus/leaky.fuzz/leaky && cp -R ".cifuzz-corpus/%s" .cifuzz-corpus/leaky.fuzz/leaky/parse' % corpus_dir)
+    leaky = dict(leak, corpus_dir="leaky.fuzz/leaky/parse", test_file="src/leaky.fuzz.js", test_title="leaky parse")
+    out = ctx.block("jest-leak-check", n=1, **leaky).stdout
+    ctx.expect("### Different hit counts" in out and "src/leaky.fuzz.js" in out, "the Jest leak check points at the leaking harness")
+    ctx.sh('cp "%s" .cifuzz-corpus/leaky.fuzz/leaky/parse/crash' % finding)
+    out = ctx.block("jest-leak-check", n=2, ok=(1,), **dict(leaky, sample_size=99)).stdout
+    ctx.expect(out.startswith("inconclusive: the one side didn't run every input (status 1,"), "an input that crashes is no pass")
+    ctx.sh("rm -r src/leaky.fuzz.js .cifuzz-corpus/leaky.fuzz")
+    ctx.set(H="record")
     if not latest():  # a later release may support this Jest
         ctx.sh('PATH="%s:$PATH" npm install --no-save --no-audit --no-fund --loglevel=error jest@30.5.2' % node_bin())
         ctx.block("jest-probe", n=2, ok=(1,))

@@ -1,7 +1,7 @@
 # Jazzer.js coverage
 
 Jest `it.fuzz` tests: see `jest.md`, "Coverage", which points back here
-for the export and the state-leak check.
+for the export.
 
 Jazzer.js reports coverage through Istanbul. Coverage instrumentation
 slows fuzzing, so it's only used for replays. `L`, `F`, `H` and `P` are as

@@ -326,9 +326,35 @@ python3 "$F/bin/reach.py" --harness $H --corpus "$P/.cifuzz-corpus/<corpus_dir>"
   --export "python3 '$F/bin/coverage.py' merge {out}/coverage-final.json --root '$F/../..' -o {lcov}"
 ```
 
-**The gate's state-leak check** (`coverage.md`, "The gate's state-leak check"):
-run the exact-subset pattern once with all the sample's names, and once
-for each name.
+**The gate's state-leak check** is the block below, for `fuzz-harness`'s
+gate.md, "No state leaking between inputs". It replays a sample of the
+generated corpus in one process, then each input of the sample in a fresh
+process. The `grep` makes sure that every process ran an input: if a wrong
+`<test_title>` selects none, Jest exits 0 too.
+
+<!-- ci: jest-leak-check -->
+```sh
+C="$F/coverage/$H"; mkdir -p "$C"; rm -f "$C/gate-one.lcov" "$C/gate-fresh.lcov"; ok=1
+names=$(find "$P/.cifuzz-corpus/<corpus_dir>" -type f -size +0c | sort -R | awk 'NR <= <sample_size>' |
+  sed 's|.*/||; s/[^[:alnum:]_-]/\\&/g')
+for side in one fresh; do
+  run="gate-$H-<n>-$side"
+  patterns=$names; [ $side = one ] && patterns=$(printf '%s\n' "$names" | paste -sd '|' -)
+  processes=$(printf '%s\n' "$patterns" | wc -l)
+  $L start --id "$run" --harness $H --timeout <timeout_s> --cwd / --env PATH="$RUN_PATH" \
+    --env JAZZER_TIMEOUT=<input_timeout_ms> --env NODE_OPTIONS=--max-old-space-size=<memory_mb> -- sh -c '
+      title=$1 patterns=$2 out=$3; shift 3; i=0
+      for p in $patterns; do i=$((i+1))
+        "$@" --testNamePattern "$title ($p)(?!.)" --coverageDirectory="$out-$i" || exit
+      done' sh '^<test_title>' "$patterns" "{run}/raw" \
+    "$P/node_modules/.bin/jest" --config "$P/<jest_config>" --rootDir "$P" "$P/<test_file>" \
+    --testRunner "$F/bin/jest_runner.cjs" --coverage --coverageProvider=babel --coverageReporters=json > /dev/null &&
+    [ "$(grep -c '^Tests:.* passed' "$F/runs/$run/copy-0/log")" -eq $processes ] ||
+    { echo "inconclusive: the $side side didn't run every input (status $?, log $F/runs/$run/copy-0/log)"; ok=0; break; }
+  python3 "$F/bin/coverage.py" merge "$F/runs/$run"/raw-*/coverage-final.json --root "$F/../.." -o "$C/gate-$side.lcov"
+done
+[ $ok = 1 ] && python3 "$F/bin/coverage.py" overlap "$C/gate-one.lcov" "$C/gate-fresh.lcov" --counts --processes $processes --root .
+```
 
 **Combining harnesses:** replay all fuzz tests in one run, instead of
 merging their snapshots:
