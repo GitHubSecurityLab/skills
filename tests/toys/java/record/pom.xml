@@ -8,6 +8,7 @@
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <jazzer.version>0.30.0</jazzer.version>
   </properties>
   <dependencies>
     <!-- API only, as many projects declare JUnit: Surefire adds the engine to `mvn test` runs only.

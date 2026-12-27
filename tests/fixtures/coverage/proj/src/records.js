@@ -1,5 +1,5 @@
 // A named helper before a class whose methods Istanbul names
-// "(anonymous_<n>)" in lcov.
+// "(anonymous_<n>)", and two functions named trim.
 function limit(n) {
   return n > 8 ? 8 : n;
 }
@@ -24,7 +24,18 @@ class Records {
 }
 
 function load(buf) {
-  return new Records(buf).split().length;
+  function trim(field) {
+    return field.replace(/^"/, "");
+  }
+  const fields = new Records(buf).split().map(trim);
+  if (fields.length > 5) {
+    return fields.slice(0, 5);
+  }
+  return fields;
 }
 
-module.exports = { Records, load };
+function trim(text) {
+  return text ? text.trim() : "";
+}
+
+module.exports = { Records, load, trim };

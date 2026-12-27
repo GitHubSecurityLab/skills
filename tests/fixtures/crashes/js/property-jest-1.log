@@ -1,0 +1,36 @@
+INFO: Using generated seed: 692242147
+(node:62698) Warning: Accessing non-existent property 'default' of module exports inside circular dependency
+(Use `node --trace-warnings ...` to show where the warning was created)
+==62698== Uncaught Exception: Error: PROPERTY: round-trip: json output differs
+length 2
+length 2
+    at fail (/work/toy/src/prop.fuzz.js:2:9)
+    at fail (/work/toy/src/prop.fuzz.js:8:28)
+FAIL src/prop.fuzz.js
+  prop
+    check
+      ✕ in-a (7 ms)
+      ○ skipped <empty>
+      ○ skipped in-b
+
+  ● prop › check › in-a
+
+    PROPERTY: round-trip: json output differs
+    length 2
+
+      1 | function fail(line, detail) {
+    > 2 |   throw new Error(line + "\n" + detail);
+        |         ^
+      3 | }
+      4 |
+      5 | describe("prop", () => {
+
+      at fail (src/prop.fuzz.js:2:9)
+      at fail (src/prop.fuzz.js:8:28)
+
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 2 skipped, 3 total
+Snapshots:   0 total
+Time:        0.503 s
+Ran all test suites matching /src\/prop.fuzz.js/i with tests matching "^prop check (in-a)(?!.)".

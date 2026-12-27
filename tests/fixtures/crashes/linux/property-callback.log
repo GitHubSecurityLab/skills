@@ -1,0 +1,36 @@
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 3013883253
+INFO: Loaded 1 modules   (9351 inline 8-bit counters): 9351 [0xaaaace9aaf60, 0xaaaace9ad3e7), 
+INFO: Loaded 1 PC tables (9351 PCs): 9351 [0xaaaace9ad3e8,0xaaaace9d1c58), 
+./fuzz-xml: Running 1 inputs 1 time(s) each.
+Running: in-end
+PROPERTY: events: element ends outside the input
+==17== ERROR: libFuzzer: deadly signal
+/usr/lib/llvm-20/bin/llvm-symbolizer: error: 'linux-vdso.so.1': No such file or directory
+    #0 0xaaaace872fdc in __sanitizer_print_stack_trace (/work/toy/fuzz-xml+0x162fdc) (BuildId: a09405d3446d048d8de327ac18789d86c33827b5)
+    #1 0xaaaace7c1848 in fuzzer::PrintStackTrace() (/work/toy/fuzz-xml+0xb1848) (BuildId: a09405d3446d048d8de327ac18789d86c33827b5)
+    #2 0xaaaace7a75f8 in fuzzer::Fuzzer::CrashCallback() (/work/toy/fuzz-xml+0x975f8) (BuildId: a09405d3446d048d8de327ac18789d86c33827b5)
+    #3 0xffffb46467fc  (linux-vdso.so.1+0x7fc) (BuildId: fd0ce9d0de507a05fbe412a5f54dcad786034452)
+    #4 0xffffb41274d4  (/lib/aarch64-linux-gnu/libc.so.6+0x874d4) (BuildId: 27027b96e5b8c475fc327aa445bea1c71d37b4e2)
+    #5 0xffffb40dcb38 in raise (/lib/aarch64-linux-gnu/libc.so.6+0x3cb38) (BuildId: 27027b96e5b8c475fc327aa445bea1c71d37b4e2)
+    #6 0xffffb40c7dfc in abort (/lib/aarch64-linux-gnu/libc.so.6+0x27dfc) (BuildId: 27027b96e5b8c475fc327aa445bea1c71d37b4e2)
+    #7 0xaaaace8a9000 in start /work/toy/tests/fuzz-xml.c
+    #8 0xaaaace8d9754 in doContent /work/toy/lib/xmlparse.c:4286:9
+    #9 0xaaaace8c9668 in contentProcessor /work/toy/lib/xmlparse.c:3865:27
+    #10 0xaaaace8c9668 in doProlog /work/toy/lib/xmlparse.c:6244:14
+    #11 0xaaaace8bf748 in prologProcessor /work/toy/lib/xmlparse.c:5931:10
+    #12 0xaaaace8bf748 in prologInitProcessor /work/toy/lib/xmlparse.c:5724:10
+    #13 0xaaaace8b9b5c in callProcessor /work/toy/lib/xmlparse.c:1285:11
+    #14 0xaaaace8b733c in XML_Parse64 /work/toy/lib/xmlparse.c:2612:11
+    #15 0xaaaace8a8e2c in LLVMFuzzerTestOneInput /work/toy/tests/fuzz-xml.c:26:3
+    #16 0xaaaace7a8bb4 in fuzzer::Fuzzer::ExecuteCallback(unsigned char const*, unsigned long) (/work/toy/fuzz-xml+0x98bb4) (BuildId: a09405d3446d048d8de327ac18789d86c33827b5)
+    #17 0xaaaace791f50 in fuzzer::RunOneTest(fuzzer::Fuzzer*, char const*, unsigned long) (/work/toy/fuzz-xml+0x81f50) (BuildId: a09405d3446d048d8de327ac18789d86c33827b5)
+    #18 0xaaaace797ba8 in fuzzer::FuzzerDriver(int*, char***, int (*)(unsigned char const*, unsigned long)) (/work/toy/fuzz-xml+0x87ba8) (BuildId: a09405d3446d048d8de327ac18789d86c33827b5)
+    #19 0xaaaace7c2378 in main (/work/toy/fuzz-xml+0xb2378) (BuildId: a09405d3446d048d8de327ac18789d86c33827b5)
+    #20 0xffffb40c84c0  (/lib/aarch64-linux-gnu/libc.so.6+0x284c0) (BuildId: 27027b96e5b8c475fc327aa445bea1c71d37b4e2)
+    #21 0xffffb40c8594 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x28594) (BuildId: 27027b96e5b8c475fc327aa445bea1c71d37b4e2)
+    #22 0xaaaace78d52c in _start (/work/toy/fuzz-xml+0x7d52c) (BuildId: a09405d3446d048d8de327ac18789d86c33827b5)
+
+NOTE: libFuzzer has rudimentary signal handlers.
+      Combine libFuzzer with AddressSanitizer or similar for better crash reports.
+SUMMARY: libFuzzer: deadly signal

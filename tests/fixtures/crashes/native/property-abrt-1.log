@@ -1,0 +1,34 @@
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 2811729667
+INFO: Loaded 1 modules   (5 inline 8-bit counters): 5 [0x104a18000, 0x104a18005), 
+INFO: Loaded 1 PC tables (5 PCs): 5 [0x104a18008,0x104a18058), 
+./prop_fuzzer: Running 1 inputs 1 time(s) each.
+Running: in-a
+PROPERTY: round-trip: json output differs
+input of 2 bytes
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==64350==ERROR: AddressSanitizer: ABRT on unknown address 0x000195d44650 (pc 0x000195d44650 bp 0x00016b42e380 sp 0x00016b42e360 T0)
+    #0 0x000195d44650 in __pthread_kill+0x8 (libsystem_kernel.dylib:arm64e+0x9650)
+    #1 0x000195e1447c in abort+0x90 (libsystem_c.dylib:arm64e+0x7b47c)
+    #2 0x000104a09f98 in fail prop_fuzzer.c:10
+    #3 0x0001049d0b1c in check prop_fuzzer.c:17
+    #4 0x0001049d0b1c in LLVMFuzzerTestOneInput prop_fuzzer.c:28
+    #5 0x0001049eb60c in fuzzer::Fuzzer::ExecuteCallback(unsigned char const*, unsigned long) FuzzerLoop.cpp:619
+    #6 0x0001049d66a4 in fuzzer::RunOneTest(fuzzer::Fuzzer*, char const*, unsigned long) FuzzerDriver.cpp:335
+    #7 0x0001049db87c in fuzzer::FuzzerDriver(int*, char***, int (*)(unsigned char const*, unsigned long)) FuzzerDriver.cpp:871
+    #8 0x000104a09f18 in main FuzzerMain.cpp:20
+    #9 0x000195cacd78 in start+0x19f8 (dyld:arm64e+0x31d78)
+
+==64350==Register values:
+ x[0] = 0x0000000000000000   x[1] = 0x0000000000000000   x[2] = 0x0000000000000000   x[3] = 0x0000000000000000  
+ x[4] = 0x000000802d6a5080   x[5] = 0x0000000000000000   x[6] = 0x000000000000000a   x[7] = 0x0000000000000001  
+ x[8] = 0x145ac5396dd44f0d   x[9] = 0x145ac53b6ed6dc0d  x[10] = 0x000000802d6a5c75  x[11] = 0x000000002d685c75  
+x[12] = 0x000000002d685c75  x[13] = 0x0000000000000000  x[14] = 0x0000000000000000  x[15] = 0x0000000000000000  
+x[16] = 0x0000000000000148  x[17] = 0x00000001f78fb380  x[18] = 0x0000000000000000  x[19] = 0x0000000000000006  
+x[20] = 0x0000000000000103  x[21] = 0x00000002030293e0  x[22] = 0x000000004010c0e8  x[23] = 0x0000000104a18600  
+x[24] = 0x0000000104a18400  x[25] = 0x0000000104a4c208  x[26] = 0x0000000104a18000  x[27] = 0x0000000000000001  
+x[28] = 0x0000000000000064     fp = 0x000000016b42e380     lr = 0x0000000195d80960     sp = 0x000000016b42e360  
+AddressSanitizer can not provide additional info.
+SUMMARY: AddressSanitizer: ABRT (libsystem_kernel.dylib:arm64e+0x9650) in __pthread_kill+0x8
+==64350==ABORTING

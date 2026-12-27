@@ -7,16 +7,23 @@ crash inputs, one log per input. Recognized reports:
     reports as a WARNING), LeakSanitizer, and libFuzzer errors (timeout,
     out-of-memory, ...), including FuzzTest crashes, which use the same
     sanitizer reports; a SEGV's kind adds the access type, and "near null"
-    for an address in the zero page
+    for an address below 4096; a C/C++ assertion failure adds its expression
+    to an ABRT or deadly signal kind so distinct asserts in one function don't
+    collide; UBSan's texts for a bad shift, which depend on the number's sign,
+    become "invalid shift exponent" or "invalid left shift"
   - Jazzer (Java): "== Java Exception: ..." with "at pkg.Class.method(...)",
-    and in JUnit mode "FuzzTestFindingException" followed by "Caused by: ..."
+    and in JUnit mode "FuzzTestFindingException" followed by "Caused by: ...";
+    the kind is the exception's class, or "Java exception" if it prints none
   - FuzzTest: "=== BUG FOUND!", then the report of a signal (an abort) if
     any; a watchdog message before it ("[!] Per-input timeout exceeded",
     "[!] RSS limit exceeded"); else a property failure's check
   - Jazzer (Java) timeouts: the thread dump's thread that ran the input
   - stack overflows (Node's "RangeError: Maximum call stack size exceeded"
-    too): grouped by the project functions that recur in the stack, not by
-    where it ran out
+    too): grouped by the project functions that recur in the stack (or else
+    the harness's, or the runtime's if the stack shows no others), not by
+    where it ran out; stacks that share such a function are one recursion. A
+    stack that shows the fuzz entry point isn't deep: a large frame filled it,
+    and its top frames count
   - Jazzer.js: "==PID== Uncaught Exception: ..." or a bug detector title,
     with "at fn (file:line:col)" frames (file:// URLs for ES modules), or
     without a stack (thrown strings and other non-Error values; prototype
@@ -42,11 +49,29 @@ The signature is the crash type plus the top N remaining function names
 where the alarm fired varies, and a report without a stack uses its
 location. Each bucket also lists its crash locations (the first frame with
 one, without column, relative to the --root trees; for a timeout, the
-innermost function and its file), a second fingerprint: a bucket with
-several locations may hold distinct bugs. A report with neither a stack nor
-a location (a Jazzer.js timeout) groups by its kind alone. Logs without a
-recognized report are listed as "no crash detected" (useful for State
-non-reproducible).
+innermost function and its file; for a stack overflow, the recurring
+functions and their files), a second fingerprint: a bucket with several
+locations may hold distinct bugs. A report with neither a stack nor
+a location (a Jazzer.js timeout) groups by its kind alone.
+
+The harness's function names don't tell which of its checks failed, and its
+line numbers change whenever it's edited. So if a failed check's message starts
+with "PROPERTY: <check>: <how it failed>" (fuzz-harness's properties.md), the
+signature has that text and the file the check failed in instead of those
+frames, whatever the file is named. The text is normalized as kinds are:
+numbers, addresses and quoted text don't count. Other frames, such as those of
+a library that called the harness back, still count.
+
+Java and JS put the text in the reported exception's message: its first line
+counts, without the values that assertions append. If a Java check keeps the
+library's exception as its cause, that exception's kind and frames count next
+to the text, as in any other crash. Native harnesses print the text on a line
+before they abort, trap or exit, and FuzzTest before its own failure report.
+Other reports, such as a memory error, a stack overflow or a timeout, ignore
+it.
+
+Logs without a recognized report are listed as "no crash detected" (useful for
+State non-reproducible).
 
 Standard library only, Python 3.9+. Reads files; never runs target code.
 """
@@ -54,6 +79,7 @@ Standard library only, Python 3.9+. Reads files; never runs target code.
 from __future__ import annotations
 
 import argparse
+import collections
 import hashlib
 import json
 import os
@@ -66,7 +92,7 @@ import urllib.parse
 
 NATIVE_SKIP_FUNCS = re.compile(
     r"^(__asan|__ubsan|__msan|__lsan|__sanitizer|_?__interceptor_|__interception|"
-    r"_sigtramp|__sigtramp|_start$|start$|__libc_start|__GI_|abort$|raise$|"
+    r"_sigtramp|__sigtramp|_start$|__libc_start|__GI_|abort$|raise$|"
     r"pthread_kill|__pthread_kill|__assert_rtn|__assert_fail|__cxa_|"
     r"std::|__cxxabi|fuzzer::|fuzztest::|centipede::|absl::|testing::|RUN_ALL_TESTS$|"
     r"operator new|operator delete|malloc$|calloc$|realloc$|free$|"
@@ -92,6 +118,8 @@ ENGINE_FRAME = re.compile(r"^(fuzzer::|fuzztest::|centipede::)|(^|/)Fuzzer[A-Za-
 UNSYMBOLIZED = re.compile(r"\+0x[0-9a-fA-F]+$")
 JAVA_SKIP = re.compile(
     r"^(com\.code_intelligence\.jazzer\.|java\.|javax\.|jdk\.|sun\.|kotlin\.|"
+    # Scala's standard library, but not the parsers that share its package, such as scala-xml.
+    r"scala\.(?!(?:xml|util\.parsing|meta|tools)\.)|"
     r"org\.junit\.|junit\.|org\.opentest4j\.|org\.apache\.maven\.surefire\.|"
     r"org\.gradle\.|worker\.org\.gradle\.)"
 )
@@ -117,8 +145,10 @@ HARNESS_DIR_FILES = re.compile(r"(^|/)fuzz(ing)?/[^/]+$")
 # Line patterns
 
 NATIVE_FRAME = re.compile(r"^\s*#(\d+)\s+0x[0-9a-fA-F]+\s+(?:in\s+)?(.*)$")
-# Module prefixes: "java.base/", "java.base@21.0.1/", and "app//" (JDK 21 thread dumps).
-JAVA_FRAME = re.compile(r"^\s*at\s+(?:[\w.\-@]*/)*([\w$.<>]+)\(([^)]*)\)\s*$")
+# A module prefix: "java.base/", or in thread dumps "java.base@21.0.1/" and "app//".
+# Kotlin has functions like "read-OFDN734" (value classes) and tests like "it loads (twice)".
+JAVA_FRAME = re.compile(r"^\s*at\s+((?:[\w.\-@]*/)*)([\w$]+\.[^/]*[^\s(/])\(([^()]*)\)\s*$")
+JDK_MODULE = re.compile(r"(^|/)(java|jdk)\.")
 JAVA_THREAD = re.compile(r'^(Thread\[|")')
 # "at fn (path:line:col)", whose path may have spaces (CommonJS paths aren't
 # encoded), or "at path:line:col", whose path has spaces only if absolute.
@@ -127,18 +157,20 @@ JS_BARE_FRAME = re.compile(r"^\s*at\s+(?:async\s+)?(/[^()]*?|[^()\s]+?):(\d+):(\
 JS_STACK_OVERFLOW = "RangeError: Maximum call stack size exceeded"
 V8_OOM = re.compile(r"^FATAL ERROR: .*JavaScript heap out of memory")
 
-ASAN_ERROR = re.compile(
-    r"==\d+==\s*ERROR:\s*(AddressSanitizer|MemorySanitizer|ThreadSanitizer|"
-    r"HWAddressSanitizer|LeakSanitizer):\s*(.*)$"
-)
+SAN_ERROR = re.compile(r"==\d+==\s*ERROR:\s*(\w+Sanitizer):\s*(.*)$")
 UBSAN_ERROR = re.compile(r"^(.+?:\d+(?::\d+)?):\s*runtime error:\s*(.*)$")
 SAN_WARNING = re.compile(r"==\d+==\s*WARNING:\s*(MemorySanitizer|ThreadSanitizer):\s*(.*)$")
 BUILD_ID = re.compile(r"\s*\(BuildId: [0-9a-fA-F]+\)$")
 LIBFUZZER_ERROR = re.compile(r"==\d+==\s*ERROR:\s*libFuzzer:\s*(.*)$")
-JAVA_EXCEPTION = re.compile(r"^==\s*Java Exception:\s*([\w$.]+)(?::\s*(.*))?$")
+# How an exception prints itself: "<class>: <message>", "<class>", "<class>; ..."
+# (the JDK's XML parser), or only a text (SnakeYAML; Google Truth for a failed check).
+JAVA_THROWABLE = r"\s*(?:(?!PROPERTY:)([\w$.]+)(?:[:;]\s*|\s*$))?(.*)"
+JAVA_EXCEPTION = re.compile(r"^==\s*Java Exception:" + JAVA_THROWABLE)
 JAVA_ASSERT = re.compile(r"^==\s*Java Assertion Error")
 JUNIT_FINDING = re.compile(r"com\.code_intelligence\.jazzer\.junit\.FuzzTestFindingException:")
-CAUSED_BY = re.compile(r"^Caused by:\s*([\w$.]+)(?::\s*(.*))?$")
+# Surefire's line before a test's report, or Maven's after the last one.
+JUNIT_NEXT = re.compile(r" <<< (ERROR|FAILURE)!$|^\[INFO\]")
+CAUSED_BY = re.compile(r"^Caused by:(?! \[CIRCULAR REFERENCE)" + JAVA_THROWABLE)
 FUZZTEST_BUG = re.compile(r"^=== BUG FOUND!")
 FUZZTEST_COUNTEREXAMPLE = re.compile(r"^(.+?:\d+): Counterexample found for (\S+?)\.?$")
 GTEST_FAILURE = re.compile(r"^(.+:\d+): Failure$")
@@ -146,10 +178,25 @@ JS_FINDING = re.compile(r"^==\d+==\s+(Uncaught Exception:\s*)?(.+)$")
 FUZZTEST_WATCHDOG = re.compile(r"^\[!\] (Per-input timeout|RSS limit) exceeded")
 ACCESS = re.compile(r"^(READ|WRITE) of size \d+")
 SIGNAL_ACCESS = re.compile(r"The signal is caused by a (READ|WRITE) memory access")
-ZERO_PAGE = re.compile(r"(?i)hint: (address|pc) points to the zero page")
+# A SEGV's address. A BUS has none (or a wrong one, from old LLVM versions), but after a
+# jump to a misaligned address on ARM, its pc is that address.
+FAULT_ADDRESS = re.compile(r"^(?:SEGV on unknown address |BUS on .*\(pc )(0x[0-9a-fA-F]+)")
+# How a failed check in the harness starts its message (fuzz-harness's properties.md).
+PROPERTY = "PROPERTY: "
+# How a native check stops the run after that.
+CHECK_STOP = re.compile(r"(ABRT|ILL|TRAP|deadly signal|fuzz target exited)$")
+# Standard C/C++ assertion failure messages printed before SIGABRT:
+# glibc/libstdc++, macOS/FreeBSD, musl, OpenBSD/NetBSD/Cygwin, and libc++ hardening.
+ASSERT_PATTERNS = (
+    re.compile(r":\s*Assertion\s+[`'](.+)'\s+failed\.$"),
+    re.compile(r"\bAssertion failed:\s*\((.+?)\),\s*(?:function\s+.+,\s*)?file\s+.+,\s*line\s+\d+\.$"),
+    re.compile(r"\bAssertion failed:\s*(.+)\s+\([^():]+:\s*.+?:\s*\d+\)$"),
+    re.compile(r'\bassertion\s+"(.+)"\s+failed:\s*file\s+"[^"]+",\s*line\s+\d+'),
+    re.compile(r":\d+:\s*(?:libc\+\+\s+Hardening\s+)?assertion\s+(.+?)\s+failed(?::|$)"),
+)
 
 ADDRESS = re.compile(r"0x[0-9a-fA-F]+")
-NUMBER = re.compile(r"\b\d+\b")
+NUMBER = re.compile(r"(?<!\w)-?\d+\b")  # with its sign, but not the hyphen of "UTF-8" or "1-5"
 QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 
 
@@ -162,6 +209,13 @@ def _normalize(text: str) -> str:
 
 # --------------------------------------------------------------------------
 # Frame parsing
+
+
+def java_frame(line: str):
+    """(function, location, module) of a Java stack frame, or None. A name's spaces and
+    parentheses become "·": _strip_params would take them for parts of a C++ name."""
+    match = JAVA_FRAME.match(line)
+    return match and (re.sub(r"[ ()]", "·", match.group(2)), match.group(3), match.group(1))
 
 
 def js_frame(line: str):
@@ -263,56 +317,74 @@ def native_stacks(lines: list, start: int) -> list:
 # Report recognition
 
 
-def analyze(text: str, extra_skip=None) -> dict:
-    """Return {'kind', 'frames' (all), 'top' (filtered), 'location', 'engine'}."""
-    lines = text.splitlines()
+def analyze(text: str, extra_skip=None, roots=()) -> dict:
+    """Return {'kind', 'frames' (all), 'top' (filtered), 'location', 'engine',
+    'recursion', 'property'}."""
+    # Printing a Java exception can load classes, which Jazzer logs in the middle of the report.
+    lines = re.sub(r"INFO: (Instrumented|New number of) .*\n", "", text).splitlines()
+    result, start = _first_report(lines, extra_skip)
+    before = lines[:start]
+    result["recursion"] = _recursion(result, roots)
+    result["property"] = _property(result, before)
+    if not result["property"]:
+        expr = _assertion(result, before)
+        if expr:
+            result["kind"] = "%s: assert(%s)" % (result["kind"], expr)
+    return result
+
+
+def _first_report(lines: list, extra_skip) -> tuple:
+    """The first report in `lines`, and the index of its first line."""
     for index, line in enumerate(lines):
         stripped = line.strip()
 
         match = JAVA_EXCEPTION.match(stripped)
         if match or JAVA_ASSERT.match(stripped):
             cls, message = (match.group(1), match.group(2)) if match else ("Java assertion error", None)
-            return _java_result(_java_chain(lines, index, cls, message), extra_skip)
+            return _java_result(_java_chain(lines, index, cls, message), extra_skip), index
 
         if JUNIT_FINDING.search(stripped):
-            return _junit_result(lines, index, extra_skip)
+            return _junit_result(lines, index, extra_skip), index
 
-        match = ASAN_ERROR.search(stripped) or SAN_WARNING.search(stripped)
+        match = SAN_ERROR.search(stripped) or SAN_WARNING.search(stripped)
         if match:
             tool, detail = match.group(1), match.group(2)
-            if tool == "LeakSanitizer":
-                return _leak_result(lines, index, extra_skip)
+            if tool == "LeakSanitizer" and detail.startswith("detected memory leaks"):
+                return _leak_result(lines, index, extra_skip), index
             kind = detail.split(" on ")[0].split(" (")[0].strip()
             for follow in lines[index + 1 : index + 4]:
                 access = ACCESS.match(follow.strip())
                 if access:
                     kind += " " + access.group(1)
                     break
-            # Signals (SEGV, BUS): the access type; the zero page means a null dereference.
-            hints = "\n".join(lines[index + 1 : index + 5])
-            access = SIGNAL_ACCESS.search(hints)
+            # Signals (SEGV, BUS): the access type, and whether it's a null dereference.
+            # ASan's own hint goes by the page size, which is 16 KiB on Apple silicon.
+            access = SIGNAL_ACCESS.search("\n".join(lines[index + 1 : index + 5]))
             if access:
                 kind += " " + access.group(1)
-            if ZERO_PAGE.search(hints):
+            address = FAULT_ADDRESS.match(detail)
+            if address and int(address.group(1), 16) < 4096:
                 kind += " near null"
             prefix = {"MemorySanitizer": "msan: ", "ThreadSanitizer": "tsan: "}.get(tool, "")
             frames = collect_native_stack(lines, index + 1)
-            return _result(prefix + _normalize(kind), frames, "sanitizer", extra_skip)
+            return _result(prefix + _normalize(kind), frames, "sanitizer", extra_skip), index
 
         match = UBSAN_ERROR.match(stripped)
         if match:
-            detail = match.group(2)
+            # Both shift checks have another text for a negative number. They stay
+            # apart, since one line can have a bug of each.
+            detail = re.sub(r"^(shift exponent|left shift) .*", r"invalid \1", match.group(2))
             # Quoted types and C++ names have "::"; the description ends at ": ".
             kind = "ubsan: " + _normalize(detail).split(": ")[0]
             frames = collect_native_stack(lines, index + 1)
             result = _result(kind, frames, "sanitizer", extra_skip)
             if not result["location"]:
                 result["location"] = match.group(1)
-            return result
+            return result, index
 
         if V8_OOM.match(stripped):
             # V8 aborts the process itself, without a JS stack.
-            return _result("out-of-memory (JS heap)", [], "jazzer.js", extra_skip)
+            return _result("out-of-memory (JS heap)", [], "jazzer.js", extra_skip), index
 
         match = LIBFUZZER_ERROR.search(stripped)
         if match:
@@ -333,8 +405,8 @@ def analyze(text: str, extra_skip=None) -> dict:
                 if not frames:
                     frames = [f for f in (js_frame(l) for l in lines[index + 1 :]) if f]
                     engine = "jazzer.js" if frames else "libfuzzer"
-                return _result(kind, frames, engine, extra_skip)
-            return _result(kind, frames, "libfuzzer", extra_skip)
+                return _result(kind, frames, engine, extra_skip), index
+            return _result(kind, frames, "libfuzzer", extra_skip), index
 
         match = JS_FINDING.match(stripped)
         if match:
@@ -353,11 +425,12 @@ def analyze(text: str, extra_skip=None) -> dict:
                 elif frames and not follow.strip():
                     break
             if frames:
-                return _result(kind if uncaught else _normalize(kind), frames, "jazzer.js", extra_skip)
+                message = title.partition(": ")[2] if uncaught else ""
+                return _result(kind if uncaught else _normalize(kind), frames, "jazzer.js", extra_skip, message), index
             if not uncaught and title == "Segmentation Fault":
                 # A crash in native code (an addon, Node itself): Jazzer.js
                 # prints only this line.
-                return _result(title, [], "jazzer.js", extra_skip)
+                return _result(title, [], "jazzer.js", extra_skip), index
             detail = lines[index + 1] if index + 1 < len(lines) else ""
             if uncaught or detail.startswith((" ", "\t")) and detail.strip():
                 # Stackless findings: thrown strings and other non-Error values,
@@ -367,12 +440,12 @@ def analyze(text: str, extra_skip=None) -> dict:
                     kind = "Uncaught Exception: " + _normalize(title)
                 else:
                     kind = title + ": " + _normalize(detail.strip().split(".")[0])
-                return _result(kind, [], "jazzer.js", extra_skip)
+                return _result(kind, [], "jazzer.js", extra_skip), index
 
         if FUZZTEST_BUG.match(stripped):
-            return _fuzztest_result(lines, index, extra_skip)
+            return _fuzztest_result(lines, index, extra_skip), index
 
-    return {"kind": "no crash detected", "frames": [], "top": [], "location": "", "engine": ""}
+    return {"kind": "no crash detected", "frames": [], "top": [], "location": "", "engine": ""}, len(lines)
 
 
 def _java_fuzzing_thread(lines: list) -> list:
@@ -383,15 +456,15 @@ def _java_fuzzing_thread(lines: list) -> list:
         if JAVA_THREAD.match(line) and current:
             threads.append(current)
             current = []
-        frame = JAVA_FRAME.match(line)
+        frame = java_frame(line)
         if frame:
-            current.append((frame.group(1), frame.group(2), ""))
+            current.append(frame)
     if current:
         threads.append(current)
-    for frames in threads:
-        if any(f[0].startswith("com.code_intelligence.jazzer.driver.FuzzTargetRunner") for f in frames):
-            return frames
-    return [f for frames in threads for f in frames]
+    # The thread that ran the input has frames of Jazzer's driver. The one that prints the
+    # dump has one, too. If that's another thread, it's the only frame there.
+    driver = [frames for frames in threads if any(".jazzer.driver.FuzzTargetRunner." in f[0] for f in frames)]
+    return max(driver, key=lambda frames: len(frames) > 1, default=[f for frames in threads for f in frames])
 
 
 def _java_kind(cls: str, message: str) -> str:
@@ -404,34 +477,31 @@ def _java_kind(cls: str, message: str) -> str:
         if first.startswith("Out of memory"):
             return "out-of-memory"
         return first
-    return cls
+    return "stack-overflow" if cls == "java.lang.StackOverflowError" else cls
 
 
 def _java_chain(lines: list, index: int, cls: str, message) -> list:
     """The throwable at `index` and its causes: [[class, message, frames], ...],
     outermost first. Suppressed exceptions and their causes are left out."""
-    chain = [[cls, message, []]]
-    suppressed = False
+    chain = [[cls or "Java exception", message, []]]
+    ended = False
     for line in lines[index + 1 :]:
-        if line.startswith("Caused by:"):
-            cause = CAUSED_BY.match(line.strip())
-            if cause:
-                chain.append([cause.group(1), cause.group(2), []])
-                suppressed = False
-                continue
-        if re.match(r"^\s+Suppressed:", line):
-            suppressed = True
+        cause = CAUSED_BY.match(line)
+        if cause and (cause.group(1) or chain[-1][2] or ended):  # or else a line of the message
+            chain.append([cause.group(1) or "Java exception", cause.group(2), []])
+            ended = False
             continue
-        if suppressed and line[:1] in (" ", "\t"):
+        if re.match(r"^\s+(Suppressed:|\.\.\. \d+ more\s*$)", line):
+            ended = True  # only suppressed exceptions and the next cause may follow
             continue
-        frame = JAVA_FRAME.match(line)
+        if ended and line[:1] in (" ", "\t"):
+            continue
+        frame = java_frame(line)
         if frame:
-            chain[-1][2].append((frame.group(1), frame.group(2), ""))
+            chain[-1][2].append(frame)
             continue
-        if re.match(r"^\s+\.\.\. \d+ more\s*$", line):
-            continue
-        if chain[-1][2] or suppressed or not line.strip() and any(c[2] for c in chain):
-            break  # text after the frames: the trace ended
+        if chain[-1][2] or ended or JAVA_EXCEPTION.match(line) or JUNIT_NEXT.search(line):
+            break  # the trace ended, or the next report starts
         # Otherwise the message continues (a detector's description, a cause's text).
     return chain
 
@@ -441,10 +511,23 @@ def _java_result(chain: list, extra_skip) -> dict:
     bugs behind one wrapper exception stay apart; a FuzzerSecurityIssue in the
     chain (a detector finding, Jazzer's stack overflow) wins."""
     issue = next((c for c in chain if "FuzzerSecurityIssue" in c[0]), None)
-    cls, message, frames = issue or chain[-1]
-    if not frames:
-        frames = next((c[2] for c in reversed(chain) if c[2]), [])
-    return _result(_java_kind(cls, message), frames, "jazzer", extra_skip)
+    reported = issue or chain[-1]
+    cls, message, frames = reported
+    kind = _java_kind(cls, message)
+    if issue and kind == "stack-overflow":
+        # Jazzer's trace is one turn of the recursion, so its functions recur. The
+        # JVM's has more turns, or none if the stack ran out in Jazzer's own code.
+        frames = 2 * frames + chain[-1][2]
+    if not _project_frames(frames, "jazzer", extra_skip):
+        # The cause has no stack, or only the JDK's frames and then "... 2 more":
+        # the exception around it shows the project's.
+        frames = next((c[2] for c in reversed(chain) if _project_frames(c[2], "jazzer", extra_skip)), frames)
+    result = _result(kind, frames, "jazzer", extra_skip, message or "")
+    check = next((c for c in reversed(chain) if (c[1] or "").startswith(PROPERTY)), reported)
+    if check is not reported and kind != "stack-overflow":
+        # A failed check that keeps the library's exception as its cause: both count.
+        result.update(message=check[1], check=check[2])
+    return result
 
 
 def _junit_result(lines: list, index: int, extra_skip) -> dict:
@@ -466,7 +549,7 @@ def _fuzztest_result(lines: list, index: int, extra_skip) -> dict:
             result = _fuzztest_bug_result(lines, index)
             result["kind"] = "timeout" if watchdog.group(1) == "Per-input timeout" else "out-of-memory (rss)"
             return result
-    after = analyze("\n".join(lines[index + 1 :]), extra_skip)
+    after, _start = _first_report(lines[index + 1 :], extra_skip)
     if after["kind"] not in ("no crash detected", "fuzztest failure"):
         return after
     return _fuzztest_bug_result(lines, index)
@@ -486,8 +569,8 @@ def _fuzztest_bug_result(lines: list, index: int) -> dict:
             location = location or found.group(1)
             break
     # The file name alone: checkouts differ between runs. No line: as frames
-    # elsewhere name functions, a line shift or a second failing check in the
-    # test stays in the bucket; the location keeps it.
+    # elsewhere name functions, a line shift or a second failing check without
+    # a PROPERTY line stays in the bucket; the location keeps it.
     path = re.sub(r":\d+$", "", location)
     top = [("%s@%s" % (test or "<fuzz test>", os.path.basename(path)), location, "")]
     return {"kind": "fuzztest failure", "frames": top, "top": top, "location": location, "engine": "fuzztest"}
@@ -496,7 +579,7 @@ def _fuzztest_bug_result(lines: list, index: int) -> dict:
 def _keep(frame: tuple, engine: str, extra_skip, dependencies: bool = False) -> bool:
     function, location, module = frame
     if engine == "jazzer":
-        if JAVA_SKIP.search(function):
+        if JAVA_SKIP.search(function) or JDK_MODULE.search(module):
             return False
         return not (extra_skip and any(r.search(function) for r in extra_skip))
     if engine == "jazzer.js":
@@ -517,7 +600,8 @@ def _entry_point(function: str, engine: str) -> bool:
 
 def is_harness_frame(frame: tuple, engine: str = "") -> bool:
     function, location, _module = frame
-    if _entry_point(function, engine):
+    # Kotlin's conventions allow spaces ("·", see java_frame) only in the names of tests.
+    if _entry_point(function, engine) or engine == "jazzer" and "·" in function:
         return True
     path = location.rsplit(":", 2)[0] if location else ""
     if HARNESS_DIR_FILES.search(path) or function == "fuzz" and HARNESS_DIRS.search(path):
@@ -544,13 +628,58 @@ def _project_frames(frames: list, engine: str, extra_skip) -> list:
     return project or kept
 
 
-def _result(kind: str, frames: list, engine: str, extra_skip) -> dict:
+def _result(kind: str, frames: list, engine: str, extra_skip, message: str = "") -> dict:
     kept = _project_frames(frames, engine, extra_skip)
-    return {"kind": kind, "frames": frames, "top": kept, "location": _first_location(kept), "engine": engine}
+    return {"kind": kind, "frames": frames, "top": kept, "location": _first_location(kept), "engine": engine,
+            "message": message}
 
 
 def _first_location(frames: list) -> str:
     return next((frame[1] for frame in frames if frame[1]), "")
+
+
+def _assertion(result: dict, before: list) -> str:
+    """A C/C++ assertion expression printed before an ABRT/deadly signal,
+    kept unnormalized because assert() prints the compile-time expression."""
+    if result["engine"] not in ("sanitizer", "libfuzzer") or result["kind"] not in ("ABRT", "deadly signal"):
+        return ""
+    for line in reversed(before[-120:]):
+        stripped = line.strip()
+        for pattern in ASSERT_PATTERNS:
+            match = pattern.search(stripped)
+            if match:
+                expr = re.sub(r"\s+", " ", match.group(1)).strip()
+                if expr:
+                    return expr
+    return ""
+
+
+def _property(result: dict, before: list) -> tuple:
+    """The signature's names for a failed check in the harness: its PROPERTY text
+    with the file it failed in, then the functions of its cause or of other code,
+    such as a library that called the harness back. () for another crash."""
+    kind, engine, text = result["kind"], result["engine"], ""
+    if engine in ("jazzer", "jazzer.js"):
+        text = result["message"]
+    elif kind == "fuzztest failure" or CHECK_STOP.search(kind) and not any(map(GTEST_FAILURE.match, before)):
+        # A failed EXPECT_* doesn't stop a FuzzTest: a crash after it is another bug.
+        # The engine's lines after the report's first may echo the input.
+        text = next((line for line in before if line.startswith(PROPERTY)), "")
+    # Assertions append their values: " ==> expected: <a> but was: <b>" (JUnit 5),
+    # " expected:<a> but was:<b>" (JUnit 4), " expected [a] but found [b]" (TestNG).
+    text = _normalize(re.split(r" ==> | expected(?::| \[)", text)[0])
+    if not text.startswith(PROPERTY):
+        return ()
+    # The innermost frame's file, even if --ignore skips the harness.
+    frames = result.get("check", result["frames"])
+    path = next((_call(f)[1] for f in frames if _keep(f, engine, None)), "")
+    if "." in path:  # not Java's "Unknown Source"
+        text += " (%s)" % os.path.basename(path)
+    if "check" in result:  # its cause's functions count as in any other crash
+        return (text, *(_call(f)[0] for f in result["top"]))
+    others = [_call(f) for f in result["top"] if not is_harness_frame(f, engine)]
+    # Unsymbolized frames have no file, so none of them counts.
+    return (text, *(function for function, file in others if file != path))
 
 
 def _leak_result(lines: list, index: int, extra_skip) -> dict:
@@ -617,6 +746,45 @@ def _strip_params(function: str) -> str:
     return _strip_return_type(name)
 
 
+def _call(frame: tuple, roots=()) -> tuple:
+    """(function, file) of a frame, without the line."""
+    function, location, _module = frame
+    return _strip_params(function) or function, re.sub(r":\d+$", "", normalize_location(location, roots))
+
+
+def _recursion(result: dict, roots=()) -> set:
+    """The functions that recur in a stack overflow's stack, each with its file:
+    where the stack runs out varies with the input, the recursion doesn't."""
+    engine = result["engine"]
+    if "stack-overflow" not in result["kind"]:
+        return set()
+    if engine != "jazzer" and any(_entry_point(frame[0], engine) for frame in result["frames"]):
+        # The stack isn't deep: a large frame filled it, such as an array sized
+        # by the input. Java has no such frames.
+        return set()
+    harness = [frame for frame in result["frames"] if is_harness_frame(frame, engine)]
+    for frames in (result["top"] or result["frames"], harness):
+        # Whole frames, with the line: an overload that calls another isn't a recursion.
+        counts = collections.Counter(frames)
+        recurring = {_call(frame, roots) for frame in frames if counts[frame] > 1}
+        if recurring:
+            return recurring
+    return set()
+
+
+def join_recursions(results: list) -> None:
+    """A parser recurs through parse_array for nested arrays and through
+    parse_object for nested objects, but both stacks have its parse_value:
+    stacks that share a recurring function are one recursion. Give each stack
+    overflow the functions of its whole recursion."""
+    whole: dict = {}  # each function's recursion
+    for result in results:
+        calls = result["recursion"].union(*(whole.get(call, ()) for call in result["recursion"]))
+        whole.update(dict.fromkeys(calls, calls))
+    for result in results:
+        result["recursion"] = set().union(*(whole[call] for call in result["recursion"]))
+
+
 def normalize_location(location: str, roots=()) -> str:
     """`path:line` without the column, relative to the first matching root."""
     if not location:
@@ -633,14 +801,11 @@ def normalize_location(location: str, roots=()) -> str:
 
 
 def signature(result: dict, depth: int, roots=()) -> tuple:
+    if result["property"]:
+        return (result["kind"],) + result["property"][: depth + 1]
+    if result["recursion"]:
+        return (result["kind"],) + tuple(sorted({function for function, _file in result["recursion"]}))
     top = result["top"]
-    if "stack-overflow" in result["kind"] or "StackOverflowError" in result["kind"]:
-        # Where the stack runs out varies with the input; the recursion
-        # doesn't: the project functions that recur in the stack.
-        names = [_strip_params(function) or function for function, _loc, _mod in top]
-        recurring = sorted({name for name in names if names.count(name) > 1})
-        if recurring:
-            return (result["kind"],) + tuple(recurring)
     if result["kind"] == "timeout" and top:
         # Where the alarm fired varies; the frame next to the harness doesn't.
         top = top[-1:]
@@ -651,14 +816,17 @@ def signature(result: dict, depth: int, roots=()) -> tuple:
 
 
 def fingerprint(result: dict, roots=()) -> str:
-    """The second fingerprint: the crash location, or for a timeout the
-    innermost function and its file (the line varies with the alarm)."""
-    if result["kind"] == "timeout" and result["top"] and result["engine"] != "fuzztest":
-        function, location, _module = result["top"][0]
-        path = re.sub(r":\d+$", "", normalize_location(location, roots))
-        name = _strip_params(function) or function
-        return "%s in %s" % (name, path) if path else name
-    return normalize_location(result["location"], roots)
+    """The second fingerprint: the crash location. For a timeout the innermost
+    function, and for a stack overflow the recurring ones, with their files:
+    the line varies with the alarm and with the depth."""
+    calls = result["recursion"]
+    if result["kind"] == "timeout" and result["engine"] != "fuzztest":
+        calls = [_call(frame, roots) for frame in result["top"][:1]]
+    if not calls:
+        return normalize_location(result["location"], roots)
+    functions = " > ".join(sorted({function for function, _file in calls}))
+    files = ", ".join(sorted({file for _function, file in calls if file}))
+    return "%s in %s" % (functions, files) if files else functions
 
 
 def bucket_id(sig: tuple) -> str:
@@ -691,15 +859,18 @@ def read_text(path: str):
 def build_buckets(paths: list, depth: int, extra_skip, roots=()) -> tuple:
     buckets: dict = {}
     skipped = []
+    results = []
     for path in iter_logs(paths):
         text = read_text(path)
         if text is None:
             skipped.append(path)
             continue
-        result = analyze(text, extra_skip)
+        result = analyze(text, extra_skip, roots)
+        results.append((path, result, fingerprint(result, roots)))
+    join_recursions([result for _path, result, _location in results])
+    for path, result, location in results:
         sig = signature(result, depth, roots)
         key = bucket_id(sig)
-        location = fingerprint(result, roots)
         entry = buckets.setdefault(
             key,
             {
@@ -713,8 +884,14 @@ def build_buckets(paths: list, depth: int, extra_skip, roots=()) -> tuple:
             },
         )
         entry["logs"].append(path)
+        if result["recursion"]:
+            entry["recursion"] = True
         if location:
             entry["locations"][location] = entry["locations"].get(location, 0) + 1
+        if any(UNSYMBOLIZED.search(f) for f in sig[1:]) or (
+            result["property"] and any(UNSYMBOLIZED.search(f[0]) for f in result["top"])
+        ):
+            entry["unsymbolized"] = True
     ordered = sorted(
         buckets.values(),
         key=lambda b: (b["kind"] == "no crash detected", "fuzzer runtime" in b["kind"], -len(b["logs"]), b["kind"]),
@@ -778,6 +955,12 @@ def print_markdown(buckets: list, skipped: list, show: int) -> None:
             "A timeout bucket groups hangs by the frame next to the harness and lists the "
             "innermost function of each: several functions may be distinct hangs; check each one's loop."
         )
+    if any(b.get("recursion") for b in buckets):
+        notes.append(
+            "Stack overflows that share a recurring function are one bucket, named by all functions that "
+            "recur. A known stack-overflow bucket with one of these functions is likely the same bug, even "
+            "if its ID differs. If all they share is a general function, such as forEach, they may be distinct bugs."
+        )
     if any(not b["frames"] and not b["locations"] and len(b["logs"]) > 1 and b["kind"] != "no crash detected"
            and "fuzzer runtime" not in b["kind"] for b in buckets):
         notes.append(
@@ -796,7 +979,7 @@ def print_markdown(buckets: list, skipped: list, show: int) -> None:
             "(e.g. libFuzzer's RSS thread on macOS). Not a target bug; replay with "
             "-rss_limit_mb=0 to avoid it."
         )
-    if any(UNSYMBOLIZED.search(f) for b in buckets for f in b["frames"]):
+    if any(b.get("unsymbolized") or any(UNSYMBOLIZED.search(f) for f in b["frames"]) for b in buckets):
         notes.append(
             "Frames like `binary+0x1a2b` are unsymbolized (module and offset; stable only within one "
             "build): replay with llvm-symbolizer on PATH and symbolize=1 for names and locations."

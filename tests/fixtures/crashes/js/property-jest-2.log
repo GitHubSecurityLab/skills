@@ -1,0 +1,36 @@
+INFO: Using generated seed: 520641851
+(node:62818) Warning: Accessing non-existent property 'default' of module exports inside circular dependency
+(Use `node --trace-warnings ...` to show where the warning was created)
+==62818== Uncaught Exception: Error: PROPERTY: round-trip: yaml output does not parse
+length 4
+length 4
+    at fail (/work/toy/src/prop.fuzz.js:2:9)
+    at fail (/work/toy/src/prop.fuzz.js:9:28)
+FAIL src/prop.fuzz.js
+  prop
+    check
+      ✕ in-b (7 ms)
+      ○ skipped <empty>
+      ○ skipped in-a
+
+  ● prop › check › in-b
+
+    PROPERTY: round-trip: yaml output does not parse
+    length 4
+
+      1 | function fail(line, detail) {
+    > 2 |   throw new Error(line + "\n" + detail);
+        |         ^
+      3 | }
+      4 |
+      5 | describe("prop", () => {
+
+      at fail (src/prop.fuzz.js:2:9)
+      at fail (src/prop.fuzz.js:9:28)
+
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 2 skipped, 3 total
+Snapshots:   0 total
+Time:        0.256 s, estimated 1 s
+Ran all test suites matching /src\/prop.fuzz.js/i with tests matching "^prop check (in-b)(?!.)".

@@ -1,0 +1,27 @@
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 2802496426
+INFO: Loaded 1 modules   (5 inline 8-bit counters): 5 [0x104a38000, 0x104a38005), 
+INFO: Loaded 1 PC tables (5 PCs): 5 [0x104a38008,0x104a38058), 
+./prop_fuzzer: Running 1 inputs 1 time(s) each.
+Running: in-b
+PROPERTY: round-trip: yaml output does not parse
+input of 4 bytes
+==63844== ERROR: libFuzzer: deadly signal
+    #0 0x0001051ad3a8 in __sanitizer_print_stack_trace+0x28 (libclang_rt.asan_osx_dynamic.dylib:arm64+0x613a8)
+    #1 0x000104a2925c in fuzzer::PrintStackTrace() FuzzerUtil.cpp:210
+    #2 0x000104a09c88 in fuzzer::Fuzzer::CrashCallback() FuzzerLoop.cpp:231
+    #3 0x00019ad4a140 in _sigtramp+0x34 (libsystem_platform.dylib:arm64e+0x4140)
+    #4 0x000195d8095c in pthread_kill+0x124 (libsystem_pthread.dylib:arm64e+0x695c)
+    #5 0x000195e1447c in abort+0x90 (libsystem_c.dylib:arm64e+0x7b47c)
+    #6 0x000104a29f98 in fail prop_fuzzer.c:10
+    #7 0x0001049f0b40 in check prop_fuzzer.c:20
+    #8 0x0001049f0b40 in LLVMFuzzerTestOneInput prop_fuzzer.c:28
+    #9 0x000104a0b60c in fuzzer::Fuzzer::ExecuteCallback(unsigned char const*, unsigned long) FuzzerLoop.cpp:619
+    #10 0x0001049f66a4 in fuzzer::RunOneTest(fuzzer::Fuzzer*, char const*, unsigned long) FuzzerDriver.cpp:335
+    #11 0x0001049fb87c in fuzzer::FuzzerDriver(int*, char***, int (*)(unsigned char const*, unsigned long)) FuzzerDriver.cpp:871
+    #12 0x000104a29f18 in main FuzzerMain.cpp:20
+    #13 0x000195cacd78 in start+0x19f8 (dyld:arm64e+0x31d78)
+
+NOTE: libFuzzer has rudimentary signal handlers.
+      Combine libFuzzer with AddressSanitizer or similar for better crash reports.
+SUMMARY: libFuzzer: deadly signal
