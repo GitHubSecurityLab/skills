@@ -92,10 +92,8 @@ these reports:
 
 ## Minimize
 
-Minimize through the CLI target. The command below has `--sync`: drop it
-for an async target. The target file records which kind the target is
-(`run.md` next to this file). In async mode, minimization can keep an
-input that doesn't crash.
+**Synchronous targets** (the target file records the kind; `run.md` next
+to this file) are minimized through the CLI target:
 
 <!-- ci: js-cli-minimize -->
 ```sh
@@ -108,8 +106,11 @@ $L start --id min-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_PAT
 
 Replay `minimized` either way (`fuzz-triage`, "Minimize").
 
-If the finding is a short string: minimizing by hand (`xxd -g1`, then
-shorten and replay) is often as quick.
+**Async targets** are minimized by hand: without `--sync`, Jazzer.js
+overwrites each smaller crash with the next input it tries. Shorten the
+finding (`xxd -g1` shows its bytes), replay each shorter input, and save
+the shortest one that still crashes as `minimized`. If the finding is a
+short string, that's often as quick for a synchronous target, too.
 
 ## Detector findings: confirm the impact
 

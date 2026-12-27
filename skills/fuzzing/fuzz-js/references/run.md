@@ -151,8 +151,8 @@ $L start --id merge-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_P
   -- -merge=1 -rss_limit_mb=<memory_mb> -artifact_prefix="{run}/artifacts/copy-{copy}/"
 ```
 
-- The merge records crashing inputs as findings and keeps them in the
-  result.
+- The merge records every crashing input as a finding. Its result may
+  lack some of them.
 - Check the log: `MERGE-OUTER: <n> new files`.
 
 ## Checking a run

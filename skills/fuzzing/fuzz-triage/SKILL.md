@@ -194,9 +194,9 @@ unless they start with `.seclab/`:
    ```
    - A `no crash detected` row, which counts as a bucket: the minimizer
      kept an input that doesn't reproduce. This happens, e.g., when a
-     minimizer stops at its time limit, or with an async JS target. Keep
-     the original input as `minimized`, and note that `minimized` is the
-     original because the minimizer's output didn't reproduce.
+     minimizer stops at its time limit. Keep the original input as
+     `minimized`, and note that `minimized` is the original because the
+     minimizer's output didn't reproduce.
    - Otherwise, one bucket: keep `minimized`. For a suffixed bucket
      (`<hex>-<k>`), also check that the minimized replay kept its crash
      location (or its full report and deeper stack when locations match
