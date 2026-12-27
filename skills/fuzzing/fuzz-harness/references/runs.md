@@ -31,17 +31,10 @@ and passes its caps. The agent's own shell commands, `$L start` included,
 begin with `. .seclab/fuzz/env.sh;`, which sets `F` (the absolute path of
 `.seclab/fuzz`) and `L` (`python3 $F/bin/launcher.py`).
 
-- **Run ids** (one directory each under `runs/`):
-  - develop runs: `gate-<h>-<n>`, `r<round>-<h>` (a round, named like its
-    snapshot `r<round>.lcov`), `cov-<h>-<n>`, `reach-<h>-<n>-<step>`
-    (`reach.py`'s replays, which it names itself), and `sinks-<h>-<n>`
-    (a sink try's replay, `fuzz-coverage`'s corpus.md);
-  - triage: `repro-<h>-<n>` (a finding's replay), `min-<h>-<n>`
-    (minimizing), `poc-<h>-<n>` (a bug's reproducer program),
-    `oss-fuzz-<h>-<n>` (a replay on OSS-Fuzz's build), so grouping reads
-    only local replays;
-  - analysis merges: `merge-<h>-<n>`;
-  - long runs: `<h>-long<n>` or `<h>-long-<n>` (`$L next-id <h>-long`).
+- **The id** names the run's directory, `runs/<id>/`. The skills' commands
+  name each run after its purpose, e.g. `cov-<h>-<n>` for a coverage
+  replay or `repro-<h>-<n>` for a finding's replay. Keep these names:
+  later steps find runs by them.
 
   The launcher refuses an id that has already started. For an id that
   ends in `-<n>`, `$L next-id <prefix>` prints the next free one:

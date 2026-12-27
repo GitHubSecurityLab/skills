@@ -13,8 +13,10 @@ your own: the base stays the one chosen at the setup card (`SKILL.md`,
 2. Keep the old branch tip as a ref:
    `git update-ref refs/seclab/campaign-<date> HEAD`. The archived ledger
    can then still name the old branch's commits, and steps 3 and 6 bring
-   them over from it. Archive the old ledger under `archive/<date>/`.
-   Still-open bugs keep their bucket files and reproducers.
+   them over from it. Then move the old ledger, `CAMPAIGN.md`, to
+   `archive/<date>/`: `init.py` writes a new one only if there's none.
+   Every other file stays where it is, bucket files and corpora included.
+   The steps below update them.
 3. Start a new branch at the release with
    `init.py --branch new --base <release tag>`, which also writes the new
    ledger. Set the new ledger's status to `running`, and add
@@ -24,7 +26,7 @@ your own: the base stays the one chosen at the setup card (`SKILL.md`,
    <!-- ci: release-rebase -->
    ```sh
    c=$(git rev-list --reverse --no-merges --invert-grep --grep='^fuzz(fix)' <old_base>..refs/seclab/campaign-<date>)
-   [ -z "$c" ] || git cherry-pick $c
+   [ -z "$c" ] || git cherry-pick $(printf '%s\n' "$c")
    ```
    If a commit conflicts, resolve the conflict, then run
    `git cherry-pick --continue`.

@@ -15,8 +15,8 @@ unless they start with `.seclab/`:
    skill), each in the harness's input layout (step 2). As each source's
    seeds go in, note the source, and the generator if one wrote them, in
    the target file's Notes.
-   1. The previous campaign's corpus for this harness (`archive/`, or a
-      merged corpus carried into a new campaign).
+   1. The previous campaign's corpus for this harness, merged as
+      `fuzz-campaign`'s new-release.md says.
    2. Inputs committed by existing harnesses (seed directories, regression
       inputs, `*_seed_corpus.zip` or what an OSS-Fuzz `build.sh` zips).
    3. ClusterFuzzLite or CI corpus artifacts, when the project has them.

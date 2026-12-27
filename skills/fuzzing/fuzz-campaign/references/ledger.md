@@ -51,7 +51,7 @@ Rules:
                                   copy-<i>/work/ (scratch; deleted after develop runs);
                                   long runs also corpus/ (AFL++: out/<instance>/)
     generators/                   generator scripts for seeds (fuzz-harness) and targeted inputs (fuzz-coverage)
-    archive/<date>/               ledger files of earlier campaigns
+    archive/<date>/               an earlier campaign's CAMPAIGN.md
 ```
 
 ## `CAMPAIGN.md`
@@ -131,7 +131,7 @@ The skills working now, outermost first (`fuzz-campaign`'s ledger.md,
 ## Long runs
 | Run id | Harness | Command | Tree | Cores | Duration | State | Findings | Analysis |
 |---|---|---|---|---|---|---|---|---|
-| png_read-long1 | png_read | `python3 .../launcher.py start --spec ...` | worktree 3f2a9c1 | 14 | 24 h | finished | 2 | phase 1 |
+| png_read-long1 | png_read | `python3 .../launcher.py start --spec ...` | worktree 3f2a9c1 | 14 | 4 h | finished | 2 | phase 1 |
 
 - State: `prepared` until started, then from `launcher.py status`.
 - Analysis: `no`, `phase 1` or `done` (`fuzz-campaign`'s analyze.md).

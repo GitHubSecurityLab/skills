@@ -41,7 +41,7 @@ If a fix changes that commit, check all the results against the new one.
    mix as a hand-written `spec.json`. The run's duration is
    `long_run_hours`, or none:
    ```sh
-   $L start --prepare --id <h>-long1 --harness <h> --copies 6 --time 86400 \
+   $L start --prepare --id <h>-long1 --harness <h> --copies 6 --time 14400 \
      --tree <tree> -- <command>
    ```
    The command points at copies of the dictionary and LeakSanitizer
@@ -180,7 +180,7 @@ commits other than `fuzz(fix)`:
 ```sh
 git worktree add --detach "<checkout>/../<repo>.seclab-worktrees/base" <base_commit>
 c=$(git rev-list --reverse --no-merges --invert-grep --grep='^fuzz(fix)' <base_commit>..HEAD)
-[ -z "$c" ] || git -C "<checkout>/../<repo>.seclab-worktrees/base" cherry-pick $c
+[ -z "$c" ] || git -C "<checkout>/../<repo>.seclab-worktrees/base" cherry-pick $(printf '%s\n' "$c")
 ```
 Build there what the reproducers need, as for a launch ("Which tree"):
 the libFuzzer ASan+UBSan library, the compiled classes and classpath

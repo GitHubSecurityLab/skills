@@ -26,12 +26,12 @@ Fill every field; write "unknown" rather than guessing.
 checks don't stop it; link code as path:line at the tested commit>
 
 ## Proof of concept
-1. Build the reproducer against the library: <commands, with sanitizers>
+The reproducer calls the project's API directly; no fuzzer needed:
+<the reproducer's code; if it's too long, "available on request">
+
+1. Build it against the library: <commands, with sanitizers>
 2. Run: <command>
 3. Expected output: <the key lines of the sanitizer report or the failed check>
-
-Attached: the reproducer `<path>` (calls the project's API directly; no
-fuzzer needed).
 
 ## Impact
 <who is affected in which deployment; what an attacker can do; limits>
