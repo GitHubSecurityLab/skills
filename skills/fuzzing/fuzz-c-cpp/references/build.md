@@ -98,6 +98,7 @@ also the production targets:
 
 <!-- ci: c-cmake-build -->
 ```sh
+export LLVM_PROFILE_FILE=/dev/null  # else CMake's checks can leave a default.profraw in the checkout
 cmake -S . -B "$F/build/<variant>" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
   -DCMAKE_C_COMPILER=<llvm_bin>/clang -DCMAKE_CXX_COMPILER=<llvm_bin>/clang++ \
   -DCMAKE_BUILD_TYPE= -DCMAKE_C_FLAGS="<compile_flags> -fno-sanitize=function" -DCMAKE_CXX_FLAGS="<compile_flags>" \

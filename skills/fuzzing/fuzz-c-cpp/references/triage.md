@@ -46,8 +46,9 @@ $L start --id repro-$H-<n> --harness $H --timeout <timeout_s> \
   report. Then run the growth test (`fuzz-triage`, "Find the root
   cause").
 - If the finding is out of memory: the report gives either the
-  allocation stack, with `malloc(<n>) exceeds limit`, or the RSS, with
-  `used: <n>Mb`. Check whether the size comes from the input.
+  allocation stack, with `out-of-memory (malloc(<n>))`, or the RSS, with
+  `out-of-memory (used: <n>Mb; limit: <m>Mb)`. Check whether the size
+  comes from the input.
 - If the finding is a leak: leak detection is on by default on Linux. On
   macOS, replay with `detect_leaks=1` in `ASAN_OPTIONS` and
   `-rss_limit_mb=0 -malloc_limit_mb=<m>`; otherwise, libFuzzer's own RSS

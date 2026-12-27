@@ -117,6 +117,7 @@ CC=clang CXX=clang++ cmake -S . -B "$F/build/fuzztest" -DFUZZTEST_FUZZING_MODE=o
 `<test_target>`, add the production targets (`build.md`, "Variants"):
 <!-- ci: fuzztest-coverage-build -->
 ```sh
+export LLVM_PROFILE_FILE=/dev/null  # else CMake's checks can leave a default.profraw in the checkout
 CC=clang CXX=clang++ cmake -S . -B "$F/build/coverage" -DCMAKE_BUILD_TYPE= -DBUILD_SHARED_LIBS=OFF \
   -DCMAKE_C_FLAGS_RELEASE= -DCMAKE_CXX_FLAGS_RELEASE= \
   -DCMAKE_C_FLAGS="-g -O1 -fprofile-instr-generate -fcoverage-mapping -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION" \

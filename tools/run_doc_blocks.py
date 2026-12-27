@@ -908,6 +908,11 @@ def c_cmake(ctx: Context) -> None:
     counts = {k: int(v) for k, v in re.findall(r"(\w+) (\d+)", out)}
     ctx.expect(counts["sanitizer_cov"] > 0 and counts["__asan_"] > 0 and counts["__profc_"] == 0,
                "the library itself has the libfuzzer variant's hooks (%s)" % out.strip())
+    # With coverage flags, the toy's check_c_source_runs would leave a default.profraw in the checkout.
+    cov_cflags, cov_ldflags = c_flags(ctx, "coverage")
+    ctx.block("c-cmake-build", variant="cmake-coverage", llvm_bin=llvm, compile_flags=cov_cflags, link_flags=cov_ldflags,
+              fuzzers_option="RECORD_BUILD_FUZZERS", targets="record_fuzzer")
+    ctx.expect(ctx.sh("git status --porcelain --untracked-files=all").stdout == "", "the coverage build leaves no file in the checkout")
     # Another worktree (a launch): its build goes into its own .seclab/fuzz/build; the checkout's stays.
     mine = os.path.join(ctx.F, "build", "libfuzzer", "fuzz", "record_fuzzer")
     with open(mine, "rb") as handle:

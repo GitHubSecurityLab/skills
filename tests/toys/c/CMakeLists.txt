@@ -7,6 +7,10 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# A check that CMake runs while it configures.
+include(CheckCSourceRuns)
+check_c_source_runs("int main(void) { return 0; }" RECORD_RUNS_C)
+
 option(RECORD_BUILD_FUZZERS "Build fuzz targets" OFF)
 set(FUZZING_ENGINE "-fsanitize=fuzzer" CACHE STRING "Link flags of the fuzzing engine")
 
