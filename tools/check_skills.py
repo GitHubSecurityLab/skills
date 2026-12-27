@@ -88,12 +88,12 @@ LONG_FILES = {
     "skills/fuzzing/fuzz-c-cpp/references/run.md": (217, "libFuzzer and AFL++ commands for each kind of run, seed replay included"),
     "skills/fuzzing/fuzz-c-cpp/references/fuzztest.md": (415, "FuzzTest's whole path, coverage and triage included, read only for FuzzTest projects"),
     "skills/fuzzing/fuzz-java/references/build.md": (194, "Maven, and Gradle with one module or several"),
-    "skills/fuzzing/fuzz-java/references/harness.md": (252, "parameter styles, seeds, the bug-detector table and the hook API"),
-    "skills/fuzzing/fuzz-java/references/run.md": (276, "standalone runs, seed replay and JUnit runs"),
+    "skills/fuzzing/fuzz-java/references/harness.md": (258, "parameter styles, seeds, the bug-detector table and the hook API"),
+    "skills/fuzzing/fuzz-java/references/run.md": (280, "standalone runs, seed replay and JUnit runs"),
     "skills/fuzzing/fuzz-java/references/triage.md": (195, "reproduction, minimization, the typed-input decoder"),
     "skills/fuzzing/fuzz-java/references/coverage.md": (174, "JaCoCo setup, replay, export and combining"),
-    "skills/fuzzing/fuzz-js/references/harness.md": (229, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
-    "skills/fuzzing/fuzz-js/references/run.md": (160, "CLI develop, seed replay, long runs and corpus merges"),
+    "skills/fuzzing/fuzz-js/references/harness.md": (232, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
+    "skills/fuzzing/fuzz-js/references/run.md": (164, "CLI develop, seed replay, long runs and corpus merges"),
     "skills/fuzzing/fuzz-js/references/jest.md": (421, "the whole Jest path, read only when the Jest probe passes"),
 }
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")

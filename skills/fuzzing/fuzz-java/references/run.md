@@ -65,8 +65,12 @@ JAVA_TOOL_OPTIONS`). Jazzer writes helper scripts into that scratch.
 
 A develop run starts one or more copies of Jazzer, each in its own JVM.
 They share the persistent corpus: each copy writes its new inputs into it,
-and reads what the others wrote. For `<copies>`, see `fuzz-harness`'s
-runs.md, "Develop runs":
+and reads what the others wrote.
+- `<copies>`: see `fuzz-harness`'s runs.md, "Develop runs".
+- `<max_len>` is the harness's input cap (target file, Harness;
+  `harness.md` next to this file). Always pass it. Otherwise, libFuzzer
+  guesses it from the corpus: a few imported 1 MiB files make every input
+  up to 1 MiB long, and small seeds cap inputs at 4 KiB.
 
 <!-- ci: java-develop -->
 ```sh
@@ -74,7 +78,7 @@ $L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus
   --env PATH="$RUN_PATH" --env JAVA_HOME="$JAVA_HOME" -- \
   "$JAVA_HOME/bin/java" $JOPTS -cp "$CP" \
   com.code_intelligence.jazzer.Jazzer --target_class=<fuzz_class> --target_method=<fuzz_method> \
-  -max_total_time=<run_s> -timeout=<input_timeout_s> -rss_limit_mb=0 -print_final_stats=1 \
+  -max_total_time=<run_s> -timeout=<input_timeout_s> -rss_limit_mb=0 -max_len=<max_len> -print_final_stats=1 \
   -artifact_prefix="{run}/artifacts/copy-{copy}/" -dict="$F/dict/$H.dict" "$F/corpus/$H"
 ```
 
@@ -135,8 +139,8 @@ $L start --prepare --id $H-long<n> --harness $H --copies <copies> --time <run_s>
   --env PATH="$RUN_PATH" --env JAVA_HOME="$JAVA_HOME" -- \
   "$JAVA_HOME/bin/java" $JOPTS -cp "$CP" \
   com.code_intelligence.jazzer.Jazzer --target_class=<fuzz_class> --target_method=<fuzz_method> \
-  --keep_going=0 -max_total_time=<run_s> -timeout=<input_timeout_s> -rss_limit_mb=0 -print_final_stats=1 \
-  -artifact_prefix="{run}/artifacts/copy-{copy}/" -dict="{run}/$H.dict" "{run}/corpus" "$F/corpus/$H"
+  --keep_going=0 -max_total_time=<run_s> -timeout=<input_timeout_s> -rss_limit_mb=0 -max_len=<max_len> \
+  -print_final_stats=1 -artifact_prefix="{run}/artifacts/copy-{copy}/" -dict="{run}/$H.dict" "{run}/corpus" "$F/corpus/$H"
 ```
 
 - If the run has no duration: use `-max_total_time=0`, and leave out

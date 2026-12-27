@@ -1274,7 +1274,7 @@ def java(ctx: Context) -> None:
     ctx.expect(out == home, "env.sh exports JAVA_HOME to the build tools")
     ctx.block("jacoco-setup")
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && cp record.dict "$F/dict/$H.dict"')
-    common = dict(fuzz_class="toy.RecordFuzzTest", fuzz_method="parse", memory_mb=512, input_timeout_s=10)
+    common = dict(fuzz_class="toy.RecordFuzzTest", fuzz_method="parse", memory_mb=512, input_timeout_s=10, max_len=4096)
     jacoco = dict(classfiles="--classfiles record/target/classes", source_roots="--source-root record/src/main/java")
 
     ctx.block("java-develop", round=1, copies=2, run_s=120, **common)
@@ -1519,7 +1519,7 @@ def js_ts(ctx: Context) -> None:
     ctx.sh("git checkout -q packages")
     ctx.set(H="record-ts")
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && touch "$F/dict/$H.dict"')
-    cli = dict(target_file="fuzz/record.fuzz.js", input_timeout_ms=5000, memory_mb=2048)
+    cli = dict(target_file="fuzz/record.fuzz.js", input_timeout_ms=5000, memory_mb=2048, max_len=4096)
     ctx.block("js-cli-develop", round=1, copies=1, run_s=60, **cli)
     ctx.expect_state("r1-record-ts", "found-crash")
     ctx.expect("TypeError" in ctx.log("r1-record-ts"), "the target loads the build and finds the planted bug")
@@ -1558,7 +1558,8 @@ def java_gradle(ctx: Context, task: str, module: str, fuzz_class: str, method: s
         with open(os.path.join(ctx.F, "env.sh"), "a") as handle:
             handle.write('JOPTS="$JOPTS %s"\n' % jopts)
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && echo \'"ab"\' > "$F/dict/$H.dict"')
-    ctx.block("java-develop", round=1, copies=1, run_s=60, fuzz_class=fuzz_class, fuzz_method=method, input_timeout_s=10, memory_mb=512)
+    ctx.block("java-develop", round=1, copies=1, run_s=60, fuzz_class=fuzz_class, fuzz_method=method, input_timeout_s=10, memory_mb=512,
+              max_len=4096)
     ctx.expect_state("r1-" + module, "found-crash")
     ctx.block("java-instrumented", run_id="r1-" + module, target_classes=classes)
 
@@ -1686,7 +1687,7 @@ def js(ctx: Context) -> None:
     ctx.expect(real(f) == real(os.path.join(upstream, ".seclab", "fuzz")) and real(p) == real(upstream),
                "the upstreaming workspace's env.sh points F and P into its worktree (F=%s, P=%s)" % (f, p))
     jest = dict(jest_config="jest.fuzz.config.js", test_file="src/record.fuzz.js", test_title="record parse",
-                input_timeout_ms=5000, memory_mb=2048)
+                input_timeout_ms=5000, memory_mb=2048, max_len=4096)
     corpus_dir = "record.fuzz/record/parse"
     regression_dir = "src/record.fuzz/record/parse"
 
@@ -1754,7 +1755,7 @@ def js(ctx: Context) -> None:
     # CLI target.
     ctx.set(H="record-cli")
     ctx.sh('mkdir -p "$F/corpus/$H" && cp seeds/ok "$F/corpus/$H/" && cp record.dict "$F/dict/$H.dict"')
-    cli = dict(target_file="fuzz/record.js", input_timeout_ms=5000, memory_mb=2048)
+    cli = dict(target_file="fuzz/record.js", input_timeout_ms=5000, memory_mb=2048, max_len=4096)
     ctx.block("js-cli-develop", round=1, copies=2, run_s=120, **cli)
     ctx.expect_state("r1-record-cli", "found-crash")
     ctx.expect("synchronous mode seems beneficial" not in ctx.log("r1-record-cli"),

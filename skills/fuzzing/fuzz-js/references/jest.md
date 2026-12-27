@@ -186,14 +186,14 @@ Call `$P/node_modules/.bin/jest`. It runs from scratch, with
 | `input_timeout_s` | `JAZZER_TIMEOUT=<s × 1000>` (milliseconds) |
 | run time (the launcher's `--time`) | `-max_total_time=<s>` in `JAZZER_FUZZER_OPTIONS` |
 
-**Develop runs** (gate, rounds). For `<copies>`, see `fuzz-harness`'s
-runs.md, "Develop runs":
+**Develop runs** (gate, rounds). `<copies>` and `<max_len>` are as in
+`run.md`, "CLI target":
 
 <!-- ci: jest-develop -->
 ```sh
 $L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus "$P/.cifuzz-corpus/<corpus_dir>" \
   --env PATH="$RUN_PATH" --env JAZZER_FUZZ=1 --env JAZZER_TIMEOUT=<input_timeout_ms> \
-  --env JAZZER_FUZZER_OPTIONS="[\"-max_total_time=<run_s>\",\"-rss_limit_mb=<memory_mb>\",\"-print_final_stats=1\",\"-dict=$F/dict/$H.dict\",\"-exact_artifact_path={run}/artifacts/copy-{copy}/finding\"]" -- \
+  --env JAZZER_FUZZER_OPTIONS="[\"-max_total_time=<run_s>\",\"-rss_limit_mb=<memory_mb>\",\"-max_len=<max_len>\",\"-print_final_stats=1\",\"-dict=$F/dict/$H.dict\",\"-exact_artifact_path={run}/artifacts/copy-{copy}/finding\"]" -- \
   "$P/node_modules/.bin/jest" --config "$P/<jest_config>" --rootDir "$P" "$P/<test_file>" \
   --testNamePattern '^<test_title>$'
 ```

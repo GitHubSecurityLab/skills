@@ -57,14 +57,18 @@ with "Fuzzing in synchronous mode seems beneficial!".
 
 **Develop runs** start one or more copies of Jazzer.js. They share the
 persistent corpus: each copy writes its new inputs into it, and reads what
-the others wrote. For `<copies>`, see `fuzz-harness`'s runs.md, "Develop
-runs".
+the others wrote.
+- `<copies>`: see `fuzz-harness`'s runs.md, "Develop runs".
+- `<max_len>` is the harness's input cap (target file, Harness;
+  `harness.md` next to this file). Always pass it. Otherwise, libFuzzer
+  guesses it from the corpus: a few imported 1 MiB files make every input
+  up to 1 MiB long, and small seeds cap inputs at 4 KiB.
 
 <!-- ci: js-cli-develop -->
 ```sh
 $L start --id r<round>-$H --harness $H --copies <copies> --time <run_s> --corpus "$F/corpus/$H" --env PATH="$RUN_PATH" -- \
   "$P/node_modules/.bin/jazzer" "$P/<target_file>" "$F/corpus/$H" --timeout=<input_timeout_ms> --sync \
-  -- -max_total_time=<run_s> -rss_limit_mb=<memory_mb> -print_final_stats=1 \
+  -- -max_total_time=<run_s> -rss_limit_mb=<memory_mb> -max_len=<max_len> -print_final_stats=1 \
   -artifact_prefix="{run}/artifacts/copy-{copy}/" -dict="$F/dict/$H.dict"
 ```
 
@@ -93,8 +97,8 @@ in it (`fuzz-campaign`):
 ```sh
 $L start --prepare --id $H-long<n> --harness $H --copies <copies> --time <run_s> --tree "<tree>" --env PATH="$RUN_PATH" -- \
   "<tree_package>/node_modules/.bin/jazzer" "<tree_package>/<target_file>" "{run}/corpus" "$F/corpus/$H" \
-  --timeout=<input_timeout_ms> --sync -- -max_total_time=<run_s> -rss_limit_mb=<memory_mb> -print_final_stats=1 \
-  -artifact_prefix="{run}/artifacts/copy-{copy}/" -dict="{run}/$H.dict"
+  --timeout=<input_timeout_ms> --sync -- -max_total_time=<run_s> -rss_limit_mb=<memory_mb> -max_len=<max_len> \
+  -print_final_stats=1 -artifact_prefix="{run}/artifacts/copy-{copy}/" -dict="{run}/$H.dict"
 ```
 
 - If the run has no duration: drop `--time` and `-max_total_time`.

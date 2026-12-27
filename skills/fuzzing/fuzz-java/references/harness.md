@@ -56,6 +56,12 @@ class HeaderParserFuzzTest {
   - `FuzzedDataProvider` (`com.code_intelligence.jazzer.api`):
     `consumeInt`, `consumeString(maxLength)`, `consumeRemainingAsBytes()`
     and similar. Its input layout: `fuzz-harness`, "Design the harness".
+- **Input cap:** the largest input that the format needs, in bytes.
+  Record it in the target file (Harness): the run commands pass it as
+  `-max_len`. With typed parameters, use twice the sum of their maximum
+  lengths, e.g. 8200 for the example above: Jazzer encodes the values into
+  one input, which adds a few bytes per value. It cuts that input at the
+  cap, so every parameter behind the cut would always be zero or empty.
 - Catch only exceptions the API documents for invalid input. Everything
   else is a finding (`unexpected_exception` in triage).
 - Property checks: `throw new AssertionError("PROPERTY: ...")`, or a JUnit

@@ -25,6 +25,9 @@ class, `if (e?.constructor !== Error) throw e;`. A filter on
 `instanceof Error` also catches `TypeError` and `RangeError`, stack
 overflows included, and those are the bugs worth finding.
 
+**Input cap:** the largest input that the format needs, in bytes. Record
+it in the target file (Harness): the run commands pass it as `-max_len`.
+
 **ES modules:** ESM targets use `export function fuzz(data)`. In ES
 modules, named imports of Node's built-ins, such as
 `import { execSync } from "node:child_process"`, bypass the detectors and
