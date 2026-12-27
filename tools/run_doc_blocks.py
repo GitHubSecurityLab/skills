@@ -1311,7 +1311,7 @@ def java(ctx: Context) -> None:
     ctx.block("java-repro", n=8, timeout_s=120, finding=finding, **common)
     ctx.expect_state("repro-record-8", "finished")
     os.remove(props)
-    ctx.block("java-minimize", n=1, timeout_s=300, minimize_s=240, bucket="sioobe", finding=finding, **common)
+    ctx.block("java-minimize", n=1, bucket="sioobe", finding=finding, **common)
     minimized = os.path.join(ctx.F, "crashes", "sioobe", "minimized")
     ctx.block("java-repro", n=9, timeout_s=120, finding=minimized, ok=(77,), **common)
     ctx.expect("StringIndexOutOfBoundsException" in ctx.log("repro-record-9"), "the minimized input reproduces")

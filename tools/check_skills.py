@@ -90,7 +90,7 @@ LONG_FILES = {
     "skills/fuzzing/fuzz-java/references/build.md": (194, "Maven, and Gradle with one module or several"),
     "skills/fuzzing/fuzz-java/references/harness.md": (252, "parameter styles, seeds, the bug-detector table and the hook API"),
     "skills/fuzzing/fuzz-java/references/run.md": (276, "standalone runs, seed replay and JUnit runs"),
-    "skills/fuzzing/fuzz-java/references/triage.md": (190, "reproduction, minimization, the typed-input decoder"),
+    "skills/fuzzing/fuzz-java/references/triage.md": (195, "reproduction, minimization, the typed-input decoder"),
     "skills/fuzzing/fuzz-java/references/coverage.md": (174, "JaCoCo setup, replay, export and combining"),
     "skills/fuzzing/fuzz-js/references/harness.md": (229, "ES modules, HTTP-handler and object targets, the bug-detector table and the hook API"),
     "skills/fuzzing/fuzz-js/references/run.md": (160, "CLI develop, seed replay, long runs and corpus merges"),

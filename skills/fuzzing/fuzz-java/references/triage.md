@@ -94,24 +94,29 @@ drop it before validating the fix.
 
 ## Minimize
 
-Minimize into `crashes/<bucket>/minimized`, with `<minimize_s>` at least
-30 s below `<timeout_s>`. Jazzer must stop on its own: a JVM that the
-launcher stops writes its input in flight to `-exact_artifact_path`. That
-overwrites `minimized` with an input that may not crash.
+Minimize into `crashes/<bucket>/minimized`:
 
 <!-- ci: java-minimize -->
 ```sh
 mkdir -p "$F/crashes/<bucket>"
-$L start --id min-$H-<n> --harness $H --timeout <timeout_s> --env PATH="$RUN_PATH" --env JAVA_HOME="$JAVA_HOME" -- \
+$L start --id min-$H-<n> --harness $H --timeout 1800 --env PATH="$RUN_PATH" --env JAVA_HOME="$JAVA_HOME" -- \
   "$JAVA_HOME/bin/java" $JOPTS -cp "$CP" \
   com.code_intelligence.jazzer.Jazzer --target_class=<fuzz_class> --target_method=<fuzz_method> \
-  -timeout=<input_timeout_s> -rss_limit_mb=0 -minimize_crash=1 -runs=10000 -max_total_time=<minimize_s> \
+  -timeout=<input_timeout_s> -rss_limit_mb=0 -minimize_crash=1 -max_total_time=2 \
   -exact_artifact_path="$F/crashes/<bucket>/minimized" "<finding>"
 ```
 
-When done, Jazzer prints
-`CRASH_MIN: failed to minimize beyond ... (<n> bytes)`. Replay
-`minimized` either way (`fuzz-triage`, "Minimize").
+- Jazzer minimizes in steps, each in new JVMs. `-max_total_time` limits
+  one step, not the whole run, which takes several minutes. Don't add
+  `-runs`: Jazzer would replay the input that often at the start of every
+  step.
+- If the finding is a timeout: use `-max_total_time=60`, since one try can
+  take up to `<input_timeout_s>`.
+- When done, Jazzer prints
+  `CRASH_MIN: failed to minimize beyond ... (<n> bytes)`. If the launcher
+  stops the run first (`timed out`), the stopped JVM overwrites
+  `minimized` with the input it was running, which may not crash.
+- Replay `minimized` either way (`fuzz-triage`, "Minimize").
 
 ## Typed parameters: the values of an input
 
